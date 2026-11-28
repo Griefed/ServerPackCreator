@@ -35,21 +35,21 @@ if [[ ! -f ${INIT_SCRIPT} ]]; then
 fi
 
 # Runs the real init script with the given `KEY=VALUE` environment and echoes the resulting
-# overrides.properties. The script copies /defaults/serverpackcreator.properties, so that is mounted
-# too; its chown/stat block is exercised as-is.
+# overrides.properties. The script copies /defaults/serverpackcreator.properties, so that is provided
+# too; its chown/stat block is exercised as-is. Both files are copied in with `docker cp` rather than
+# bind-mounted, because Docker Desktop refuses a mount of a path outside its file-sharing list.
 run_init() {
   local -a env_args=()
-  local pair
+  local pair container
   for pair in "$@"; do
     env_args+=("-e" "${pair}")
   done
-  docker run --rm \
-    -v "$(cd "$(dirname "${INIT_SCRIPT}")" && pwd)/run":/init-run:ro \
-    -v "$(cd "$(dirname "${DEFAULTS}")" && pwd)/serverpackcreator.properties":/defaults/serverpackcreator.properties:ro \
-    "${env_args[@]}" \
-    --entrypoint bash \
-    "${IMAGE}" -c \
-    'mkdir -p /app/serverpackcreator && bash /init-run >/dev/null 2>&1; cat /app/serverpackcreator/overrides.properties'
+  container="$(docker create "${env_args[@]}" --entrypoint bash "${IMAGE}" -c \
+    'mkdir -p /app/serverpackcreator /defaults && cp /spc-defaults.properties /defaults/serverpackcreator.properties && bash /init-run >/dev/null 2>&1; cat /app/serverpackcreator/overrides.properties')" || return 1
+  docker cp "${INIT_SCRIPT}" "${container}:/init-run" >/dev/null
+  docker cp "${DEFAULTS}" "${container}:/spc-defaults.properties" >/dev/null
+  docker start --attach "${container}"
+  docker rm --force "${container}" >/dev/null
 }
 
 # Asserts that the generated overrides.properties contains an exact line.
@@ -104,6 +104,22 @@ assert_no_match "no degenerate 'mongodb:' URI is written" \
   '^spring\.mongodb\.uri=mongodb\\?:$' "${out}"
 assert_line "auth-less URI omits the credentials segment" \
   'spring.mongodb.uri=mongodb\://serverpackcreatordb\:27017/serverpackcreatordb' \
+  "${out}"
+
+echo "=== Case 2b: credentials are percent-encoded as UTF-8, so they survive both decoders ==="
+# The raw values are what MongoDB's MONGO_INITDB_ROOT_* receive, so they must reach the driver unchanged.
+# Two decoders stand in between: Spring Boot reads overrides.properties as ISO-8859-1 and expands `\`
+# escapes (`ß` became `Ã` + U+009F, `\t` a TAB, both rejected by SASLprep), and the connection string
+# percent-decodes as UTF-8, turning `+` into a space. Encoding every byte outside RFC 3986's unreserved set
+# leaves pure ASCII with no `\` and no `+`, which both decoders hand back as the original.
+out="$(run_init \
+  SPC_DATABASE_HOST=serverpackcreatordb \
+  SPC_DATABASE_PORT=27017 \
+  SPC_DATABASE_DB=serverpackcreatordb \
+  'SPC_DATABASE_USERNAME=us:er' \
+  'SPC_DATABASE_PASSWORD=ßü\t%+@:/" #$,<abc')"
+assert_line "username and password are percent-encoded byte by byte" \
+  'spring.mongodb.uri=mongodb\://us%3Aer\:%C3%9F%C3%BC%5Ct%25%2B%40%3A%2F%22%20%23%24%2C%3Cabc@serverpackcreatordb\:27017/serverpackcreatordb' \
   "${out}"
 
 echo "=== Case 3: SPC_LOG_LEVEL is expanded, not written literally ==="

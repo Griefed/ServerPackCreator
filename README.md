@@ -615,7 +615,7 @@ If you want to open your webservice-instance to the public, make sure to properl
    1. `spring.mongodb.uri=`
        - Named `spring.data.mongodb.uri` before ServerPackCreator moved to Spring Boot 4, which retired that key. An existing file using the old name is still read and upgraded automatically.
        - Example:`mongodb\://<USER>:<PASSWORD>@localhost\:27017/serverpackcreatordb`
-       - If the username or password includes the following characters `$ : / ? # [ ] @`, those characters must be converted using percent encoding (https://datatracker.ietf.org/doc/html/rfc3986#section-2.1) : `$ : / ? # [ ] @`
+       - Percent-encode the username and password as UTF-8 (https://datatracker.ietf.org/doc/html/rfc3986#section-2.1): every character other than `A-Z a-z 0-9 - . _ ~`, so `p@ss+wörd` becomes `p%40ss%2Bw%C3%B6rd`. That covers `$ : / ? # [ ] @`, which the URI itself reserves, and also `+` (decoded as a space), `\` (an escape in `.properties` files) and any non-ASCII character (`.properties` files are read as ISO-8859-1). The Docker image does this for you.
 
 6. Run ServerPackCreator, using the `-web`-argument, again
 7. Browse to `http://localhost:8080`
@@ -650,10 +650,21 @@ Available images can be viewed at https://hub.docker.com/r/griefed/serverpackcre
 The example below makes use of the `latest`-tag. However, using said tag is not recommended, as there may be breaking changes between versions.
 When setting up ServerPackCreator as a webservice for production, make sure to *not* use `latest` and instead use the tag corresponding to the, at this point, latest available release version available.
 
-You must replace `<DB_ROOT_USERNAME>` and `<DB_ROOT_PASSWORD>` accordingly.
-Do note the `- ./init-mongo.js:/docker-entrypoint-initdb.d/init.js:ro` in the **serverpackcreatorb**-service.
-An example for this file is available at [docker/init-mongo.js](docker/init-mongo.js). This init-script initializes
-the MongoDB with the required user, database and collection.
+You must replace `<DB_ROOT_USERNAME>` and `<DB_ROOT_PASSWORD>` accordingly, with the same values in both services,
+written as they are: the image encodes them for the connection string itself. Quote a value containing `#` or `: `, and
+write a literal `$` as `$$`, because Compose interpolates.
+Do note the `init-mongo` config at the bottom, which the **serverpackcreatordb**-service runs as its init-script. It
+initializes the MongoDB with the required user, database and collection, and runs only against an empty database volume.
+It is inline, so the compose file needs no other file beside it (this requires Docker Compose 2.23.1 or newer).
+
+**Changing the credentials later is not enough on its own:** MongoDB reads `MONGO_INITDB_*` only when it creates the
+volume, so an existing volume keeps the old password and the application fails with `Authentication failed`. Change it
+inside MongoDB as well, for the user in both the `admin` and the `serverpackcreatordb` database:
+`docker exec -it serverpackcreatordb mongosh -u <DB_ROOT_USERNAME> -p --authenticationDatabase admin`, then
+`db.getSiblingDB('admin').updateUser('<DB_ROOT_USERNAME>', {pwd: passwordPrompt()})` and the same for
+`db.getSiblingDB('serverpackcreatordb')`. Or remove the `spcdb-data` and `spcdb-conf` volumes to start over, which
+deletes all data. The database log's `Failed to authenticate` line tells the two failures apart: `UserNotFound` means
+the init script never ran on that volume, `storedKey mismatch` a password the volume does not know.
 
 **Upgrading from MongoDB 8.0:** the example deploys MongoDB 9.0. An existing 8.0 database
 volume opens under 9.0 in place only if its `featureCompatibilityVersion` is `"8.0"`; check it with
@@ -668,11 +679,17 @@ services:
     container_name: serverpackcreatordb
     restart: unless-stopped
     environment:
+      # Read once, when the container first starts against an empty spcdb-data volume. Changing them later
+      # changes nothing in the database, and the application then fails with "Authentication failed": change
+      # the password inside MongoDB too, with db.updateUser() in the admin and serverpackcreatordb databases,
+      # or remove both volumes to start over, which deletes the data.
       MONGO_INITDB_ROOT_USERNAME: <DB_ROOT_USERNAME>
       MONGO_INITDB_ROOT_PASSWORD: <DB_ROOT_PASSWORD>
       MONGO_INITDB_DATABASE: serverpackcreatordb
+    configs:
+      - source: init-mongo
+        target: /docker-entrypoint-initdb.d/init.js
     volumes:
-      - ./init-mongo.js:/docker-entrypoint-initdb.d/init.js:ro
       - spcdb-data:/data/db
       - spcdb-conf:/data/configdb
 
@@ -683,14 +700,14 @@ services:
     depends_on:
       - serverpackcreatordb
     environment:
-      - TZ=Europe/Berlin # Your timezone
-      - PUID=1000 # Your user ID
-      - PGID=1000 # Your group ID
-      - SPC_DATABASE_PASSWORD=<DB_ROOT_PASSWORD> # $ : / ? # [ ] @ those characters must be converted using https://datatracker.ietf.org/doc/html/rfc3986#section-2.1
-      - SPC_DATABASE_USERNAME=<DB_ROOT_USERNAME> # $ : / ? # [ ] @ those characters must be converted using https://datatracker.ietf.org/doc/html/rfc3986#section-2.1
-      - SPC_DATABASE_HOST=serverpackcreatordb  # Do not change this unless you absolutely know what you are doing.
-      - SPC_DATABASE_PORT=27017  # Do not change this unless you absolutely know what you are doing.
-      - SPC_DATABASE_DB=serverpackcreatordb # Do not change this unless you absolutely know what you are doing.
+      TZ: Europe/Berlin # Your timezone
+      PUID: 1000 # Your user ID
+      PGID: 1000 # Your group ID
+      SPC_DATABASE_PASSWORD: <DB_ROOT_PASSWORD> # The same value as MONGO_INITDB_ROOT_PASSWORD above
+      SPC_DATABASE_USERNAME: <DB_ROOT_USERNAME> # The same value as MONGO_INITDB_ROOT_USERNAME above
+      SPC_DATABASE_HOST: serverpackcreatordb  # Do not change this unless you absolutely know what you are doing.
+      SPC_DATABASE_PORT: 27017  # Do not change this unless you absolutely know what you are doing.
+      SPC_DATABASE_DB: serverpackcreatordb # Do not change this unless you absolutely know what you are doing.
     ports:
       - "8080:8080" # Port at which SPC will be available at on your host : Port of the webservice inside the container. Only change the left value, it at all.
     volumes:
@@ -701,6 +718,22 @@ services:
 volumes:
   spcdb-data:
   spcdb-conf:
+
+configs:
+  init-mongo:
+    content: |
+      db.getSiblingDB('admin').auth(
+          process.env.MONGO_INITDB_ROOT_USERNAME,
+          process.env.MONGO_INITDB_ROOT_PASSWORD
+      );
+
+      db = db.getSiblingDB(process.env.MONGO_INITDB_DATABASE)
+      db.createCollection(process.env.MONGO_INITDB_DATABASE)
+      db.createUser({
+          user: process.env.MONGO_INITDB_ROOT_USERNAME,
+          pwd: process.env.MONGO_INITDB_ROOT_PASSWORD,
+          roles: ["readWrite"],
+      });
 ```
 
 ##### 5.2.2.1 Tweaking the docker deployment
