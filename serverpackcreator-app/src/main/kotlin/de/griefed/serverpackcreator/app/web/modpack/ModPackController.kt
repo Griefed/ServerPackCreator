@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
+import de.griefed.serverpackcreator.app.web.DownloadDisposition
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
 import de.griefed.serverpackcreator.app.web.storage.StorageException
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
@@ -29,7 +30,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
 import org.springframework.data.domain.PageRequest
-import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
@@ -77,11 +77,11 @@ class ModPackController @Autowired constructor(
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/zip"))
             // Built rather than interpolated: the name is the upload's own filename, kept verbatim, so a
-            // quote in it closes the value early and a semicolon appends a parameter. ContentDisposition
-            // encodes per RFC 6266.
+            // quote in it closes the value early and a semicolon appends a parameter. DownloadDisposition
+            // escapes it per RFC 6266 and encodes a non-ASCII name per RFC 5987.
             .header(
                 HttpHeaders.CONTENT_DISPOSITION,
-                ContentDisposition.attachment().filename(modpack.get().name).build().toString()
+                DownloadDisposition.attachment(modpack.get().name)
             )
             .contentLength(modpackArchive.get().length())
             .body(FileSystemResource(modpackArchive.get()))
