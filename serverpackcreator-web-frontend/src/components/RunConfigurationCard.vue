@@ -87,7 +87,7 @@
 <script lang="ts">
 import {defineComponent, ref} from 'vue';
 import {date} from 'quasar';
-import { runConfigs } from '../boot/axios';
+import { runConfigs, serverpacks } from '../boot/axios';
 
 export default defineComponent({
   name: 'RunConfigurationCard',
@@ -96,10 +96,16 @@ export default defineComponent({
       return date;
     }
   },
+  // Exactly one of the two: a run configuration's own id, or the id of a server pack, whose response
+  // embeds the run configuration it was generated with.
   props: {
     id: {
       type: String,
-      required: true
+      default: null
+    },
+    serverPackId: {
+      type: String,
+      default: null
     }
   },
   setup() {
@@ -154,8 +160,10 @@ export default defineComponent({
   },
   mounted() {
     this.showTextLoading();
-    runConfigs.get(this.id).then(response => {
-      const runConfig = response.data
+    const request = this.serverPackId
+      ? serverpacks.get(this.serverPackId).then(response => response.data.runConfiguration)
+      : runConfigs.get(this.id).then(response => response.data);
+    request.then(runConfig => {
       this.minecraftVersion = runConfig.minecraftVersion
       this.modloader = runConfig.modloader
       this.modloaderVersion = runConfig.modloaderVersion
@@ -172,7 +180,7 @@ export default defineComponent({
         progress: true,
         icon: 'error',
         color: 'negative',
-        message: 'Could not retrieve serverpack: ' + error
+        message: 'Could not retrieve run configuration: ' + error
       });
     });
   }
