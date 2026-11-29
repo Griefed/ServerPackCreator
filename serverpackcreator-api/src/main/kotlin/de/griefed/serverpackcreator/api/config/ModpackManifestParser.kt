@@ -32,8 +32,8 @@ import java.util.*
 /**
  * Parser deriving PackConfig-values from the manifests of various launchers: CurseForge (manifest.json,
  * minecraftinstance.json), Modrinth (modrinth.index.json), ATLauncher (instance.json), GDLauncher
- * (config.json, instance.json) and MultiMC/Prism (mmc-pack.json, instance.cfg), including modloader-name
- * normalization. ConfigurationHandler remains the facade through which consumers access these parsers.
+ * (config.json, instance.json) and MultiMC/Prism (mmc-pack.json, instance.cfg), plus the manifest.json ServerPackCreator
+ * writes into a server pack, including modloader-name normalization. ConfigurationHandler remains the facade through which consumers access these parsers.
  */
 class ModpackManifestParser(
     private val apiProperties: ApiProperties,
@@ -110,7 +110,17 @@ class ModpackManifestParser(
                 }
             }
 
-            curseManifest.exists() -> {
+            curseManifest.exists() && isServerPackManifest(curseManifest) -> {
+                // A server pack ServerPackCreator generated, uploaded or selected as a modpack.
+                try {
+                    updateConfigModelFromServerPackManifest(packConfig, curseManifest)
+                } catch (ex: IOException) {
+                    log.error("Error parsing ServerPackCreator's manifest.json from ZIP-file.", ex)
+                    configCheck.modpackErrors.add(Translations.configuration_log_error_zip_manifest.toString())
+                }
+            }
+
+            curseManifest.exists() && isCurseManifest(curseManifest) -> {
                 // Check manifest.json usually created by Overwolf's CurseForge launcher.
                 // Check misc/curseforge/manifest.json in the repo
                 try {
@@ -192,15 +202,60 @@ class ModpackManifestParser(
      */
     @Throws(IOException::class)
     fun updateConfigModelFromCurseManifest(packConfig: PackConfig, manifest: File) {
-        packConfig.modpackJson = utilities.jsonUtilities.getJson(manifest)
-        val minecraft = packConfig.modpackJson!!.get("minecraft")
-        val modloaders = minecraft.get("modLoaders").get(0)
-        val id = modloaders.get("id").asText()
-        val modloaderAndVersion: List<String> = id.split("-")
-        packConfig.minecraftVersion = minecraft.get("version").asText()
+        val json = utilities.jsonUtilities.getJson(manifest)
+        packConfig.modpackJson = json
+        val minecraft = json.get("minecraft")
+            ?: throw IOException("$manifest has no `minecraft` object, so it is not a CurseForge manifest.")
+        val id = minecraft.path("modLoaders").path(0).path("id").textValue()
+            ?: throw IOException("$manifest names no modloader in `minecraft.modLoaders[0].id`.")
+        val modloaderAndVersion = id.split("-")
+        if (modloaderAndVersion.size < 2) {
+            throw IOException("$manifest names modloader `$id`, which is not of the form <loader>-<version>.")
+        }
+        packConfig.minecraftVersion = minecraft.path("version").asText()
         packConfig.modloader = modloaderAndVersion[0]
         packConfig.modloaderVersion = modloaderAndVersion[1]
-        packConfig.name = packConfig.modpackJson!!.get("name").asText()
+        packConfig.name = json.path("name").textValue()
+    }
+
+    /**
+     * **`manifest.json`, as ServerPackCreator writes it**
+     *
+     * Update the given ConfigurationModel from the manifest of a server pack ServerPackCreator generated, so a
+     * server pack used as a modpack keeps its Minecraft version and modloader. See
+     * [de.griefed.serverpackcreator.api.serverpack.ServerPackManifest] for the format.
+     *
+     * [packConfig] — An instance containing a configuration for a modpack from which to create a server pack.
+     * [manifest] — The server pack's manifest.json-file.
+     */
+    @Throws(IOException::class)
+    fun updateConfigModelFromServerPackManifest(packConfig: PackConfig, manifest: File) {
+        val json = utilities.jsonUtilities.getJson(manifest)
+        packConfig.modpackJson = json
+        packConfig.minecraftVersion = json.path("minecraftVersion").asText()
+        packConfig.modloader = json.path("modloader").asText()
+        packConfig.modloaderVersion = json.path("modloaderVersion").asText()
+    }
+
+    /**
+     * Whether [manifest] is the one ServerPackCreator writes into a server pack, recognised by its
+     * `serverPackCreatorVersion` field. An unreadable file is not.
+     */
+    fun isServerPackManifest(manifest: File) = manifestFieldPresent(manifest, "serverPackCreatorVersion") == true
+
+    /**
+     * Whether [manifest] should be read as CurseForge's `manifest.json`: it has a `minecraft` object, or it cannot
+     * be parsed at all, in which case [updateConfigModelFromCurseManifest] reports it as a broken manifest. Any
+     * other `manifest.json` belongs to some other tool and is skipped, so the remaining launcher manifests are
+     * still consulted.
+     */
+    fun isCurseManifest(manifest: File) = manifestFieldPresent(manifest, "minecraft") != false
+
+    /** Whether [field] is present at the top level of [manifest], or `null` if the file cannot be parsed. */
+    private fun manifestFieldPresent(manifest: File, field: String): Boolean? = try {
+        utilities.jsonUtilities.getJson(manifest).has(field)
+    } catch (ex: IOException) {
+        null
     }
 
     /**

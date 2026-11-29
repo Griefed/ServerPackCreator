@@ -103,6 +103,16 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   locations win). The s6 script `init-spc-config/run` composes `SPC_DATABASE_*` into that file, under `spring.mongodb.uri`; it is
   pinned by `docker/tests/init-spc-config-test.sh`, which runs the real script in the production base
   image. See `claude-docs/DOCKER-MONGO-INVESTIGATION.md`.
+- **LANDMINE — Spring Boot reads `overrides.properties` as ISO-8859-1 and expands `\` escapes**
+  (`OriginTrackedPropertiesLoader`), so a value the s6 script copies in from the environment arrives altered
+  unless it is plain ASCII without `\`: a UTF-8 `ß` becomes `Ã` + U+009F, and `\t` becomes a TAB. That is why
+  `percent_encode` encodes the database username and password before they enter the URI; the MongoDB
+  driver decodes them back as UTF-8. Raw, either one fails authentication with SASLprep's
+  `Prohibited character at position N`, while the database logs only `AuthenticationAbandoned`.
+- **LANDMINE — an `/api/` error must never be redirected.** `ErrorRedirect` answers the container's `/error`
+  forward: page URLs go to the SPA's `/#/error`, `/api/` URLs keep their status with a `ProblemDetail` body. A
+  redirect ends in `index.html` with a 200, and the SPA's tables bind that string as rows — an unreachable
+  database showed as "1–25 of 1179" empty entries (1179 = the size of `index.html`). Pinned by `ErrorRedirectTest`.
 - **Already MVC-layered:** controllers delegate to services (`ModPackService`, `ServerPackService`,
   `RunConfigurationService`, `EventService`, the stats services); no controller is bloated;
   scheduling isolated in `web/scheduling`. No restructuring warranted here.
@@ -181,8 +191,9 @@ Keep the return type.
   repo finds none of it**, because it is the framework's — don't conclude Range support is absent. It is what
   lets a multi-gigabyte download resume.
 - **A download is counted once, not once per request.** Both routes ask `DownloadCount.isNewDownload`: a `GET`
-  without `Range`, or whose first range starts at byte 0, counts; a resume, a further segment, `HEAD` and a
-  malformed or unsatisfiable range do not. Pinned in `DownloadRangeTest`.
+  without `Range`, or whose first range starts at byte 0, counts; a resume, a further segment, `HEAD`, a
+  malformed or unsatisfiable range, and a `bytes=0-0` size probe do not (unless that byte is the whole archive).
+  Pinned in `DownloadRangeTest`.
 - **Nothing may wrap the response stream.** There is no `ShallowEtagHeaderFilter` (it buffers the whole
   body in memory to hash it), no `server.compression.*`, and no `WebMvcConfigurer` anywhere in the module.
   Adding any of the three silently undoes the streaming the test above thinks it is guarding — the body

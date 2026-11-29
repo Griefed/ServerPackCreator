@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.FileSystemResource
+import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpHeaders
 import org.springframework.mock.web.MockMultipartFile
 import java.io.File
@@ -132,6 +133,26 @@ class ArchiveStreamingTest {
             2, unescaped,
             "the value carries unescaped quotes, so a reader sees more than one filename: $disposition"
         )
+    }
+
+    @Test
+    fun aNonAsciiUploadNameReachesTheDownloaderIntact() {
+        // Tomcat writes headers as ISO-8859-1 and drops one it cannot encode, so a `™` in the upload's name
+        // lost the whole header. Pure ASCII on the wire, the exact name through RFC 5987's `filename*`.
+        val controller = ModPackController(modpackService, runConfigurationService, taskExecutionService)
+        val name = "Prominence™ II: Hasturian Era.zip"
+        val modpack = ModPack().apply {
+            assignEntityId(this, "known")
+            this.name = name
+        }
+        every { modpackService.getModpack("known") } returns Optional.of(modpack)
+        every { modpackService.getModPackArchive(modpack) } returns Optional.of(archive())
+        every { modpackService.updateDownloadStats(any()) } returns Optional.of(modpack)
+
+        val disposition = controller.downloadModpack("known").headers.getFirst(HttpHeaders.CONTENT_DISPOSITION)!!
+
+        Assertions.assertTrue(disposition.all { it.code < 128 }, "the header is not pure ASCII: $disposition")
+        Assertions.assertEquals(name, ContentDisposition.parse(disposition).filename)
     }
 
     @Test

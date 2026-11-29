@@ -7,6 +7,21 @@ touch ${OVERRIDES}
 
 echo "**** Creating overrides.properties ****"
 
+# Percent-encodes every byte outside RFC 3986's unreserved set, so a credential reaches the MongoDB driver
+# exactly as MongoDB itself received it. The result is pure ASCII with no `\` and no `+`, which matters
+# twice over: Spring Boot reads overrides.properties as ISO-8859-1 and expands `\` escapes, and the
+# connection string is percent-decoded as UTF-8, with `+` read as a space.
+percent_encode() {
+  local byte encoded=""
+  for byte in $(printf '%s' "$1" | od -An -v -tx1); do
+    case "${byte}" in
+      3[0-9]|4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a]|2d|2e|5f|7e) encoded+="$(printf "\\x${byte}")" ;;
+      *) encoded+="%${byte^^}" ;;
+    esac
+  done
+  printf '%s' "${encoded}"
+}
+
 if [[ -n ${SPC_SCHEDULE_DATABASE_CLEANUP} ]];then
   echo "Overriding de.griefed.serverpackcreator.spring.schedules.database.cleanup..."
   echo "de.griefed.serverpackcreator.spring.schedules.database.cleanup=${SPC_SCHEDULE_DATABASE_CLEANUP}" >> ${OVERRIDES}
@@ -32,7 +47,7 @@ if [[ -z ${SPC_DATABASE_HOST} ]] || [[ -z ${SPC_DATABASE_PORT} ]] || [[ -z ${SPC
   echo "SPC_DATABASE_HOST, _PORT and _DB are required to build a database-URI - leaving spring.mongodb.uri unset."
 else
   if [[ -n ${SPC_DATABASE_USERNAME} ]] && [[ -n ${SPC_DATABASE_PASSWORD} ]];then
-    credentials="${SPC_DATABASE_USERNAME}\:${SPC_DATABASE_PASSWORD}@"
+    credentials="$(percent_encode "${SPC_DATABASE_USERNAME}")\:$(percent_encode "${SPC_DATABASE_PASSWORD}")@"
   else
     echo "No SPC_DATABASE_USERNAME/_PASSWORD given - building an authentication-less database-URI."
     credentials=""

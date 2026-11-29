@@ -80,7 +80,7 @@
               <ServerPackCard :id="props.row.serverPackId"/>
             </div>
             <div class="col" v-if="props.row.serverPackId !== null" style="margin-left: 5px;">
-              <RunConfigurationCard :id="props.row.serverPackId"/>
+              <RunConfigurationCard :server-pack-id="props.row.serverPackId"/>
             </div>
             <div class="col" v-if="props.row.errors.length > 0" style="margin-left: 5px;">
               <ErrorsCard :errors="props.row.errors"/>

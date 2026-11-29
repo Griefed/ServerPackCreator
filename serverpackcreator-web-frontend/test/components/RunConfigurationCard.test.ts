@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import RunConfigurationCard from '@/components/RunConfigurationCard.vue'
+import { runConfigs, serverpacks } from '@/boot/axios'
 
 // The card fetches its run-configuration by id on mount; mock the axios boot-module. RunConfiguration
 // imports `runConfigs` via a relative path, which resolves to the same module the alias points at,
 // so mocking '@/boot/axios' intercepts it.
 vi.mock('@/boot/axios', () => ({
-  runConfigs: { get: vi.fn(() => Promise.resolve({ data: runConfigPayload })) }
+  runConfigs: { get: vi.fn(() => Promise.resolve({ data: runConfigPayload })) },
+  serverpacks: { get: vi.fn(() => Promise.resolve({ data: { id: 'sp-1', runConfiguration: runConfigPayload } })) }
 }))
 
 let runConfigPayload: Record<string, unknown>
@@ -60,5 +62,20 @@ describe('RunConfigurationCard', () => {
     expect(wrapper.text()).toContain('jei')
     expect(wrapper.text()).not.toContain('undefined')
     expect(wrapper.text()).not.toContain('[object Object]')
+  })
+
+  // A history event knows only the server pack it produced, not the run configuration's id, and
+  // GET /runconfigs/{serverPackId} answers 404. The server pack embeds its run configuration, so the card
+  // reads it from there.
+  describe('given a server pack id instead of a run configuration id', () => {
+    it('shows the run configuration the server pack embeds, without asking /runconfigs', async () => {
+      const wrapper = mount(RunConfigurationCard, { props: { serverPackId: 'sp-1' } })
+      await flushPromises()
+      expect(serverpacks.get).toHaveBeenCalledWith('sp-1')
+      expect(runConfigs.get).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('1.20.1')
+      expect(wrapper.text()).toContain('-Xmx4G -Xms2G')
+      expect(wrapper.text()).toContain('optifine')
+    })
   })
 })

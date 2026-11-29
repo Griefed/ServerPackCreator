@@ -20,12 +20,12 @@
 package de.griefed.serverpackcreator.app.web.serverpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
+import de.griefed.serverpackcreator.app.web.DownloadDisposition
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
 import org.springframework.data.domain.PageRequest
-import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
@@ -76,9 +76,7 @@ class ServerPackController @Autowired constructor(
                     // carefully they are built.
                     .header(
                         HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment()
-                            .filename(downloadName(serverPack.get()))
-                            .build().toString()
+                        DownloadDisposition.attachment(downloadName(serverPack.get()))
                     )
                     .contentLength(archive.get().length())
                     .body(FileSystemResource(archive.get()))

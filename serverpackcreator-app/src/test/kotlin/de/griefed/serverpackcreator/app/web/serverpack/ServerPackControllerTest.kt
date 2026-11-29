@@ -9,6 +9,7 @@ import io.mockk.mockk
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.springframework.http.ContentDisposition
 import org.springframework.http.ResponseEntity
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
@@ -272,5 +273,28 @@ internal class ServerPackControllerTest {
         every { serverPackService.voteForServerPack("serverpack1", "up") } returns ResponseEntity.ok().build()
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/serverpacks/vote/serverpack1&up"))
             .andExpect(MockMvcResultMatchers.status().isOk)
+    }
+
+    /**
+     * A generated name carries whatever the modpack's name did, `™` included. Tomcat writes headers as
+     * ISO-8859-1 and drops one it cannot encode, so the browser saved the archive under the URL's last segment.
+     * The header must be pure ASCII and still name the archive exactly, through RFC 5987's `filename*`.
+     */
+    @Test
+    fun aNonAsciiArchiveNameReachesTheDownloaderIntact(@TempDir tempDir: File) {
+        val archive = File(tempDir, "pack.zip")
+        archive.writeText("zip-content")
+        val name = "Prominence™_II_Hasturian_Era_server_pack.zip"
+        val pack = serverPack("serverpack1", name)
+        every { serverPackService.getServerPack("serverpack1") } returns Optional.of(pack)
+        every { serverPackService.getServerPackArchive(pack) } returns Optional.of(archive)
+        every { serverPackService.updateDownloadStats("serverpack1") } returns Optional.of(pack)
+
+        val disposition = mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/serverpacks/download/serverpack1"))
+            .andReturn().response.getHeader("Content-Disposition")
+            ?: Assertions.fail<String>("the response carries no Content-Disposition header")
+
+        Assertions.assertTrue(disposition.all { it.code < 128 }, "the header is not pure ASCII: $disposition")
+        Assertions.assertEquals(name, ContentDisposition.parse(disposition).filename)
     }
 }

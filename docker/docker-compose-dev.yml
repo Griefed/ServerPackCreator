@@ -17,7 +17,7 @@
 # script and the `overrides.properties` it composes from the SPC_* variables below.
 #
 # `docker/docker-compose.yml` is the deployment file users copy; this one is not. Resetting the
-# database means `down -v`, because `init-mongo.js` runs only against an empty /data/db.
+# database means `down -v`, because the `init-mongo` script runs only against an empty /data/db.
 
 # The deployment compose file uses the same service names. Without a distinct project name the two
 # fight over the same containers.
@@ -41,17 +41,19 @@ services:
     # 9.0 has featureCompatibilityVersion "9.0", and an 8.0 binary refuses to open it. An 8.0 image
     # needs a fresh volume (`docker compose -f docker/docker-compose-dev.yml down -v` first, which
     # deletes the dev database).
-    image: ${SPC_DEV_MONGO_IMAGE:-mongodb/mongodb-community-server:9.0.8-ubuntu2204@sha256:7ab9e334748b094ec3831c75a5e50ba62b07336b375c58744ddeb793c6ed5604}
+    image: ${SPC_DEV_MONGO_IMAGE:-mongodb/mongodb-community-server:9.0.8-ubuntu2204@sha256:f354c49227c06c42a4aeaa0b64156a01aad219150d7a33fa9c1cdaab8a5606e0}
     # Published so the IDE-run application can reach the database. Nothing in the fast loop runs
     # inside this network.
     ports:
       - "127.0.0.1:27017:27017"
     environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: 1234567890
-      MONGO_INITDB_DATABASE: serverpackcreatordb
+      MONGODB_INITDB_ROOT_USERNAME: root
+      MONGODB_INITDB_ROOT_PASSWORD: 1234567890
+      MONGODB_INITDB_DATABASE: serverpackcreatordb
+    configs:
+      - source: init-mongo
+        target: /docker-entrypoint-initdb.d/init.js
     volumes:
-      - ./init-mongo.js:/docker-entrypoint-initdb.d/init.js:ro
       - spcdb-data:/data/db
       - spcdb-conf:/data/configdb
     # `depends_on` alone only orders starts, and the application treats a reachable database as
@@ -81,8 +83,8 @@ services:
         condition: service_healthy
     environment:
       # One connection URL, the same shape mongo-express took. authSource is admin: that is where
-      # MONGO_INITDB_ROOT_USERNAME creates the root user.
-      - MONGOKU_DEFAULT_HOST=mongodb://root:1234567890@serverpackcreatordb:27017/?authSource=admin
+      # MONGODB_INITDB_ROOT_USERNAME creates the root user.
+      MONGOKU_DEFAULT_HOST: "mongodb://root:1234567890@serverpackcreatordb:27017/?authSource=admin"
       # Required for EDITING, not just for links. Mongoku compares the request's origin against
       # this value and silently serves a read-only UI when they differ -- and they do differ by
       # construction here, because it listens on 3100 inside the container and is reached on 8081.
@@ -90,7 +92,7 @@ services:
       # environment variable" and every write is refused. The comparison is exact, host included:
       # http://localhost:8081 is a different origin from this one, so BUILD.md and the comment above
       # link 127.0.0.1. Keep all three in step with the published port.
-      - MONGOKU_SERVER_ORIGIN=http://127.0.0.1:8081
+      MONGOKU_SERVER_ORIGIN: "http://127.0.0.1:8081"
       # No volume on purpose. Mongoku persists only its *list of servers*, to
       # MONGOKU_DATABASE_FILE ($HOME/.mongoku.db), and MONGOKU_DEFAULT_HOST re-seeds that on every
       # start -- so a volume would buy nothing and keep stale hosts after this file changes.
@@ -107,30 +109,30 @@ services:
       serverpackcreatordb:
         condition: service_healthy
     environment:
-      - TZ=Europe/Berlin
-      - PUID=1000
-      - PGID=1000
-      - SPC_SCHEDULE_DATABASE_CLEANUP=0 0 0 * * *
-      - SPC_SCHEDULE_FILES_CLEANUP=0 0 0 * * *
-      - SPC_SCHEDULE_VERSIONS_REFRESH=0 0 0 * * *
-      # These three must match the db service's MONGO_INITDB_* above: init-mongo.js creates exactly
-      # one user, from MONGO_INITDB_ROOT_USERNAME/_PASSWORD, inside MONGO_INITDB_DATABASE - and a
+      TZ: Europe/Berlin
+      PUID: 1000
+      PGID: 1000
+      SPC_SCHEDULE_DATABASE_CLEANUP: 0 0 0 * * *
+      SPC_SCHEDULE_FILES_CLEANUP: 0 0 0 * * *
+      SPC_SCHEDULE_VERSIONS_REFRESH: 0 0 0 * * *
+      # These three must match the db service's MONGODB_INITDB_* above: the `init-mongo` config creates exactly
+      # one user, from MONGODB_INITDB_ROOT_USERNAME/_PASSWORD, inside MONGODB_INITDB_DATABASE - and a
       # connection-string's path segment doubles as its authSource.
-      - SPC_DATABASE_PASSWORD=1234567890 # $ : / ? # [ ] @ those characters must be converted using https://datatracker.ietf.org/doc/html/rfc3986#section-2.1
-      - SPC_DATABASE_USERNAME=root # $ : / ? # [ ] @ those characters must be converted using https://datatracker.ietf.org/doc/html/rfc3986#section-2.1
-      - SPC_DATABASE_HOST=serverpackcreatordb
-      - SPC_DATABASE_PORT=27017
-      - SPC_DATABASE_DB=serverpackcreatordb
-      - SPC_MAX_UPLOAD_SIZE=1000
-      - SPC_CONFIGURATION_AIKAR=-Xms4G -Xmx4G -XX\:+UseG1GC -XX\:+ParallelRefProcEnabled -XX\:MaxGCPauseMillis\=200 -XX\:+UnlockExperimentalVMOptions -XX\:+DisableExplicitGC -XX\:+AlwaysPreTouch -XX\:G1NewSizePercent\=30 -XX\:G1MaxNewSizePercent\=40 -XX\:G1HeapRegionSize\=8M -XX\:G1ReservePercent\=20 -XX\:G1HeapWastePercent\=5 -XX\:G1MixedGCCountTarget\=4 -XX\:InitiatingHeapOccupancyPercent\=15 -XX\:G1MixedGCLiveThresholdPercent\=90 -XX\:G1RSetUpdatingPauseTimePercent\=5 -XX\:SurvivorRatio\=32 -XX\:+PerfDisableSharedMem -XX\:MaxTenuringThreshold\=1 -Dusing.aikars.flags\=https\://mcflags.emc.gs -Daikars.new.flags\=true
-      - SPC_CONFIGURATION_DIRECTORIES_MUSTINCLUDE=addonpacks,blueprints,config,configs,customnpcs,defaultconfigs,global_data_packs,global_packs,kubejs,maps,mods,openloader,scripts,shrines-saves,structures,structurize,worldshape,Zoestria
-      - SPC_CONFIGURATION_DIRECTORIES_SHOULDEXCLUDE=animation,asm,cache,changelogs,craftpresence,crash-reports,downloads,icons,libraries,local,logs,overrides,packmenu,profileImage,profileImage,resourcepacks,screenshots,server_pack,shaderpacks,simple-rpc,tv-cache
-      - SPC_CONFIGURATION_FALLBACK_UPDATEURL=https\://raw.githubusercontent.com/Griefed/ServerPackCreator/main/serverpackcreator-api/src/main/resources/serverpackcreator.properties
-      - SPC_SERVERPACK_AUTODISCOVERY_ENABLED=true
-      - SPC_SERVERPACK_AUTODISCOVERY_FILTER=START
-      - SPC_SERVERPACK_ZIP_EXCLUDE=minecraft_server.MINECRAFT_VERSION.jar,server.jar,libraries/net/minecraft/server/MINECRAFT_VERSION/server-MINECRAFT_VERSION.jar
-      - SPC_SERVERPACK_ZIP_EXCLUDE_ENABLED=true
-      - SPC_LOG_LEVEL=DEBUG
+      SPC_DATABASE_PASSWORD: 1234567890
+      SPC_DATABASE_USERNAME: root
+      SPC_DATABASE_HOST: serverpackcreatordb
+      SPC_DATABASE_PORT: 27017
+      SPC_DATABASE_DB: serverpackcreatordb
+      SPC_MAX_UPLOAD_SIZE: 1000
+      SPC_CONFIGURATION_AIKAR: -Xms4G -Xmx4G -XX\:+UseG1GC -XX\:+ParallelRefProcEnabled -XX\:MaxGCPauseMillis\=200 -XX\:+UnlockExperimentalVMOptions -XX\:+DisableExplicitGC -XX\:+AlwaysPreTouch -XX\:G1NewSizePercent\=30 -XX\:G1MaxNewSizePercent\=40 -XX\:G1HeapRegionSize\=8M -XX\:G1ReservePercent\=20 -XX\:G1HeapWastePercent\=5 -XX\:G1MixedGCCountTarget\=4 -XX\:InitiatingHeapOccupancyPercent\=15 -XX\:G1MixedGCLiveThresholdPercent\=90 -XX\:G1RSetUpdatingPauseTimePercent\=5 -XX\:SurvivorRatio\=32 -XX\:+PerfDisableSharedMem -XX\:MaxTenuringThreshold\=1 -Dusing.aikars.flags\=https\://mcflags.emc.gs -Daikars.new.flags\=true
+      SPC_CONFIGURATION_DIRECTORIES_MUSTINCLUDE: addonpacks,blueprints,config,configs,customnpcs,defaultconfigs,global_data_packs,global_packs,kubejs,maps,mods,openloader,scripts,shrines-saves,structures,structurize,worldshape,Zoestria
+      SPC_CONFIGURATION_DIRECTORIES_SHOULDEXCLUDE: animation,asm,cache,changelogs,craftpresence,crash-reports,downloads,icons,libraries,local,logs,overrides,packmenu,profileImage,profileImage,resourcepacks,screenshots,server_pack,shaderpacks,simple-rpc,tv-cache
+      SPC_CONFIGURATION_FALLBACK_UPDATEURL: https\://raw.githubusercontent.com/Griefed/ServerPackCreator/main/serverpackcreator-api/src/main/resources/serverpackcreator.properties
+      SPC_SERVERPACK_AUTODISCOVERY_ENABLED: true
+      SPC_SERVERPACK_AUTODISCOVERY_FILTER: START
+      SPC_SERVERPACK_ZIP_EXCLUDE: minecraft_server.MINECRAFT_VERSION.jar,server.jar,libraries/net/minecraft/server/MINECRAFT_VERSION/server-MINECRAFT_VERSION.jar
+      SPC_SERVERPACK_ZIP_EXCLUDE_ENABLED: true
+      SPC_LOG_LEVEL: DEBUG
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -144,3 +146,28 @@ volumes:
   modpacks:
   server-packs:
   logs:
+
+# The database's init script, inline so the stack needs no file beside this one and no bind mount.
+# MongoDB runs it once, against an empty /data/db only, before authorisation is enforced. It first sets
+# the root user's password from the raw MONGODB_INITDB_ROOT_PASSWORD, creating the user if it is missing:
+# the image builds that user inside a JavaScript template literal, which expands `\` escapes and ends at
+# a backtick, so it can be absent or hold a different password. Then it creates the application's user,
+# with the same credentials, inside MONGODB_INITDB_DATABASE. Compose interpolates this text, so a
+# literal `$` in it must be written `$$`.
+configs:
+  init-mongo:
+    content: |
+      const username = process.env.MONGODB_INITDB_ROOT_USERNAME;
+      const password = process.env.MONGODB_INITDB_ROOT_PASSWORD;
+      const database = process.env.MONGODB_INITDB_DATABASE;
+
+      const admin = db.getSiblingDB('admin');
+      if (admin.getUser(username)) {
+          admin.updateUser(username, {pwd: password});
+      } else {
+          admin.createUser({user: username, pwd: password, roles: [{role: 'root', db: 'admin'}]});
+      }
+
+      db = db.getSiblingDB(database);
+      db.createCollection(database);
+      db.createUser({user: username, pwd: password, roles: ['readWrite']});
