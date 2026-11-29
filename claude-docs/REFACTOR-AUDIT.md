@@ -8809,4 +8809,8 @@ Each finding of the two 2026-11-25 sections, and what closed it. Commits are nam
   "9.0"` refused without `confirm: true` and succeeded with it; FCV survived a restart and the app worked. After
   that, 8.0.34 refused the volume with a fatal "UPGRADE PROBLEM: Found an invalid featureCompatibilityVersion
   document" — **and exited with code 0**, so that failure does not look like a crash to anything watching exit
-  codes. A rehearsal on a production copy remains open.
+  codes. **Done on production instead, 2026-11-29**, by Griefed, against a backup of the volume: host kernel
+  5.15.0-1119-realtime (outside SERVER-121912's range); FCV `"8.0"` before the switch from 8.0.34 to 9.0.8 and
+  still `"8.0"` after it, no `E`/`F` log line; the app authenticated, listed and served existing packs, and
+  generated a new one; FCV raised to `"9.0"` with `confirm: true`, still `"9.0"` and working after a restart.
+  Tests still run MongoDB 8.3.2, so this run remains the only check against 9.0.
