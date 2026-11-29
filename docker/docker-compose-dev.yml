@@ -47,9 +47,9 @@ services:
     ports:
       - "127.0.0.1:27017:27017"
     environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: 1234567890
-      MONGO_INITDB_DATABASE: serverpackcreatordb
+      MONGODB_INITDB_ROOT_USERNAME: root
+      MONGODB_INITDB_ROOT_PASSWORD: 1234567890
+      MONGODB_INITDB_DATABASE: serverpackcreatordb
     configs:
       - source: init-mongo
         target: /docker-entrypoint-initdb.d/init.js
@@ -83,7 +83,7 @@ services:
         condition: service_healthy
     environment:
       # One connection URL, the same shape mongo-express took. authSource is admin: that is where
-      # MONGO_INITDB_ROOT_USERNAME creates the root user.
+      # MONGODB_INITDB_ROOT_USERNAME creates the root user.
       MONGOKU_DEFAULT_HOST: "mongodb://root:1234567890@serverpackcreatordb:27017/?authSource=admin"
       # Required for EDITING, not just for links. Mongoku compares the request's origin against
       # this value and silently serves a read-only UI when they differ -- and they do differ by
@@ -115,8 +115,8 @@ services:
       SPC_SCHEDULE_DATABASE_CLEANUP: 0 0 0 * * *
       SPC_SCHEDULE_FILES_CLEANUP: 0 0 0 * * *
       SPC_SCHEDULE_VERSIONS_REFRESH: 0 0 0 * * *
-      # These three must match the db service's MONGO_INITDB_* above: the `init-mongo` config creates exactly
-      # one user, from MONGO_INITDB_ROOT_USERNAME/_PASSWORD, inside MONGO_INITDB_DATABASE - and a
+      # These three must match the db service's MONGODB_INITDB_* above: the `init-mongo` config creates exactly
+      # one user, from MONGODB_INITDB_ROOT_USERNAME/_PASSWORD, inside MONGODB_INITDB_DATABASE - and a
       # connection-string's path segment doubles as its authSource.
       SPC_DATABASE_PASSWORD: 1234567890
       SPC_DATABASE_USERNAME: root
@@ -148,21 +148,26 @@ volumes:
   logs:
 
 # The database's init script, inline so the stack needs no file beside this one and no bind mount.
-# MongoDB runs it once, against an empty /data/db only: it creates the application's user, from
-# MONGO_INITDB_ROOT_USERNAME/_PASSWORD, inside MONGO_INITDB_DATABASE. Compose interpolates this
-# text, so a literal `$` in it must be written `$$`.
+# MongoDB runs it once, against an empty /data/db only, before authorisation is enforced. It first sets
+# the root user's password from the raw MONGODB_INITDB_ROOT_PASSWORD, creating the user if it is missing:
+# the image builds that user inside a JavaScript template literal, which expands `\` escapes and ends at
+# a backtick, so it can be absent or hold a different password. Then it creates the application's user,
+# with the same credentials, inside MONGODB_INITDB_DATABASE. Compose interpolates this text, so a
+# literal `$` in it must be written `$$`.
 configs:
   init-mongo:
     content: |
-      db.getSiblingDB('admin').auth(
-          process.env.MONGO_INITDB_ROOT_USERNAME,
-          process.env.MONGO_INITDB_ROOT_PASSWORD
-      );
+      const username = process.env.MONGODB_INITDB_ROOT_USERNAME;
+      const password = process.env.MONGODB_INITDB_ROOT_PASSWORD;
+      const database = process.env.MONGODB_INITDB_DATABASE;
 
-      db = db.getSiblingDB(process.env.MONGO_INITDB_DATABASE)
-      db.createCollection(process.env.MONGO_INITDB_DATABASE)
-      db.createUser({
-          user: process.env.MONGO_INITDB_ROOT_USERNAME,
-          pwd: process.env.MONGO_INITDB_ROOT_PASSWORD,
-          roles: ["readWrite"],
-      });
+      const admin = db.getSiblingDB('admin');
+      if (admin.getUser(username)) {
+          admin.updateUser(username, {pwd: password});
+      } else {
+          admin.createUser({user: username, pwd: password, roles: [{role: 'root', db: 'admin'}]});
+      }
+
+      db = db.getSiblingDB(database);
+      db.createCollection(database);
+      db.createUser({user: username, pwd: password, roles: ['readWrite']});

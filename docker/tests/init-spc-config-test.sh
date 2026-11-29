@@ -107,7 +107,7 @@ assert_line "auth-less URI omits the credentials segment" \
   "${out}"
 
 echo "=== Case 2b: credentials are percent-encoded as UTF-8, so they survive both decoders ==="
-# The raw values are what MongoDB's MONGO_INITDB_ROOT_* receive, so they must reach the driver unchanged.
+# The raw values are what MongoDB's MONGODB_INITDB_ROOT_* receive, so they must reach the driver unchanged.
 # Two decoders stand in between: Spring Boot reads overrides.properties as ISO-8859-1 and expands `\`
 # escapes (`ß` became `Ã` + U+009F, `\t` a TAB, both rejected by SASLprep), and the connection string
 # percent-decodes as UTF-8, turning `+` into a space. Encoding every byte outside RFC 3986's unreserved set

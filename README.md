@@ -657,7 +657,7 @@ Do note the `init-mongo` config at the bottom, which the **serverpackcreatordb**
 initializes the MongoDB with the required user, database and collection, and runs only against an empty database volume.
 It is inline, so the compose file needs no other file beside it (this requires Docker Compose 2.23.1 or newer).
 
-**Changing the credentials later is not enough on its own:** MongoDB reads `MONGO_INITDB_*` only when it creates the
+**Changing the credentials later is not enough on its own:** MongoDB reads `MONGODB_INITDB_*` only when it creates the
 volume, so an existing volume keeps the old password and the application fails with `Authentication failed`. Change it
 inside MongoDB as well, for the user in both the `admin` and the `serverpackcreatordb` database:
 `docker exec -it serverpackcreatordb mongosh -u <DB_ROOT_USERNAME> -p --authenticationDatabase admin`, then
@@ -683,9 +683,9 @@ services:
       # changes nothing in the database, and the application then fails with "Authentication failed": change
       # the password inside MongoDB too, with db.updateUser() in the admin and serverpackcreatordb databases,
       # or remove both volumes to start over, which deletes the data.
-      MONGO_INITDB_ROOT_USERNAME: <DB_ROOT_USERNAME>
-      MONGO_INITDB_ROOT_PASSWORD: <DB_ROOT_PASSWORD>
-      MONGO_INITDB_DATABASE: serverpackcreatordb
+      MONGODB_INITDB_ROOT_USERNAME: <DB_ROOT_USERNAME>
+      MONGODB_INITDB_ROOT_PASSWORD: <DB_ROOT_PASSWORD>
+      MONGODB_INITDB_DATABASE: serverpackcreatordb
     configs:
       - source: init-mongo
         target: /docker-entrypoint-initdb.d/init.js
@@ -703,8 +703,8 @@ services:
       TZ: Europe/Berlin # Your timezone
       PUID: 1000 # Your user ID
       PGID: 1000 # Your group ID
-      SPC_DATABASE_PASSWORD: <DB_ROOT_PASSWORD> # The same value as MONGO_INITDB_ROOT_PASSWORD above
-      SPC_DATABASE_USERNAME: <DB_ROOT_USERNAME> # The same value as MONGO_INITDB_ROOT_USERNAME above
+      SPC_DATABASE_PASSWORD: <DB_ROOT_PASSWORD> # The same value as MONGODB_INITDB_ROOT_PASSWORD above
+      SPC_DATABASE_USERNAME: <DB_ROOT_USERNAME> # The same value as MONGODB_INITDB_ROOT_USERNAME above
       SPC_DATABASE_HOST: serverpackcreatordb  # Do not change this unless you absolutely know what you are doing.
       SPC_DATABASE_PORT: 27017  # Do not change this unless you absolutely know what you are doing.
       SPC_DATABASE_DB: serverpackcreatordb # Do not change this unless you absolutely know what you are doing.
@@ -722,18 +722,20 @@ volumes:
 configs:
   init-mongo:
     content: |
-      db.getSiblingDB('admin').auth(
-          process.env.MONGO_INITDB_ROOT_USERNAME,
-          process.env.MONGO_INITDB_ROOT_PASSWORD
-      );
+      const username = process.env.MONGODB_INITDB_ROOT_USERNAME;
+      const password = process.env.MONGODB_INITDB_ROOT_PASSWORD;
+      const database = process.env.MONGODB_INITDB_DATABASE;
 
-      db = db.getSiblingDB(process.env.MONGO_INITDB_DATABASE)
-      db.createCollection(process.env.MONGO_INITDB_DATABASE)
-      db.createUser({
-          user: process.env.MONGO_INITDB_ROOT_USERNAME,
-          pwd: process.env.MONGO_INITDB_ROOT_PASSWORD,
-          roles: ["readWrite"],
-      });
+      const admin = db.getSiblingDB('admin');
+      if (admin.getUser(username)) {
+          admin.updateUser(username, {pwd: password});
+      } else {
+          admin.createUser({user: username, pwd: password, roles: [{role: 'root', db: 'admin'}]});
+      }
+
+      db = db.getSiblingDB(database);
+      db.createCollection(database);
+      db.createUser({user: username, pwd: password, roles: ['readWrite']});
 ```
 
 ##### 5.2.2.1 Tweaking the docker deployment
