@@ -1,3 +1,41 @@
+## [9.5.1](https://git.griefed.de/Griefed/ServerPackCreator/compare/9.5.0...9.5.1) (2026-11-29)
+
+### 📔 Docs
+
+* only the breaking and milestone types release a major, by decision ([df7ccbb](https://git.griefed.de/Griefed/ServerPackCreator/commit/df7ccbba744ef751b61302b33f0f161f9f628208))
+* **audit:** AN-4 and AN-6 closed, the release rules replayed, and MongoDB 8 to 9 rehearsed ([c022875](https://git.griefed.de/Griefed/ServerPackCreator/commit/c0228750f84370c68ea353ff64b673b19a98d971))
+* **audit:** the MongoDB 8.0 to 9.0 upgrade is done on production ([3e638e1](https://git.griefed.de/Griefed/ServerPackCreator/commit/3e638e1242b8698c8cd13e66e0cb8b2fdf9aa261))
+* **docker:** the deployment compose file drops the note on how the 9.0 choice was tested ([b6ac655](https://git.griefed.de/Griefed/ServerPackCreator/commit/b6ac655f150d5a1d24881e994268c5b4b244f689))
+
+### 🔩 Dependencies
+
+* **deps:** lock file maintenance ([56df1a3](https://git.griefed.de/Griefed/ServerPackCreator/commit/56df1a3fe08c70aafc2f11a2af68c45b1f6638f3))
+* **deps:** update dependency @vitejs/plugin-vue to v6.0.11 ([563dd72](https://git.griefed.de/Griefed/ServerPackCreator/commit/563dd727634be4c3e044a803d04e1cf65221735a))
+* **deps:** update dependency axios to v1.21.1 ([cc033ff](https://git.griefed.de/Griefed/ServerPackCreator/commit/cc033ffac4f12624cef2997cb4d9cbc52375964a))
+* **deps:** update dependency eslint to v10.15.0 ([c4c6c79](https://git.griefed.de/Griefed/ServerPackCreator/commit/c4c6c795311cd8b4de23196c093b8fe5f5478157))
+* **deps:** update dependency prettier to v3.10.1 ([c099869](https://git.griefed.de/Griefed/ServerPackCreator/commit/c0998694dc1d302054ddadd3259fc09b47e07509))
+* **deps:** update dependency quasar to v2.35.6 ([71185c9](https://git.griefed.de/Griefed/ServerPackCreator/commit/71185c96bb9690459ca83533ac31212ae5414f76))
+* **deps:** update dependency typescript-eslint to v8.73.0 ([5ca7052](https://git.griefed.de/Griefed/ServerPackCreator/commit/5ca7052cc6527ff5c1382e0a46c99a76709c7cf5))
+* **deps:** update gradle to v9.9.2 ([ca2d292](https://git.griefed.de/Griefed/ServerPackCreator/commit/ca2d292be1becf6bfd62f82c27e8e7e1ab5b951c))
+* **dev:** update mongodb/mongodb-community-server:9.0.8-ubuntu2204 docker digest to f354c49 ([bde646b](https://git.griefed.de/Griefed/ServerPackCreator/commit/bde646b51a6e73d434d1b8d91eea728b857bb729))
+* **docker:** update ghcr.io/linuxserver/baseimage-ubuntu:noble docker digest to 3f3f186 ([0fdc521](https://git.griefed.de/Griefed/ServerPackCreator/commit/0fdc52125e50014625e0a2d446947e487453fa77))
+* **homepage:** update ghcr.io/linuxserver/nginx docker tag to v1.30.7 ([68c313a](https://git.griefed.de/Griefed/ServerPackCreator/commit/68c313ac0ebe9222f26d91534639732d762ebf57))
+
+### 🦊 CI/CD
+
+* **devbuild:** publish a `:continuous` application image, and only `:continuous` for dev builds ([afe4236](https://git.griefed.de/Griefed/ServerPackCreator/commit/afe42360ffe19183b473afd372b6dd1c663e9293))
+
+### 🛠 Fixes
+
+* **api:** a server pack used as a modpack is read by its own manifest instead of crashing the check ([954215c](https://git.griefed.de/Griefed/ServerPackCreator/commit/954215c77cc09724a79e04a2b579ce322fa01da9))
+* **docker:** the application authenticates against MongoDB with any credentials, on any Docker host ([9495701](https://git.griefed.de/Griefed/ServerPackCreator/commit/949570172bf956a04c3e1a3a360f5c9560949f88))
+* **docker:** the database initialises without deprecation warnings, and with any root password ([749b93f](https://git.griefed.de/Griefed/ServerPackCreator/commit/749b93f3afed6f9b80fba6950f06a946ebad9d3f))
+* **docker:** the deployment compose file drops the obsolete `version` key ([8e4fadd](https://git.griefed.de/Griefed/ServerPackCreator/commit/8e4fadd0b0b8dbdf11133be6b3204eca60fd7a54))
+* **web:** a download whose name is not plain ASCII keeps its name ([f8ff157](https://git.griefed.de/Griefed/ServerPackCreator/commit/f8ff157178314e4044cc1de0727e63e7c504f431))
+* **web:** a failed API request keeps its error status instead of redirecting to the error page ([004cc4e](https://git.griefed.de/Griefed/ServerPackCreator/commit/004cc4e3fd1c33810c68ea58de4757e1f5920925))
+* **web:** a history entry shows its run configuration instead of failing with 404 ([0120f85](https://git.griefed.de/Griefed/ServerPackCreator/commit/0120f855d6f8c7fd3cc4bd231e4fd50b4e8c7925))
+* **web:** a one-byte size probe before a download is no longer counted as a download ([0b6a130](https://git.griefed.de/Griefed/ServerPackCreator/commit/0b6a130d08d18b732c19b832f48c1ae5a464572d))
+
 ## [9.5.0](https://git.griefed.de/Griefed/ServerPackCreator/compare/9.4.1...9.5.0) (2026-11-25)
 
 ### 📔 Docs
