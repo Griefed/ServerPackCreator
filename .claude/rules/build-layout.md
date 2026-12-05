@@ -117,8 +117,22 @@ the "do not tidy that away, here is what it cost last time".
   installed (its `toolchainUrl.*` entries). `JavaReferencesTest` fails while its `toolchainVersion`
   disagrees with the catalog. The Docker build passes `org.gradle.java.installations.auto-download=false`,
   so there the builder image's own JDK has to match instead.
-- **Versions live in `gradle/libs.versions.toml`** — `[versions]`, `[libraries]` (49) and `[plugins]`
-  (12). Do not re-add a hardcoded coordinate to a module build file.
+- **Versions live in `gradle/libs.versions.toml`** — `[versions]`, `[libraries]` and `[plugins]`. Do not
+  re-add a hardcoded coordinate to a module build file.
+- **A build-time-only advisory is fixed where the vulnerable copy resolves, and that is one of three places.**
+  Dependabot sees GitHub's resolution of the whole Gradle build, buildSrc included, so it alerts on libraries
+  that never ship. Find the configuration first: an init script that resolves every configuration of every
+  project and every buildscript classpath, reaching buildSrc by finalizing its `jar` (the edge described under
+  *Verifying build logic*), prints where a coordinate resolves and at which version. Then:
+  - **buildSrc's plugin classpath** (`runtimeClasspath` and the configurations built from it): a constraint or
+    a `platform` on `implementation` in `buildSrc/build.gradle.kts`, from a catalog entry under *build-time
+    constraints*, which no module depends on;
+  - **Dokka's generator classpaths**: a `platform` on `dokkaPlugin`, the declarable root both generator
+    resolvers extend (`serverpackcreator.dokka-conventions`);
+  - **the Kotlin plugin's `kotlinBouncyCastleConfiguration`**: constraints in `serverpackcreator.kotlin-conventions`.
+
+  Each carries a `because` naming its advisory. Remove one only after resolving without it: on Kotlin 2.5.0 the
+  Kotlin plugin's configuration still resolves bcprov 1.84 unconstrained.
   **Plugins are consumed by two different routes, and only one of them works everywhere:**
   - a *real* build script (`build.gradle.kts`, a module's own) uses `plugins { alias(libs.plugins.x) }`;
   - a **precompiled script plugin** (`buildSrc/src/main/kotlin/*.gradle.kts`) **cannot** — `alias(...)`
