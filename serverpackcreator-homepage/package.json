@@ -36,7 +36,7 @@
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
-    "vite-plugin-checker": "0.14.5",
+    "vite-plugin-checker": "1.1.0",
     "vitest": "5.1.2",
     "vue-tsc": "3.4.0"
   },
