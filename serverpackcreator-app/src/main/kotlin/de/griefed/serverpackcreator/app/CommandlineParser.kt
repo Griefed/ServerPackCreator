@@ -142,7 +142,8 @@ open class CommandlineParser(args: Array<String>, appInfo: JarInformation) {
             */
             if (argsList.any { entry -> isFlag(entry, Mode.SCAN) }) {
                 val directoryArg = valueAfter(argsList, Mode.SCAN)
-                if (directoryArg != null && File(directoryArg).isDirectory) {
+                // Java 25 reads an empty path as the working directory.
+                if (!directoryArg.isNullOrEmpty() && File(directoryArg).isDirectory) {
                     scanDirectory = Optional.of(File(directoryArg))
                 }
                 scanLoader = optionValue(argsList, "--loader", "-l")

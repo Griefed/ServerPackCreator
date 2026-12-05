@@ -143,7 +143,8 @@ class InteractiveCommandLine(private val apiWrapper: ApiWrapper, updateChecker: 
                 required = false
             ) destination: String?
         ): Boolean {
-            if (modpackDir != null && File(modpackDir).isDirectory) {
+            // Java 25 reads an empty path as the working directory.
+            if (!modpackDir.isNullOrEmpty() && File(modpackDir).isDirectory) {
                 val modpack = File(modpackDir)
                 val packConfig = apiWrapper.configurationHandler.generateConfigFromModpack(modpack)
                 packConfig.customDestination = Optional.ofNullable(destination?.let { File(it) })

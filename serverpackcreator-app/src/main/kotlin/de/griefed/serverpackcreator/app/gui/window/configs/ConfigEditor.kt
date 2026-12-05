@@ -341,7 +341,8 @@ class ConfigEditor(
     private fun selectModpackDirectory() {
         val chooser = if (guiProps.getPreference("lastmodpackchooserdir").isPresent) {
             ModpackChooser(File(guiProps.getPreference("lastmodpackchooserdir").get()), guiProps.defaultFileChooserDimension)
-        } else if (File(getModpackDirectory()).isDirectory) {
+        } else if (getModpackDirectory().isNotEmpty() && File(getModpackDirectory()).isDirectory) {
+            // The emptiness check: Java 25 reads an empty path as the working directory.
             ModpackChooser(File(getModpackDirectory()), guiProps.defaultFileChooserDimension)
         } else if (File(getModpackDirectory()).isFile) {
             ModpackChooser(File(File(getModpackDirectory()).parent), guiProps.defaultFileChooserDimension)
