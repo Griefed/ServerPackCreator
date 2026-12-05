@@ -68,14 +68,16 @@ dependencies {
     // database unusable here in the first place.
     testImplementation(libs.flapdoodleEmbedMongoSpring4x)
     testImplementation(libs.springmockk)
-    // springmockk pulls an older mockk transitively (1.14.6 against the catalog's 1.14.11). Declaring
-    // the catalog's version explicitly out-ranks it, so this module tests against the same mockk as
-    // -api instead of quietly running a different one. Without it the two drift on every mockk bump.
+    // springmockk pulls an older mockk transitively. Declaring the catalog's version explicitly out-ranks
+    // it, so this module tests against the same mockk as -api instead of quietly running a different one.
+    // Without it the two drift on every mockk bump.
     testImplementation(libs.mockk)
     developmentOnly(libs.springBootDevtools)
     // Regenerates serverpackcreator-help/Writerside/api-docs.yaml from the live controllers:
-    //   ./gradlew :serverpackcreator-app:bootRun --args="-web --home <dir>"
+    //   ./gradlew :serverpackcreator-app:bootRun --args="-web --home <dir> --springdoc.paths-to-exclude=/error"
     //   curl localhost:8080/v3/api-docs.yaml > serverpackcreator-help/Writerside/api-docs.yaml
+    // `/error` is the container's error forward (ErrorRedirect), not part of the API, and springdoc lists it unless
+    // excluded. Then put back the file's hand-written `info` block, which says why it exists.
     // developmentOnly on purpose — swagger-ui has no business in the shipped jar. Note springdoc 2.x
     // targets Spring Boot 3 and cannot resolve against Boot 4.
     developmentOnly(libs.springdocOpenapiStarterWebmvcUi)

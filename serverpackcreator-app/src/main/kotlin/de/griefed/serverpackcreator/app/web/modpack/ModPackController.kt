@@ -21,6 +21,8 @@ package de.griefed.serverpackcreator.app.web.modpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
 import de.griefed.serverpackcreator.app.web.storage.StorageException
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
@@ -49,7 +51,8 @@ import org.springframework.web.multipart.MultipartFile
 class ModPackController @Autowired constructor(
     private val modpackService: ModPackService,
     private val runConfigurationService: RunConfigurationService,
-    private val taskExecutionServiceImpl: TaskExecutionServiceImpl
+    private val taskExecutionServiceImpl: TaskExecutionServiceImpl,
+    private val maintenanceGate: MaintenanceGate
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
 
@@ -89,7 +92,8 @@ class ModPackController @Autowired constructor(
 
     /**
      * Accept an uploaded archive. A hash-identical upload is recognised and answered with the existing modpack
-     * rather than stored twice — the response says which case it was.
+     * rather than stored twice — the response says which case it was. Refused with 503 while maintenance runs: the
+     * body has been read by the time this runs, so an upload still arriving when maintenance began ends here.
      */
     @PostMapping(
         "/upload",
@@ -105,6 +109,18 @@ class ModPackController @Autowired constructor(
         @RequestParam("startArgs") startArgs: String,
         @RequestParam("clientMods") clientMods: String,
         @RequestParam("whiteListMods") whiteListMods: String
+    ): ResponseEntity<ZipResponse> = maintenanceGate.runUnlessClosed {
+        storeUpload(file, minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods)
+    } ?: MaintenanceRefusal.entity()
+
+    private fun storeUpload(
+        file: MultipartFile,
+        minecraftVersion: String,
+        modloader: String,
+        modloaderVersion: String,
+        startArgs: String,
+        clientMods: String,
+        whiteListMods: String
     ): ResponseEntity<ZipResponse> {
         var zipResponse: ZipResponse
         // Deliberately NOT file.bytes.isEmpty(): size == 0L already answers that, and getBytes()
@@ -162,7 +178,10 @@ class ModPackController @Autowired constructor(
         }
     }
 
-    /** Queue a server-pack generation for an already-uploaded modpack with a given run configuration. */
+    /**
+     * Queue a server-pack generation for an already-uploaded modpack with a given run configuration. Refused with 503
+     * while maintenance runs.
+     */
     @PostMapping("/generate", produces = ["application/json"])
     @ResponseBody
     fun requestGeneration(
@@ -173,6 +192,18 @@ class ModPackController @Autowired constructor(
         @RequestParam("startArgs") startArgs: String,
         @RequestParam("clientMods") clientMods: String,
         @RequestParam("whiteListMods") whiteListMods: String
+    ): ResponseEntity<ZipResponse> = maintenanceGate.runUnlessClosed {
+        queueGeneration(modPackID, minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods)
+    } ?: MaintenanceRefusal.entity()
+
+    private fun queueGeneration(
+        modPackID: String,
+        minecraftVersion: String,
+        modloader: String,
+        modloaderVersion: String,
+        startArgs: String,
+        clientMods: String,
+        whiteListMods: String
     ): ResponseEntity<ZipResponse> {
         val modpack = modpackService.getModpack(modPackID)
         if (modpack.isEmpty) {

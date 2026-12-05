@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.scheduling
 
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
@@ -35,7 +36,7 @@ import kotlin.io.path.listDirectoryEntries
  * Removes database rows whose file is gone — the opposite direction from `FileCleanupSchedule`.
  * 
  * Runs on a cron, disabled in tests: a suite running at the scheduled minute against an unreachable database
- * should not get to find out what this does.
+ * should not get to find out what this does. It skips while maintenance holds the [MaintenanceGate].
  */
 @Suppress("unused")
 @Service
@@ -43,6 +44,7 @@ class DatabaseCleanupSchedule @Autowired constructor(
     private val modpackRepository: ModPackRepository,
     private val modpackService: ModPackService,
     private val serverPackRepository: ServerPackRepository,
+    private val maintenanceGate: MaintenanceGate,
     apiProperties: ApiProperties
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
@@ -51,6 +53,10 @@ class DatabaseCleanupSchedule @Autowired constructor(
 
     @Scheduled(cron = $$"${de.griefed.serverpackcreator.spring.schedules.database.cleanup}")
     private fun cleanDatabase() {
+        maintenanceGate.runUnlessClosed { sweepAll() } ?: log.info("Skipping the database cleanup while maintenance runs.")
+    }
+
+    private fun sweepAll() {
         log.info("Cleaning database...")
         val modpackFiles = modPackRoot.listDirectoryEntries().map { it.toFile() }
         for (modpack in modpackRepository.findAll()) {

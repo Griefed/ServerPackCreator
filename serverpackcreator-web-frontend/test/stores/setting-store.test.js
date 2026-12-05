@@ -67,6 +67,41 @@ describe('settingsStore', () => {
     expect(store.version).toBe('')
   })
 
+  it('refresh() maps the reset fields and measures the server clock against this one', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2027-03-27T20:00:00Z'))
+    try {
+      settings.get.mockResolvedValue({
+        data: {
+          resetEnabled: true,
+          nextReset: '2027-03-27T23:00:00Z',
+          serverTime: '2027-03-27T20:00:05Z'
+        }
+      })
+      const store = settingsStore()
+
+      await store.refresh()
+
+      expect(store.resetEnabled).toBe(true)
+      expect(store.nextReset).toBe('2027-03-27T23:00:00Z')
+      expect(store.serverTime).toBe('2027-03-27T20:00:05Z')
+      expect(store.clockOffsetMs).toBe(5000)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refresh() reads an absent reset as disabled, with no next reset and no clock offset', async () => {
+    settings.get.mockResolvedValue({ data: {} })
+    const store = settingsStore()
+
+    await store.refresh()
+
+    expect(store.resetEnabled).toBe(false)
+    expect(store.nextReset).toBeNull()
+    expect(store.clockOffsetMs).toBe(0)
+  })
+
   it('starts with empty defaults before any refresh', () => {
     const store = settingsStore()
     expect(store.clientsideMods).toEqual([])

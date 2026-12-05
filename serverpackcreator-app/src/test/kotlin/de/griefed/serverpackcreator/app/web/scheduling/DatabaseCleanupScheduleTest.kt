@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.scheduling
 
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.assignEntityId
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.time.Duration
 import java.util.Optional
 import kotlin.io.path.createDirectories
 
@@ -54,6 +56,8 @@ class DatabaseCleanupScheduleTest {
     private val modpackService: ModPackService = mockk()
     private val serverPackRepository: ServerPackRepository = mockk()
 
+    private val maintenanceGate = MaintenanceGate()
+
     private lateinit var modpackRoot: Path
 
     /** Builds the schedule over fresh directories, with the repositories answering [modpacks]/[serverPacks]. */
@@ -66,7 +70,7 @@ class DatabaseCleanupScheduleTest {
         every { modpackRepository.findAll() } returns modpacks
         every { serverPackRepository.findAll() } returns serverPacks
         justRun { modpackService.deleteModpack(any()) }
-        return DatabaseCleanupSchedule(modpackRepository, modpackService, serverPackRepository, apiProperties)
+        return DatabaseCleanupSchedule(modpackRepository, modpackService, serverPackRepository, maintenanceGate, apiProperties)
     }
 
     /** Runs the private, `@Scheduled` sweep. */
@@ -83,6 +87,19 @@ class DatabaseCleanupScheduleTest {
             this.fileID = fileID
             this.status = status
         }
+
+    @Test
+    fun theSweepSkipsWhileMaintenanceRuns() {
+        val schedule = schedule(listOf(modPack("packId", "fileId", ModPackStatus.ERROR)))
+
+        maintenanceGate.closeFor(Duration.ofSeconds(1)) {
+            sweep(schedule)
+            true
+        }
+
+        verify(exactly = 0) { modpackRepository.findAll() }
+        verify(exactly = 0) { modpackService.deleteModpack(any()) }
+    }
 
     @Test
     fun aModpackWhoseArchiveIsStillOnDiskIsKept() {
