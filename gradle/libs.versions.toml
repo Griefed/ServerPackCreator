@@ -92,6 +92,7 @@ springmockk = "5.0.1"
 # No module depends on these. `buildSrc/build.gradle.kts` raises them on the plugin classpath, where a plugin
 # with no newer release asks for a version with an open advisory.
 freemarker = "2.3.35"
+commonsLang3 = "3.22.0"
 
 [libraries]
 
@@ -158,6 +159,7 @@ springdocOpenapiStarterWebmvcUi = { module = "org.springdoc:springdoc-openapi-st
 
 # ---- build-time constraints ----
 freemarker = { module = "org.freemarker:freemarker", version.ref = "freemarker" }
+commonsLang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commonsLang3" }
 
 [plugins]
 

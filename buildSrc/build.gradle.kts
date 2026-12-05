@@ -44,6 +44,9 @@ dependencies {
         implementation(libs.freemarker) {
             because("GHSA-27j2-h3m2-8237: Kover's coverage reporter asks for 2.3.32")
         }
+        implementation(libs.commonsLang3) {
+            because("GHSA-j288-q9x7-2f5v: commons-compress, under the Spring Boot and frontend plugins, asks for 3.16.0")
+        }
     }
 
     testImplementation(libs.kotlinTestJunit5)
