@@ -47,6 +47,9 @@ dependencies {
         implementation(libs.commonsLang3) {
             because("GHSA-j288-q9x7-2f5v: commons-compress, under the Spring Boot and frontend plugins, asks for 3.16.0")
         }
+        implementation(libs.orgJson) {
+            because("GHSA-ghc9-756g-vrcv: the frontend plugin asks for 20240303")
+        }
     }
 
     testImplementation(libs.kotlinTestJunit5)
