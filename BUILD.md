@@ -65,8 +65,8 @@ Gradle downloads one for you if you have none: the
 [foojay toolchain resolver](https://github.com/gradle/foojay-toolchains) is registered in
 `settings.gradle.kts` **and** in `buildSrc/settings.gradle.kts`.
 
-> Both are needed and they are declared differently — the root with `version "0.8.0"`, buildSrc
-> **without** a version. buildSrc is a separate build that does not inherit the root's toolchain
+> Both are needed and they are declared differently — the root with an explicit version, buildSrc
+> **without** one. buildSrc is a separate build that does not inherit the root's toolchain
 > repositories (verified: it fails with *"Toolchain download repositories have not been configured"*),
 > but by the time its settings are evaluated the plugin is already on the classpath, so asking for a
 > version there fails with *"already on the classpath with an unknown version"*. If you touch either,
