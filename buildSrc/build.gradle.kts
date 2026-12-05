@@ -34,6 +34,11 @@ dependencies {
     implementation(libs.plugins.licenseReport.marker())
     implementation(libs.plugins.kover.marker())
     implementation(libs.plugins.frontend.marker())
+    // Dokka asks for an older Jackson, and this classpath is what every build script runs on; the BOM lifts
+    // every Jackson module on it to the catalog's version.
+    implementation(platform(libs.jacksonBom)) {
+        because("GHSA-p6pp-m3f8-5c89, GHSA-7hhh-6rmp-j9qf, GHSA-cxp5-3px4-pw24, GHSA-wv8q-qhhj-9h54")
+    }
 
     testImplementation(libs.kotlinTestJunit5)
     testRuntimeOnly(libs.junitPlatformLauncher)
