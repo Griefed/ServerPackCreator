@@ -32,6 +32,7 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import java.io.File
+import java.time.Duration
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.LinkedBlockingDeque
 
@@ -307,4 +308,12 @@ class TaskExecutionServiceImpl @Autowired constructor(
     override fun getQueueDetails(): List<TaskDetail> {
         return blockingQueue.stream().toList()
     }
+
+    override fun pause(): Int = 0
+
+    override fun awaitIdle(timeout: Duration): Boolean = true
+
+    override fun cancelRunning(): Boolean = false
+
+    override fun resume() {}
 }

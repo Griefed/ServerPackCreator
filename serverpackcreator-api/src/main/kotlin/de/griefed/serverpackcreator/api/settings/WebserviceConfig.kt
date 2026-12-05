@@ -24,7 +24,7 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 
 /**
  * Settings-group for the web-service side of ServerPackCreator: the MongoDB database-URI with legacy-value
- * migration and scheme-normalization, plus the cron-schedules of the webservice's cleanup- and refresh-jobs.
+ * migration and scheme-normalization, plus the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs.
  * ApiProperties remains the facade through which consumers access these values.
  */
 class WebserviceConfig(private val store: PropertyStore) {
@@ -77,6 +77,17 @@ class WebserviceConfig(private val store: PropertyStore) {
          * Property-key holding the cron-schedule for the webservice's file-cleanup-job.
          */
         const val DATABASE_CLEANUP_SCHEDULE_KEY = "de.griefed.serverpackcreator.spring.schedules.files.cleanup"
+
+        /**
+         * Property-key switching the webservice's scheduled reset on. Only `true` enables it.
+         */
+        const val RESET_ENABLED_KEY = "de.griefed.serverpackcreator.spring.reset.enabled"
+
+        /**
+         * Property-key holding the cron-schedule of the webservice's reset, which runs only while [RESET_ENABLED_KEY]
+         * is `true`.
+         */
+        const val RESET_SCHEDULE_KEY = "de.griefed.serverpackcreator.spring.schedules.reset"
     }
 
     /**
@@ -93,6 +104,16 @@ class WebserviceConfig(private val store: PropertyStore) {
      * Fallback cron-schedule for the webservice's file-cleanup-job.
      */
     val fallbackDatabaseCleanupSchedule = "0 0 0 * * *"
+
+    /**
+     * Fallback for whether the webservice resets itself: off.
+     */
+    val fallbackResetEnabled = false
+
+    /**
+     * Fallback cron-schedule for the webservice's reset: midnight.
+     */
+    val fallbackResetSchedule = "0 0 0 * * *"
 
     /**
      * URI of the MongoDB-database used by the webservice. Reading migrates legacy SQLite- or
@@ -167,6 +188,25 @@ class WebserviceConfig(private val store: PropertyStore) {
         get() = store.properties.getProperty(DATABASE_CLEANUP_SCHEDULE_KEY)
         set(value) {
             store.define(DATABASE_CLEANUP_SCHEDULE_KEY, value)
+        }
+
+    /**
+     * Whether the webservice resets itself on [resetSchedule], deleting every pack, configuration and record it holds.
+     * Stored under [RESET_ENABLED_KEY].
+     */
+    var resetEnabled: Boolean
+        get() = store.getBool(RESET_ENABLED_KEY, fallbackResetEnabled)
+        set(value) {
+            store.setBool(RESET_ENABLED_KEY, value)
+        }
+
+    /**
+     * Cron-schedule of the webservice's reset, stored under [RESET_SCHEDULE_KEY].
+     */
+    var resetSchedule: String
+        get() = store.acquire(RESET_SCHEDULE_KEY, fallbackResetSchedule)
+        set(value) {
+            store.define(RESET_SCHEDULE_KEY, value)
         }
 
     /**
