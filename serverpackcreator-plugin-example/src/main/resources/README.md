@@ -53,7 +53,7 @@ It's as simple as changing the version specified in the `dependencies`-section o
 
 ```kotlin
 dependencies {
-    implementation("de.griefed:serverpackcreator:<NEW_VERSION_HERE>")
+    implementation("de.griefed.serverpackcreator:serverpackcreator-api:<NEW_VERSION_HERE>")
 }
 ```
 
