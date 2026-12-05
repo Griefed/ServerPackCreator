@@ -123,6 +123,16 @@ tasks.processResources {
 
 tasks.bootJar {
     dependsOn(":serverpackcreator-api:processTestResources")
+    // FlatLaf and JLine load native libraries, which Java 24+ warns about (JEP 472) unless native access is
+    // enabled. The attribute enables it for every `java -jar` launch; launchers that start a main class
+    // pass `--enable-native-access=ALL-UNNAMED` instead (install4j, jpackage, bootRun).
+    manifest {
+        attributes("Enable-Native-Access" to "ALL-UNNAMED")
+    }
+}
+
+tasks.bootRun {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
 tasks.build {
