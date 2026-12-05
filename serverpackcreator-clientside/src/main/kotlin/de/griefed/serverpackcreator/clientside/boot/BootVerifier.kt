@@ -1592,13 +1592,13 @@ class BootVerifier(
             val liveLog = runCatching { pack.logFile.also { it.parentFile?.mkdirs() }.bufferedWriter() }.getOrNull()
             val runResult = try {
                 serverRunner.run(pack.serverPack, bootTimeout) { line ->
-                    runCatching {
+                    val _ = runCatching {
                         liveLog?.appendLine(line)
                         liveLog?.flush()
                     }
                 }
             } finally {
-                runCatching { liveLog?.close() }
+                val _ = runCatching { liveLog?.close() }
             }
             // Stamped here rather than inside `outcomeFor`, which classifies a console and has no business
             // knowing what was booted; this is the one place that does.

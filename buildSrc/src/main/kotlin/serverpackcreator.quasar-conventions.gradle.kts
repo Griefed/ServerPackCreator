@@ -8,8 +8,11 @@ plugins {
 frontend {
     packageJsonDirectory.set(project.layout.projectDirectory.asFile)
 
-    nodeVersion.set("24.18.1")
+    nodeVersion.set("26.14.0")
     nodeInstallDirectory.set(project.layout.projectDirectory.dir("node"))
+    // Node 25 and later ship without Corepack, which installPackageManager runs to activate the npm that
+    // package.json's `packageManager` names; the plugin installs this version into the Node above first.
+    corepackVersion.set("0.36.0")
 
     assembleScript.set("run build")
 
