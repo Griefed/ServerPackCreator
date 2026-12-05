@@ -10,7 +10,7 @@ When an item lands, delete it here and record it in `REFACTOR-LOG.md`.
 > repoints someone else's citation at the wrong item. `git log -S'B<n> —' -- claude-docs/BACKLOG.md` recovers
 > what any past ID meant, and is also how to find the highest one rather than trusting a number written here.
 
-Add the next item under a dated section, starting at **B59**.
+Add the next item under a dated section, starting at **B61**.
 
 > **FOUR IDS WERE REUSED, and they have been repaired — 2026-10-24.** The 2026-10-20 section issued B49, B50
 > and B51, all three of which the 2026-10-16 and 2026-10-17 sections already held, and B38 named two unrelated
@@ -35,6 +35,59 @@ per-line axis made the shim cost a whole Minecraft line and the placeholder was 
 see `REFACTOR-LOG.md`. **B39 and B40 are issued and gone** — the Qodana work, closed
 2026-09-21; B40 deliberately *not* by the baseline it proposed, see `REFACTOR-LOG.md`. (That pass closed a
 B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated item under the same number.)
+
+## 2026-12-05 — from the dependency update (`claude-deps`)
+
+### B59 — TypeScript 7 in both npm projects, blocked on the type-checking toolchain
+
+**What:** move `serverpackcreator-web-frontend` and `serverpackcreator-homepage` from TypeScript 6.0.3, the newest
+release their toolchain accepts, to 7.x.
+
+**Why it waited:** measured against 7.0.2 on 2026-12-05, in both projects:
+- typescript-eslint peers on `typescript >=4.8.4 <6.1.0` (8.74.0, and the 8.74.1 canary). With 7.0.2 in the tree
+  npm refuses every later install with `ERESOLVE` unless forced, and the forced tree fails `npm run lint` with
+  "typescript-eslint does not support TS 7.0.".
+- vue-tsc 3.4.0 loads `typescript/lib/tsc`, and 7.0's package exports only `.` and `./unstable/*`, so
+  `npm run type-check` dies with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+- `quasar build` runs both through vite-plugin-checker (`vueTsc`, `eslint`), so it fails on both.
+
+Vitest passes on 7.0.2, since nothing it runs needs the compiler API. Microsoft's dual install (6.0 under the
+`typescript` name for tools, 7 under an alias for `tsc`) buys nothing here: neither build runs `tsc` itself.
+
+**Unblocks when** all three exist:
+1. **TypeScript 7.1 stable**, the release that ships the new API (`typescript/sync`, `typescript/async`,
+   `typescript/fs`, `typescript/ast`) and content mappers. `7.1.1-rc` was on npm on 2026-12-04.
+2. **A typescript-eslint release whose `typescript` peer range admits 7.1**
+   (`npm view typescript-eslint peerDependencies.typescript`).
+3. **Vue type-checking on 7.1** that vite-plugin-checker can drive, because its `vueTsc` checker is the build's
+   gate: a vue-tsc built on 7.1's API, or `tsc` with Vue's content mapper (`@vue/content-mapper`, see
+   https://github.com/vuejs/language-tools/pull/6170; content mappers need `--runExternalCode`).
+
+**Renovate will not raise it again by itself.** Its 7.x PR (https://git.griefed.de/Griefed/ServerPackCreator/pulls/788)
+was closed unmerged on 2026-11-29, and Renovate treats a closed PR's title, `… typescript to v7`, as "do not
+propose this major". Re-create it from the Dependency Dashboard
+(https://git.griefed.de/Griefed/ServerPackCreator/issues/709), or bump by hand.
+
+**How to verify:** the gates the 6.0.3 move passed. In each project run `npm run type-check`, `npm run lint`,
+Vitest and `quasar build`. Then plant a type error in a `.ts` file, one in a `.vue` script block, and a lint
+error, and check that each fails `quasar build`. A checker that silently checks nothing passes the first four.
+
+### B60 — the i18n4k plugin will fail the build on Gradle 10
+
+**What:** `./gradlew help --warning-mode all` reports two Gradle deprecations, both from plugins rather than our
+build logic (`-Dorg.gradle.deprecation.trace=true` gives the frames):
+- `Project.getProperties`, "will fail with an error in Gradle 10", from the i18n4k plugin
+  (`I18n4kPlugin.addGeneratedSourcesDirectoryToSourceSets` and `addGeneratedLanguageFilesDirectoryToResources`),
+  which `-api` and `-plugin-example` apply.
+- `Configuration.setVisible(boolean)`, "scheduled to be removed in Gradle 11", from Kover (`PrepareKover`) and
+  Dokka (`gradleUtils.kt`).
+
+**Why it waited:** nothing here can fix it. i18n4k 0.11.2, Kover 0.9.11 and Dokka 2.3.0 are each the newest release,
+and Gradle 9.9.3 is current, with no 10.x build published (2026-12-05). Both deprecations are on `develop` as well.
+
+**Unblocks when:** an i18n4k release stops calling `Project.getProperties`. Check it before the Gradle 10 wrapper
+bump: run that bump with `--warning-mode fail`, or read `--warning-mode all`, so the plugin is not first noticed
+as a failed build.
 
 ## 2026-11-11 — from making every clientside-mod request boot (`claude-clientside-always-boot`)
 

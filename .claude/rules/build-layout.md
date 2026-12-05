@@ -117,8 +117,24 @@ the "do not tidy that away, here is what it cost last time".
   installed (its `toolchainUrl.*` entries). `JavaReferencesTest` fails while its `toolchainVersion`
   disagrees with the catalog. The Docker build passes `org.gradle.java.installations.auto-download=false`,
   so there the builder image's own JDK has to match instead.
-- **Versions live in `gradle/libs.versions.toml`** — `[versions]`, `[libraries]` (49) and `[plugins]`
-  (12). Do not re-add a hardcoded coordinate to a module build file.
+- **Versions live in `gradle/libs.versions.toml`** — `[versions]`, `[libraries]` and `[plugins]`. Do not
+  re-add a hardcoded coordinate to a module build file.
+- **A build-time-only advisory is fixed where the vulnerable copy resolves, and that is one of three places.**
+  Dependabot sees GitHub's resolution of the whole Gradle build, buildSrc included, so it alerts on libraries
+  that never ship. Find the configuration first: an init script that resolves every configuration of every
+  project and every buildscript classpath, reaching buildSrc by finalizing its `jar` (the edge described under
+  *Verifying build logic*), prints where a coordinate resolves and at which version. Then:
+  - **buildSrc's plugin classpath** (`runtimeClasspath` and the configurations built from it): a constraint or
+    a `platform` on `implementation` in `buildSrc/build.gradle.kts`, from a catalog entry under *build-time
+    constraints*, which no module depends on;
+  - **Dokka's generator classpaths**: a `platform` on `dokkaPlugin`, the declarable root both generator
+    resolvers extend (`serverpackcreator.dokka-conventions`);
+  - **the Kotlin plugin's `kotlinBouncyCastleConfiguration`**: constraints in `serverpackcreator.kotlin-conventions`,
+    which fail the configuration of a module that signs when they no longer reach it (a matcher on a name
+    constrains nothing, silently, after a rename). The other two places fail loudly on a rename already.
+
+  Each carries a `because` naming its advisory. Remove one only after resolving without it: on Kotlin 2.5.0 the
+  Kotlin plugin's configuration still resolves bcprov 1.84 unconstrained.
   **Plugins are consumed by two different routes, and only one of them works everywhere:**
   - a *real* build script (`build.gradle.kts`, a module's own) uses `plugins { alias(libs.plugins.x) }`;
   - a **precompiled script plugin** (`buildSrc/src/main/kotlin/*.gradle.kts`) **cannot** — `alias(...)`
@@ -183,7 +199,7 @@ the "do not tidy that away, here is what it cost last time".
     before the catalog exists), which is why the foojay resolver keeps a literal version there. `buildSrc/settings.gradle.kts` points at the same file
   explicitly: buildSrc does **not** inherit the root catalog (verified on Gradle 8.14.4 — removing the
   block fails with `Unresolved reference: libs`).
-  **Everything Kotlin is ONE `kotlin` entry (2.4.20) — keep it that way.** The compiler plugin, the
+  **Everything Kotlin is ONE `kotlin` entry — keep it that way.** The compiler plugin, the
   allopen/jpa/spring compiler plugins and the stdlib/reflect/test libraries all read `version.ref =
   "kotlin"`. JetBrains versions these together, so a split only ever produces skew: until 2026-08-16
   this was four entries (`kotlin`, `kotlinAllOpen`, `kotlinJpa` on 2.3.20; `kotlinLibs` on 2.4.10),
@@ -284,7 +300,7 @@ the "do not tidy that away, here is what it cost last time".
   `libs.kotlinStdlib`. Measured on the generated POM
   (`:serverpackcreator-api:generatePomFileForMavenJavaPublication`): **2 dependencies without a version
   before, 0 after**; `<dependencyManagement>` disappears entirely and `kotlin-stdlib` survives at
-  the catalog's `kotlin` of the day (**2.4.10** then, 2.4.20 now), so consumers are unaffected. Total `<dependency>` entries 20 → 17.
+  the catalog's `kotlin` of the day (**2.4.10** then), so consumers are unaffected. Total `<dependency>` entries 20 → 17.
 
   **The rule this leaves behind:** a dependency declared in a precompiled script plugin reaches the POM
   of every module that applies it, so a bare coordinate there is only safe while no such module is

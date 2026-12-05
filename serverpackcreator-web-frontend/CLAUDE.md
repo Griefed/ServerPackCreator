@@ -12,10 +12,12 @@
   `quasar prepare`/`dev`/`build`).
 - `npm test` — Vitest (`vitest run`).
 - **`package.json`'s `packageManager` is enforced, not a note.** The Gradle build
-  (`serverpackcreator.quasar-conventions`, the siouan frontend plugin) installs its pinned Node and then has
-  Corepack download and activate exactly the npm that `packageManager` names, so `./gradlew build` — locally,
-  in CI and in the Docker builder stage — runs that npm. Bumping it is a build-tool change: check that the new
-  npm supports the plugin's `nodeVersion`. A plain `npm` on your PATH is not that version, so regenerate the
+  (`serverpackcreator.quasar-conventions`, the siouan frontend plugin) installs its pinned Node, installs its
+  pinned Corepack (`corepackVersion`; Node 25 and later no longer bundle one), and then has Corepack download
+  and activate exactly the npm that `packageManager` names, so `./gradlew build` — locally, in CI and in the
+  Docker builder stage — runs that npm. Bumping it is a build-tool change: check that the new npm supports the
+  plugin's `nodeVersion`. **Renovate manages neither `nodeVersion` nor `corepackVersion`**: both are strings
+  in a build script, so check them by hand when the frontend's dependencies are updated. A plain `npm` on your PATH is not that version, so regenerate the
   lockfile with `npx npm@<packageManager version> install` to match what the build runs.
 
 ## Path aliases

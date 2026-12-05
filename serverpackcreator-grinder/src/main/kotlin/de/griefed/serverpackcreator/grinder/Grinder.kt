@@ -270,7 +270,7 @@ class GrindPool(
     fun awaitStop(grace: Duration): Boolean {
         stopRequested.set(true)
         val running = workers
-        running.forEach { worker -> runCatching { worker.interrupt() } }
+        running.forEach { worker -> worker.interrupt() }
         val deadline = System.currentTimeMillis() + grace.toMillis()
         for (worker in running) {
             val remaining = deadline - System.currentTimeMillis()

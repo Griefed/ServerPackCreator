@@ -113,7 +113,7 @@ class DockerJavaContainerEngine(
         // Re-checked after the add, not only before the create: close() may have swept in between, and then
         // this container is in nobody's list. Either close() sees it here, or this sees close().
         if (closed.get()) {
-            runCatching { client.removeContainerCmd(containerId).withForce(true).exec() }
+            val _ = runCatching { client.removeContainerCmd(containerId).withForce(true).exec() }
             liveContainers.remove(containerId)
             throw IllegalStateException("The container engine shut down while this container was being created.")
         }
@@ -133,7 +133,7 @@ class DockerJavaContainerEngine(
                             if (line.isEmpty()) continue
                             lines.add(line)
                             // Hand the line on at once; a throwing sink must never break the boot stream.
-                            runCatching { onLine(line) }
+                            val _ = runCatching { onLine(line) }
                             if (readyPattern.containsMatchIn(line)) {
                                 ready.set(true)
                             }
@@ -170,9 +170,9 @@ class DockerJavaContainerEngine(
             // daemon will not describe is stopped too: stopping an exited one is harmless, leaving a live one is not.
             if (isRunning(containerId).getOrDefault(true)) {
                 runCatching { client.stopContainerCmd(containerId).withTimeout(10).exec() }
-                    .onFailure { runCatching { client.killContainerCmd(containerId).exec() } }
+                    .onFailure { val _ = runCatching { client.killContainerCmd(containerId).exec() } }
             }
-            runCatching { logStream.close() }
+            val _ = runCatching { logStream.close() }
 
             return ContainerRunOutput(ArrayList(lines), exitCodeOf(containerId), timedOut)
         } finally {

@@ -85,6 +85,17 @@ dokka {
 // "uses this output of task ':…:compileJava' without declaring an explicit or implicit dependency".
 // Keep the two in step. A gap here stays invisible, because `build` runs only the Javadoc publication
 // (via `finalizedBy` in -api) and so never puts the HTML one in a graph with the compile tasks.
+// Dokka's generator asks for an older Jackson than the catalog's. `dokkaPlugin` is the declarable root of both
+// generator classpaths, and a platform adds constraints without adding a plugin.
+dependencies.addProvider<MinimalExternalModuleDependency, ExternalModuleDependency>(
+    "dokkaPlugin",
+    dependencies.platform(
+        extensions.getByType<VersionCatalogsExtension>().named("libs").findLibrary("jacksonBom").get()
+    )
+) {
+    because("GHSA-p6pp-m3f8-5c89, GHSA-7hhh-6rmp-j9qf, GHSA-cxp5-3px4-pw24, GHSA-wv8q-qhhj-9h54")
+}
+
 listOf(tasks.dokkaGeneratePublicationJavadoc, tasks.dokkaGeneratePublicationHtml).forEach { publication ->
     publication.configure {
         dependsOn(tasks.named("compileJava"), tasks.named("compileTestJava"))
