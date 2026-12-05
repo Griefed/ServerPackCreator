@@ -484,7 +484,7 @@ class MigrationManager(
 
             if (apiProperties.language.language.lowercase() == "en_us") {
                 val old = apiProperties.language.language.split("_")
-                apiProperties.changeLocale(Locale("en_GB"))
+                apiProperties.changeLocale(Locale.of("en_GB"))
                 changes.add(Translations.migrationmanager_migration_fourpointzeropointzero_locale(old))
             }
 

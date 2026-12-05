@@ -1,7 +1,7 @@
 # The JDK here must be the Gradle toolchain's major (gradle/libs.versions.toml `java`): the launcher JVM serves as
 # the toolchain only when the majors match, and otherwise Gradle downloads one from foojay on every uncached build.
 # auto-download=false below turns that drift into a build failure instead.
-FROM eclipse-temurin:21-jdk-jammy@sha256:b2711c65970c1227197c29c46e669bfdbb137524e9da0e664703a140ec25a040 AS builder
+FROM eclipse-temurin:25-jdk-jammy@sha256:43d6f1775a0660b561c1c42edfdf8538a89672a040961acb3730c3ccc53c53de AS builder
 
 ARG VERSION=dev
 
@@ -37,7 +37,7 @@ RUN \
   apt-get update && apt-get upgrade -y && \
   apt-get install -y \
     libatomic1 \
-    openjdk-21-jdk-headless && \
+    openjdk-25-jdk-headless && \
   echo "**** Creating our folder(s) ****" && \
   mkdir -p \
     /app/serverpackcreator/java && \

@@ -53,7 +53,7 @@ It's as simple as changing the version specified in the `dependencies`-section o
 
 ```kotlin
 dependencies {
-    implementation("de.griefed:serverpackcreator:<NEW_VERSION_HERE>")
+    implementation("de.griefed.serverpackcreator:serverpackcreator-api:<NEW_VERSION_HERE>")
 }
 ```
 
@@ -312,7 +312,8 @@ the `plugins.log`-file.
 
 1. Fork and clone this repository
 2. Make your changes and additions.
-3. Build with `gradlew clean build --info --stacktrace`.
+3. Build with `gradlew clean build --info --stacktrace`. The API targets Java 25, so a plugin compiles with a
+   JDK 25 toolchain (`kotlin { jvmToolchain(25) }`) and loads in ServerPackCreator 10 or newer.
 4. Copy the JAR-file from `build/libs` to the plugins-directory created by ServerPackCreator.
 5. Run ServerPackCreator!
 

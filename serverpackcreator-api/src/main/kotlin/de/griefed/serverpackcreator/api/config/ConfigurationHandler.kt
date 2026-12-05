@@ -365,7 +365,8 @@ class ConfigurationHandler(
      */
     fun checkForProjectInformation(packConfig: PackConfig) {
         val modpackDirectory = File(packConfig.modpackDir)
-        if (!modpackDirectory.isDirectory) {
+        // Java 25 reads an empty path as the working directory.
+        if (packConfig.modpackDir.isEmpty() || !modpackDirectory.isDirectory) {
             log.info("Modpack is not a directory. Skipping project information gathering.")
             return
         }
@@ -580,7 +581,8 @@ class ConfigurationHandler(
         val modpack = File(packConfig.modpackDir)
         log.info("Performing security scans")
         log.info("Performing Nekodetector scan")
-        if (modpack.isDirectory) {
+        // Java 25 reads an empty path as the working directory.
+        if (packConfig.modpackDir.isNotEmpty() && modpack.isDirectory) {
             configCheck.otherErrors.addAll(nekodetectorFindings(modpack.toPath(), scan))
         } else {
             log.warn("Nekodetector scan skipped: ${packConfig.modpackDir} is not a directory.")
@@ -727,8 +729,9 @@ class ConfigurationHandler(
         // here: an `assert` is disabled at runtime outside tests, and `!!` inside a catch for the
         // NullPointerException it produces yields an empty suggestion list and a
         // log line about "copy dirs" that described a different problem, so an unreadable modpack
-        // silently produced a server pack with no directories in it.
-        val entriesInModpack = File(modpackDir).listFiles()
+        // silently produced a server pack with no directories in it. An empty path is treated the same way,
+        // because Java 25 lists it as the working directory.
+        val entriesInModpack = if (modpackDir.isEmpty()) null else File(modpackDir).listFiles()
         val dirsInModpack: ArrayList<InclusionSpecification> = ArrayList(100)
         if (entriesInModpack == null) {
             log.error(

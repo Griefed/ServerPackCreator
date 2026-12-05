@@ -46,8 +46,9 @@ dependencies {
 </dependency>
 ```
 
-Requires **Java 21+**. The API is Kotlin, but every example below works from Java with the usual
-`getFoo()`/`setFoo()` accessors.
+Requires **Java 25+**, to compile against as well as to run: the Gradle module metadata declares JVM 25, so
+a build whose toolchain is older does not resolve it (`kotlin { jvmToolchain(25) }`). The API is Kotlin, but
+every example below works from Java with the usual `getFoo()`/`setFoo()` accessors.
 
 ---
 

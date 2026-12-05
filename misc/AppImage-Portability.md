@@ -2,8 +2,8 @@
 
 What systems a ServerPackCreator AppImage runs on, how that was measured, how to re-measure it after a
 JDK bump, and how an installed one updates itself. Written after two reports: that the AppImages are
-"not self-contained, references glibc 2.15" — accurate, and the bundled JDK's floor rather than a
-packaging mistake — and that they carried no update information.
+not self-contained because they reference the host's glibc — accurate, and the bundled JDK's floor rather
+than a packaging mistake — and that they carried no update information.
 
 The build script is [`build-appimage.sh`](build-appimage.sh); the jobs that run it are
 [`devbuild.yml`](../.forgejo/workflows/devbuild.yml) and
@@ -11,9 +11,9 @@ The build script is [`build-appimage.sh`](build-appimage.sh); the jobs that run 
 
 ## The requirement, measured
 
-Measured against Temurin `jdk-21.0.12.1+1`, the build `JDK_RELEASE` pins — every ELF in the JDK scanned
-for versioned symbol references and for `DT_NEEDED` entries. The x86_64 column was measured 2026-10-03
-by hand; the aarch64 floor was measured 2026-10-06 by the build's own guard, in CI.
+Measured against Temurin `jdk-25.0.5.1+2`, the build `JDK_RELEASE` pins — every file in the JDK scanned
+for versioned glibc references with the guard's own `grep -a`, and every ELF for `DT_NEEDED` entries. Both
+architectures were measured on 2026-12-05 from Adoptium's tarballs.
 
 **The floor is per architecture, and the two builds do not share one.** `build-appimage.sh` therefore
 sets `JDK_MAX_GLIBC` in the same `case` that picks the architecture, so a new one cannot be added
@@ -21,22 +21,21 @@ without stating its floor.
 
 | | |
 |---|---|
-| **glibc floor, x86_64** | **`GLIBC_2.15`**, raised by `lib/libjava.so` and `lib/server/libjvm.so` |
-| **glibc floor, aarch64** | **`GLIBC_2.17`** — and it can be no lower: 2.17 is the first glibc with an AArch64 port at all |
-| other glibc versions referenced | 2.2.5, 2.3, 2.3.2, 2.3.3, 2.3.4, 2.4, 2.6, 2.7, 2.9, 2.14 |
-| glibc libraries needed | `ld-linux-x86-64.so.2`, `libc.so.6`, `libdl.so.2`, `libm.so.6`, `libpthread.so.0`, `librt.so.1` |
+| **glibc floor, x86_64** | **`GLIBC_2.17`**, raised by `lib/server/libjvm.so`, `lib/libjimage.so` and `lib/libsaproc.so` (the `lib/modules` image carries the string too, and the guard reads it) |
+| **glibc floor, aarch64** | **`GLIBC_2.17`**, referenced by every ELF — and it can be no lower: 2.17 is the first glibc with an AArch64 port at all |
+| other glibc versions referenced | x86_64: 2.2.5, 2.3, 2.3.2, 2.3.3, 2.3.4, 2.4, 2.6, 2.7, 2.9, 2.14, 2.15; aarch64: none |
+| glibc libraries needed | `ld-linux-x86-64.so.2` (`ld-linux-aarch64.so.1`), `libc.so.6`, `libdl.so.2`, `libm.so.6`, `libpthread.so.0`, `librt.so.1` |
 | X11, for the Swing GUI | `libX11.so.6`, `libXext.so.6`, `libXi.so.6`, `libXrender.so.1`, `libXtst.so.6` |
 | sound, for `libjsound.so` | `libasound.so.2` |
 | `libstdc++` / `libgcc_s` | **not needed** — Temurin links them statically |
 | C library shipped inside the AppImage | **none** |
 
-glibc 2.15 was released in March 2012 and 2.17 in December 2012, so in practice every glibc
-distribution still in use satisfies either. What does *not* satisfy them is a **musl** system (Alpine,
+glibc 2.17 was released in December 2012, so in practice every glibc distribution still in use
+satisfies it. What does *not* satisfy them is a **musl** system (Alpine,
 Void-musl) or a non-FHS one (NixOS, GUIX) without an FHS shim, because there is no glibc there at all.
 
-**2.17 on aarch64 is a floor nobody can undercut**, so it is not a regression against the x86_64 number
-and no JDK choice would improve it: the AArch64 port landed *in* 2.17, which means no aarch64 glibc
-binary has ever referenced an older version.
+**2.17 on aarch64 is a floor nobody can undercut**, and no JDK choice would improve it: the AArch64 port
+landed *in* 2.17, which means no aarch64 glibc binary has ever referenced an older version.
 
 **The AppImage runtime contributes nothing to this.** It is AppImage `type2-runtime`, static-pie, with
 libfuse linked in and no versioned glibc references of its own. It needs `fusermount` on `PATH`, or
@@ -58,7 +57,7 @@ Bumping `JDK_RELEASE` therefore shows up as a red build rather than as a user re
 ```sh
 # The floor, and what raises it
 grep -rhao 'GLIBC_[0-9][0-9.]*' <jdk-dir> | sed 's/^GLIBC_//' | sort -V -u | tail -n 1
-grep -rlao 'GLIBC_2.15'         <jdk-dir>   # or GLIBC_2.17 on aarch64
+grep -rlao 'GLIBC_2.17'         <jdk-dir>
 
 # Everything the JDK expects from the host, bundled or not
 find <jdk-dir> -name '*.so' -exec sh -c 'readelf -d "$1" | grep NEEDED' _ {} \;

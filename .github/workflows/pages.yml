@@ -97,11 +97,11 @@ jobs:
           location: serverpackcreator-help
           artifact: ${{ env.ARTIFACT }}
 
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
-          java-version: '21'
+          java-version: '25'
           check-latest: true
           cache: 'gradle'
 

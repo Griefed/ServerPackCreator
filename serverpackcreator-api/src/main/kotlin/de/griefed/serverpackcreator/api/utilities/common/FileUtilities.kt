@@ -411,11 +411,16 @@ class FileUtilities {
  * * No guarantee is made whether the file or directory is successfully deleted
  * * No exceptions are thrown if an error occurs
  * * No information is carried outside should an exception occur, meaning you have no information about why the deletion, if it failed
+ * * An empty path deletes nothing and yields `false`
  *
  * @author Griefed
  */
 fun File.deleteQuietly(): Boolean =
-    if (this.isFile) {
+    if (path.isEmpty()) {
+        // Java 25 reads an empty path as the working directory, and a recursive delete of that empties the directory
+        // the process runs in.
+        false
+    } else if (this.isFile) {
         try {
             this.delete()
         } catch (ignored: Exception) {
