@@ -20,15 +20,27 @@
 package de.griefed.serverpackcreator.app.web.reset
 
 import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.core.query.Query
 import org.springframework.data.mongodb.gridfs.GridFsTemplate
 import org.springframework.stereotype.Component
 
-/** [ResetStore] over MongoDB. */
+/**
+ * [ResetStore] over MongoDB. Removes documents rather than dropping collections: `DeclaredIndexCreator` creates the
+ * declared indexes only at startup, so a dropped collection would come back without them until the next restart.
+ */
 @Component
 class MongoResetStore(
     private val mongoTemplate: MongoTemplate,
     private val gridFsTemplate: GridFsTemplate
 ) : ResetStore {
 
-    override fun wipe(documents: List<Class<*>>): DatabaseWipe = DatabaseWipe(emptyMap(), 0)
+    override fun wipe(documents: List<Class<*>>): DatabaseWipe {
+        val removed = LinkedHashMap<String, Long>()
+        for (type in documents) {
+            removed[mongoTemplate.getCollectionName(type)] = mongoTemplate.remove(Query(), type).deletedCount
+        }
+        val gridFsFiles = gridFsTemplate.find(Query()).count().toLong()
+        gridFsTemplate.delete(Query())
+        return DatabaseWipe(removed, gridFsFiles)
+    }
 }

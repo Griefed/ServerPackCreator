@@ -146,6 +146,16 @@ assert_line "tomcat basedir is pinned to the app dir" \
 assert_line "home is pinned to the app dir" \
   'de.griefed.serverpackcreator.home=/app/serverpackcreator' "${out}"
 
+echo "=== Case 6: the reset's two variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_RESET_ENABLED=true 'SPC_SCHEDULE_RESET=0 15 3 * * *')"
+assert_line "SPC_RESET_ENABLED switches the reset" \
+  'de.griefed.serverpackcreator.spring.reset.enabled=true' "${out}"
+assert_line "SPC_SCHEDULE_RESET carries the cron, asterisks unexpanded" \
+  'de.griefed.serverpackcreator.spring.schedules.reset=0 15 3 * * *' "${out}"
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "neither reset key is written without its variable" \
+  'spring\.reset\.enabled|spring\.schedules\.reset' "${out}"
+
 echo
 echo "===================================="
 echo " passed: ${passed}   failed: ${failed}"

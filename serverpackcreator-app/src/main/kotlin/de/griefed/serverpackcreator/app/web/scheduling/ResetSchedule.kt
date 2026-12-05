@@ -25,11 +25,15 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.scheduling.support.CronExpression
 import org.springframework.stereotype.Service
 
 /**
  * Triggers the webservice's reset on its cron. Exists only while the reset is enabled, so a disabled reset is neither
  * scheduled nor validated; the logic lives in [ResetService].
+ *
+ * An enabled reset with an unusable cron stops the application at startup, naming the property: Spring's own refusal
+ * names only the method. Spring's `-` is accepted and means never, as it does for the other schedules.
  */
 @Suppress("unused")
 @Service
@@ -38,6 +42,13 @@ class ResetSchedule @Autowired constructor(
     private val resetService: ResetService,
     @Value($$"${de.griefed.serverpackcreator.spring.schedules.reset}") cron: String
 ) {
+
+    init {
+        check(cron == Scheduled.CRON_DISABLED || CronExpression.isValidExpression(cron)) {
+            "${WebserviceConfig.RESET_SCHEDULE_KEY} is not a valid cron expression: '$cron'. Use six fields " +
+                    "(second minute hour day-of-month month day-of-week), or '-' to never run the reset."
+        }
+    }
 
     @Scheduled(cron = $$"${de.griefed.serverpackcreator.spring.schedules.reset}")
     private fun reset() {
