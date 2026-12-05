@@ -740,10 +740,11 @@ export default defineComponent({
         this.resetForm();
         this.delayedRegenPrep(response.data.modPackId, response.data.runConfigId);
       }).catch(error => {
-        let message = (error.response.data.message === undefined ||
-            error.response.data.message === null) ? error.message : error.response.data.message;
-        let suffix = (error.response.data.modPackId === undefined ||
-            error.response.data.modPackId === null) ? '' : ' See Modpack ID: ' + error.response.data.modPackId;
+        // A failure without a response (a network error, or a connection the server closed before
+        // answering) has no `response`, so every read of the body goes through it optionally.
+        const body = error.response?.data;
+        const message = body?.message ?? error.message;
+        const suffix = body?.modPackId == null ? '' : ' See Modpack ID: ' + body.modPackId;
         this.$q.notify({
           timeout: 10000,
           progress: true,
@@ -754,11 +755,8 @@ export default defineComponent({
         });
         this.progress = 0;
         this.resetForm();
-        if (error.response.data.modPackId !== undefined &&
-            error.response.data.runConfigId !== undefined &&
-            error.response.data.modPackId !== null &&
-            error.response.data.runConfigId !== null) {
-          this.delayedRegenPrep(error.response.data.modPackId, error.response.data.runConfigId);
+        if (body?.modPackId != null && body?.runConfigId != null) {
+          this.delayedRegenPrep(body.modPackId, body.runConfigId);
           this.tab = 'regeneration';
         }
       })
