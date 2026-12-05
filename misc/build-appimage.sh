@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Build-Script for Java 21 apps as AppImages
-# Builds a gradle-based application into an AppImage and includes a Java 21 JDK in it
+# Build-Script for Java apps as AppImages
+# Builds a gradle-based application into an AppImage and includes the JDK that JDK_RELEASE names
 # Targets the host architecture by default. --arch cross-packages for the other architecture with no
 # Docker and no emulation: everything that ends up *inside* the AppImage is downloaded rather than
 # executed (the JDK is unpacked, the JAR is already built), so the only arch-specific thing that has
@@ -126,16 +126,17 @@ case "${TARGET_ARCH}" in
     x86_64|amd64)
         BUILD_ARCH=x86_64
         JDK_ARCH=x64
-        # Measured for jdk-21.0.12.1+1/x64: GLIBC_2.15, set by lib/libjava.so and lib/server/libjvm.so.
-        # An ancient floor, so effectively every live distribution satisfies it.
-        JDK_MAX_GLIBC="2.15"
+        # Measured for jdk-25.0.5.1+2/x64: GLIBC_2.17, set by lib/server/libjvm.so, lib/libjimage.so and
+        # lib/libsaproc.so (the lib/modules image carries the string too, and the scan reads it). An
+        # ancient floor (glibc 2.17 is from December 2012), so effectively every live distribution satisfies it.
+        JDK_MAX_GLIBC="2.17"
         ;;
     aarch64|arm64)
         BUILD_ARCH=aarch64
         JDK_ARCH=aarch64
-        # Measured for jdk-21.0.12.1+1/aarch64: GLIBC_2.17. That is not Temurin being careless -- 2.17 is
-        # the FIRST glibc with an AArch64 port at all, so no aarch64 glibc binary can
-        # have a lower floor and 2.15 is unreachable on this architecture by construction.
+        # Measured for jdk-25.0.5.1+2/aarch64: GLIBC_2.17, referenced by every ELF in the JDK. That is not
+        # Temurin being careless -- 2.17 is the FIRST glibc with an AArch64 port at all, so no aarch64 glibc
+        # binary can have a lower floor.
         JDK_MAX_GLIBC="2.17"
         ;;
     *)
@@ -179,18 +180,18 @@ APP_NAME="ServerPackCreator"
 APP_DIR="${APP_NAME}.AppDir"
 APP_COMMENT="Create server packs from Minecraft Forge, NeoForge, Fabric, Quilt or LegacyFabric modpacks."
 APP_CATEGORIES="Utility;FileTools;Java;"
-APP_ARGS="-Dfile.encoding=UTF-8 -Dlog4j2.formatMsgNoLookups=true -DServerPackCreator -Dname=ServerPackCreator -Dspring.application.name=ServerPackCreator -Dcom.apple.mrj.application.apple.menu.about.name=ServerPackCreator"
+APP_ARGS="--enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -Dlog4j2.formatMsgNoLookups=true -DServerPackCreator -Dname=ServerPackCreator -Dspring.application.name=ServerPackCreator -Dcom.apple.mrj.application.apple.menu.about.name=ServerPackCreator"
 APP_MAIN_CLASS="org.springframework.boot.loader.launch.JarLauncher"
 GRADLE_TASK="build"
 GRADLE_ARGS="--info --full-stacktrace --warning-mode all -x :serverpackcreator-api:test -x :serverpackcreator-app:test"
 BUILD_DIR="serverpackcreator-app/build/libs"
-JDK_VERSION="21"
+JDK_VERSION="25"
 # PINNED, not `latest/<major>/ga`. The bundled JDK is the only thing in the AppImage that links against
 # the host C library, so it alone decides which systems the artifact runs on -- and an unpinned URL moves
 # that floor on somebody else's release schedule, with no commit here to blame when it does. The release
 # name is URL-encoded: Adoptium's `+` build separator has to arrive as %2B.
 # Bump this and both JDK_MAX_GLIBC values together, and read what the guard below says before accepting them.
-JDK_RELEASE="jdk-21.0.12.1+1"
+JDK_RELEASE="jdk-25.0.5.1+2"
 JDK_URL="https://api.adoptium.net/v3/binary/version/${JDK_RELEASE//+/%2B}/linux/${JDK_ARCH}/jdk/hotspot/normal/eclipse"
 JDK_DIR="jdk-${JDK_VERSION}-${BUILD_ARCH}"
 # JDK_MAX_GLIBC -- the highest glibc symbol version the bundled JDK may reference, i.e. the oldest system

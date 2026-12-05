@@ -68,8 +68,9 @@ tasks.processTestResources {
 tasks.test {
     useJUnitPlatform()
     // Mockk/ByteBuddy attach an agent to the running JVM; without these the run warns on every start
-    // and will fail outright once self-attach is disabled by default.
-    jvmArgs("-XX:+EnableDynamicAgentLoading", "-Djdk.attach.allowAttachSelf=true")
+    // and will fail outright once self-attach is disabled by default. Native access is enabled for the
+    // same reason as on every launcher: Java 24+ warns when a library loads native code (JEP 472).
+    jvmArgs("-XX:+EnableDynamicAgentLoading", "-Djdk.attach.allowAttachSelf=true", "--enable-native-access=ALL-UNNAMED")
     // Headless, because a test JVM that touches AWT becomes a windowed application. On macOS that
     // means a Dock icon and the keyboard focus, taken away from whatever the developer was typing in,
     // once per forked test JVM -- and this build forks one per module. Several suites legitimately

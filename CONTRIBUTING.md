@@ -16,7 +16,8 @@ Build with:
 
 That single task does everything: it downloads its own Node.js, installs the frontend dependencies,
 assembles the web-frontend, compiles all modules, runs every test suite (JVM **and** frontend) and
-assembles the jars. You need a **JDK 21** installed — the build does not download one for you.
+assembles the jars. You need a JDK 17 or newer to start Gradle; the build runs on **JDK 25** and downloads
+one when none is installed.
 
 **[BUILD.md](https://github.com/Griefed/ServerPackCreator/blob/main/BUILD.md) is the map of the build**: the module layout, where dependency versions and
 repositories are declared, why `<module>/tests` exists, and the handful of things that surprise

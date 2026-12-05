@@ -49,6 +49,14 @@ tasks.test {
     inputs.file(file("../.forgejo/actions/resolve-version/action.yml"))
         .withPropertyName("resolveVersionAction")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // The same, for the files `JavaReferencesTest` reads.
+    inputs.files(
+        "../gradle/libs.versions.toml", "../gradle/gradle-daemon-jvm.properties", "../docker/Dockerfile", "../renovate.json",
+        "../.forgejo/actions/setup-build/action.yml", "../qodana.yaml", "../spc.install4j",
+        "../misc/build-appimage.sh", "../serverpackcreator-grinder/deploy/install-grinder.sh",
+        "../serverpackcreator-grinder/deploy/spc-grinder.service", "../README.md", "../.run/Debug Fat Jar.run.xml"
+    ).withPropertyName("javaReferences").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("../.github/workflows").withPropertyName("githubWorkflows").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // THE ONE EDGE THAT MAKES buildSrc's TESTS RUN. The main build does not run buildSrc's lifecycle

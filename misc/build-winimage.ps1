@@ -51,6 +51,7 @@ $AppName   = 'ServerPackCreator'
 $MainClass = 'org.springframework.boot.loader.launch.JarLauncher'
 # Identical to build-appimage.sh's APP_ARGS, so the two artifacts start the same application.
 $JavaOptions = @(
+    '--enable-native-access=ALL-UNNAMED'
     '-Dfile.encoding=UTF-8'
     '-Dlog4j2.formatMsgNoLookups=true'
     '-DServerPackCreator'

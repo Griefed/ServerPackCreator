@@ -62,6 +62,22 @@ internal class ConsolePromptTest {
     }
 
     /**
+     * Pressing Enter answers nothing. Java 25 reads an empty path as the working directory, which exists, so the
+     * prompt must ask again rather than accept it.
+     */
+    @Test
+    fun readExistingDirectoryReAsksOnAnEmptyAnswer(@TempDir tempDir: File) {
+        val directory = File(tempDir, "modpack")
+        directory.mkdirs()
+
+        val answered = promptAnswering("", directory.absolutePath)
+            .readExistingDirectory("Enter the full path to the modpack-directory.")
+
+        Assertions.assertEquals(directory, answered)
+        Assertions.assertEquals(2, shown.split("Path: ").size - 1, "must have asked twice")
+    }
+
+    /**
      * A directory is not a file, so the file prompt must refuse one rather than hand it back.
      */
     @Test
