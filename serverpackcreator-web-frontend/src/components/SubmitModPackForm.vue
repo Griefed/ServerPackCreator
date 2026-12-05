@@ -709,7 +709,8 @@ export default defineComponent({
           position: 'center',
           icon: 'error',
           color: 'negative',
-          message: 'Request failed: ' + error
+          // The server's reason when it gave one (a 503 says the webservice is resetting), else what axios knows.
+          message: 'Request failed: ' + (error.response?.data?.message ?? error)
         });
         // error.data does not exist on an axios error -- the body is error.response.data, and it is
         // absent entirely for a network-level failure, so reading through it threw a TypeError from

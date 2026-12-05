@@ -45,7 +45,6 @@ import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.TimeZone
 import kotlin.io.path.writeText
 
@@ -172,8 +171,9 @@ class ResetScheduleWiringTest {
 
     /**
      * The countdown's next reset and the scheduler's own trigger must name the same instant, including on the days the
-     * clocks change. The scheduler builds its trigger in the JVM's default zone, so this sets that to Europe/Berlin and
-     * uses 02:30, a time that does not exist on the day the clocks go forward.
+     * clocks change. The trigger takes its zone from the clock it is asked with, and the scheduler's clock is in the
+     * JVM's default zone, so this sets that to Europe/Berlin and uses 02:30, a time that does not exist on the day the
+     * clocks go forward.
      */
     @Test
     fun theTimerAgreesWithTheSchedulersOwnTriggerAcrossDaylightSavingTime() {
@@ -193,8 +193,8 @@ class ResetScheduleWiringTest {
                     "2027-03-27T12:00:00Z", "2027-03-28T00:45:00Z", "2027-03-28T12:00:00Z",
                     "2027-10-30T12:00:00Z", "2027-10-31T00:45:00Z", "2027-10-31T12:00:00Z"
                 )) {
-                    val clock = Clock.fixed(Instant.parse(at), ZoneOffset.UTC)
-                    val timer = ResetTimer(true, "0 30 2 * * *", ZoneId.systemDefault(), clock)
+                    val clock = Clock.fixed(Instant.parse(at), ZoneId.systemDefault())
+                    val timer = ResetTimer(true, "0 30 2 * * *", clock)
                     assertEquals(trigger.nextExecution(SimpleTriggerContext(clock)), timer.nextReset(), "at $at")
                 }
                 val systemClock = Clock.systemDefaultZone()

@@ -26,7 +26,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 
 /**
  * [ResetTimer] reports when the next reset runs and the server's time. The expected instants are worked out by hand
@@ -37,8 +36,9 @@ class ResetTimerTest {
     private val berlin = ZoneId.of("Europe/Berlin")
     private val midnight = "0 0 0 * * *"
 
+    /** A timer whose clock reads [at] in Europe/Berlin, the zone the scheduler's clock would be in there. */
     private fun timer(at: String, enabled: Boolean = true, cron: String = midnight) =
-        ResetTimer(enabled, cron, berlin, Clock.fixed(Instant.parse(at), ZoneOffset.UTC))
+        ResetTimer(enabled, cron, Clock.fixed(Instant.parse(at), berlin))
 
     @Test
     fun aDisabledResetHasNoNextReset() {

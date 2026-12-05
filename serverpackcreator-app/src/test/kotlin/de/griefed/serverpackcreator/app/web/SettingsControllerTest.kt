@@ -11,7 +11,6 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 
 /**
  * Characterization tests pinning the response-shape of [SettingsController] using the real
@@ -26,10 +25,10 @@ internal class SettingsControllerTest {
         )
     )
     /** The server's clock, fixed the day before Europe/Berlin's clocks go forward. */
-    private val serverClock = Clock.fixed(Instant.parse("2027-03-27T12:00:00Z"), ZoneOffset.UTC)
+    private val serverClock = Clock.fixed(Instant.parse("2027-03-27T12:00:00Z"), ZoneId.of("Europe/Berlin"))
 
     private fun controller(resetEnabled: Boolean) = SettingsController(
-        apiWrapper.apiProperties, ResetTimer(resetEnabled, "0 0 0 * * *", ZoneId.of("Europe/Berlin"), serverClock)
+        apiWrapper.apiProperties, ResetTimer(resetEnabled, "0 0 0 * * *", serverClock)
     )
 
     private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(controller(resetEnabled = true)).build()

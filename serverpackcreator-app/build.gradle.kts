@@ -74,8 +74,10 @@ dependencies {
     testImplementation(libs.mockk)
     developmentOnly(libs.springBootDevtools)
     // Regenerates serverpackcreator-help/Writerside/api-docs.yaml from the live controllers:
-    //   ./gradlew :serverpackcreator-app:bootRun --args="-web --home <dir>"
+    //   ./gradlew :serverpackcreator-app:bootRun --args="-web --home <dir> --springdoc.paths-to-exclude=/error"
     //   curl localhost:8080/v3/api-docs.yaml > serverpackcreator-help/Writerside/api-docs.yaml
+    // `/error` is the container's error forward (ErrorRedirect), not part of the API, and springdoc lists it unless
+    // excluded. Then put back the file's hand-written `info` block, which says why it exists.
     // developmentOnly on purpose — swagger-ui has no business in the shipped jar. Note springdoc 2.x
     // targets Spring Boot 3 and cannot resolve against Boot 4.
     developmentOnly(libs.springdocOpenapiStarterWebmvcUi)
