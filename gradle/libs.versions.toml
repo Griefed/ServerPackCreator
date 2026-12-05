@@ -46,8 +46,9 @@ nexusPublish = "2.0.0"
 coroutines = "1.11.0"
 kotlinxDatetime = "0.8.0-0.6.x-compat"
 junitPlatform = "6.1.3"
-# Matches what springmockk resolves transitively, keeping mockk single-versioned.
-mockk = "1.14.11"
+# springmockk asks for an older mockk (1.14.6 in springmockk 5.0.1); `-app`, its only user, declares
+# `libs.mockk` beside it, so this entry wins there and mockk stays single-versioned.
+mockk = "1.14.13"
 kotlinLogging = "3.0.5"
 ktorfit = "2.7.5"
 # Drives both the i18n4k libraries and the `i18n4k` plugin alias in [plugins], so -api and
