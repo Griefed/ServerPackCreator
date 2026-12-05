@@ -50,18 +50,18 @@ class I18nConfig(
      * Language used by ServerPackCreator; reading parses the stored tag (language, language_REGION
      * or language_REGION_variant) and propagates it to the i18n4k-configuration.
      */
-    var language = Locale("en", "GB")
+    var language: Locale = Locale.of("en", "GB")
         get() {
             val prop = store.properties.getProperty(LANGUAGE_KEY)
             val lang = if (prop.contains("_")) {
                 val split = prop.split("_")
                 if (split.size == 3) {
-                    Locale(split[0], split[1], split[2])
+                    Locale.of(split[0], split[1], split[2])
                 } else {
-                    Locale(split[0], split[1])
+                    Locale.of(split[0], split[1])
                 }
             } else {
-                Locale(prop)
+                Locale.of(prop)
             }
             field = lang
             i18n4kConfig.locale = field

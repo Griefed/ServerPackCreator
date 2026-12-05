@@ -58,7 +58,8 @@ class ConfigGenCommand(
      * Does nothing but say so when no usable modpack-directory was given.
      */
     fun generateConfFromModpack(modpackDirectory: Optional<File>): Boolean {
-        if (modpackDirectory.isPresent && modpackDirectory.get().isDirectory) {
+        // Java 25 reads an empty path as the working directory.
+        if (modpackDirectory.isPresent && modpackDirectory.get().path.isNotEmpty() && modpackDirectory.get().isDirectory) {
             val packConfig = apiWrapper.configurationHandler.generateConfigFromModpack(modpackDirectory.get())
             val configFile = File(apiWrapper.apiProperties.configsDirectory, packConfig.name ?: modpackDirectory.get().name)
             packConfig.save(configFile, apiWrapper.apiProperties)

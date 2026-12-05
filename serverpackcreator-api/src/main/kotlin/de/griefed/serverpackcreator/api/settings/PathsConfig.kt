@@ -278,7 +278,8 @@ class PathsConfig(
         get() {
             val default = logsDirectory.absolutePath
             val prop = store.properties.getProperty(TOMCAT_LOGS_DIRECTORY_KEY, default)
-            val dir = if (File(prop).canWrite()) {
+            // Java 25 reads an empty path as the working directory, which is writable.
+            val dir = if (prop.isNotEmpty() && File(prop).canWrite()) {
                 store.properties.getProperty(TOMCAT_LOGS_DIRECTORY_KEY, default)
             } else {
                 default

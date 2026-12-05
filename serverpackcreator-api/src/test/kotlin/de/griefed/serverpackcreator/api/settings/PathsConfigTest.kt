@@ -299,6 +299,20 @@ internal class PathsConfigTest {
     }
 
     /**
+     * An empty Tomcat logs-directory means "not set" and falls back to the logs-directory. On Java 25 `File("")` is
+     * the working directory, which is writable, so without the emptiness check it would be taken as configured.
+     */
+    @Test
+    fun tomcatLogsDirectoryFallsBackWhenEmpty(@TempDir tempDir: File) {
+        scratchPreferences.put(PathsConfig.HOME_DIRECTORY_KEY, tempDir.absolutePath)
+        val store = PropertyStore()
+        val paths = pathsConfig(store)
+        store.define(PathsConfig.TOMCAT_LOGS_DIRECTORY_KEY, "")
+
+        Assertions.assertEquals(File(tempDir.absoluteFile, "logs"), paths.tomcatLogsDirectory)
+    }
+
+    /**
      * A `-D` override must win over the dev-environment fallback.
      *
      * Without it, a host with no stored preference lands on `File("").absolutePath` — the working directory — and

@@ -5419,3 +5419,69 @@ commit message carries its red-first evidence.
   closing it needs keyset paging on the daemon.
 - **Build:** `Built-By`, `Build-Jdk` and `Build-OS` join `Build-Timestamp` in the runtime-classpath
   normalization, so a downstream test is UP-TO-DATE across a different `user.name` (D-N-14, measured).
+
+## 2026-12-05 — Java 25, and the empty path Java 25 reads as the working directory (`claude-java25`)
+
+Stage 1 of the Java 25 / dependencies / webservice brief: every place that sets ServerPackCreator's own JDK
+moves from 21 to 25, driven from the catalog where Gradle reaches. Base: `develop` = `origin/main` at
+`RELEASE: 9.5.1`.
+
+- **Inventory first, and the map was wrong in three places.** `misc/Java-References.md` counted fourteen
+  `setup-java` steps (there are six: two in the Forgejo `setup-build` composite action, four in GitHub
+  workflows), said `openjdk-25-jdk-headless` is not in noble's archive (it resolves from noble-updates and
+  noble-security, universe, in the pinned base digest), and said the AppImage cache keys are hard-coded
+  (`artifacts-reusable.yml` derives them from the script). It is rewritten as a classification — A catalog and
+  daemon, B build JDKs (equal `java`), C runtimes (at least `java`), D prose, E the Minecraft-side JDKs — and
+  buildSrc's `JavaReferencesTest` enforces B and C (`test(build): pin every JDK major outside Gradle's reach to
+  the catalog's `java``, five mutations observed red; the milestone adds a twelfth test for the daemon
+  criteria).
+- **Order of the history, and why:** runtimes may lead the target, so `build: every bundled runtime and the image
+  run ServerPackCreator on Java 25` precedes the flip; the flip (`milestone(java): …`) carries the catalog, the
+  daemon criteria, the builder image, Renovate, CI, Qodana and install4j's minimum together, because the image
+  build and the guard both fail on any of them trailing. `build: every launcher enables native access, …`
+  follows it: the jar manifest's `Enable-Native-Access: ALL-UNNAMED` plus the flag on every launcher that starts
+  a main class (Java 17, 21 and 25 all accept it).
+- **The defect the bump found: `File("")` is the working directory on Java 25** (JDK-8024695). Five `-api`
+  tests went red on the JDK 25 toolchain. Measured: `File("").copyTo(...)` creates a *directory* named after
+  the target on 25.0.2 (the default configuration's empty properties path), and `File("").deleteRecursively()`
+  — what `deleteQuietly()` falls back to — emptied a scratch working directory on 25.0.2 and touched nothing on
+  21.0.6. Fixed in `fix: an empty path names nothing on Java 25, not the working directory`, reordered ahead of
+  the runtimes commit so no commit ships a Java 25 runtime with it. Anyone already running the 9.x jar on Java
+  25 has the defect today. `DeleteQuietlyEmptyPathTest` runs the dangerous call in a child JVM whose working
+  directory is a scratch directory, so the guard's own red is harmless.
+- **`jdeprscan --release 25`** found the deprecated `Locale` constructors in our code only (8 call sites, 8 of
+  the 40 compiler warnings): `refactor: build locales with Locale.of, …`, equality measured on 21 and 25. Warnings
+  40 -> 32. `jdeps --jdk-internals`: none in our classes.
+- **Defects fixed in passing, each in its own commit:** the published javadoc jar carried its own tree twice
+  and depended on what ran before it (`build(dokka): …`, 425 -> 213 files, deterministic); the grinder host's
+  apt hint named a package Debian 12 lacks; its unit's `JAVA_HOME` example lacked Temurin's `-<arch>` suffix;
+  BUILD.md quoted a stale foojay version; the plugin example named a coordinate that does not resolve, in its
+  README, its build script and the README copy `shipPluginDocuments` keeps in resources.
+- **Defaults taken** (the brief's table): `-api` moves to 25 too (row in `API-BEHAVIOUR-CHANGES.md`); the
+  milestone mints a major. The builder stays on jammy (`25-jdk-jammy` exists), the runtime stays apt-based.
+- **Measurements**: tests 2461 (28 skipped) on `develop` -> 2476 (28 skipped) on the
+  milestone, 0 failures, every Mongo-backed app test executed; Vitest 57 in 17 files through `checkFrontend`,
+  unchanged; compiler warnings 40 -> 32 (the flip alone 40 -> 40, identical set); class-file major 65 -> 69 in
+  `-api` (205 classes), the boot jar's own classes (348) and every plugin jar; `-api` `module.json`
+  `org.gradle.jvm.version` 21 -> 25; pf4j's `extensions.idx` present in all four plugin jars before and after;
+  Dokka passes for every module with `failOnWarning` and `jdkVersion` 25; Kover instruments class-file 69
+  (`-api`: 85.6% of instructions covered). Daemon JVM: "no Daemon JVM specified, using current Java home" ->
+  "Compatible with Java 25 … (from gradle/gradle-daemon-jvm.properties)", also from a JDK 17 launcher; with
+  detection and downloads off it refuses with "Cannot find a Java installation … matching:
+  {languageVersion=25, …}", and its foojay URLs redirect to Adoptium's Temurin 25.0.5.1+2 assets.
+- **Release replay** (method, recorded because the 9.4.0 replay left none): `semantic-release@24.2.9`'s own
+  `@semantic-release/commit-analyzer` 13.0.1 with `conventional-changelog-conventionalcommits@9` (the
+  versions `release-generate.yml` installs), run programmatically over `git log` with `.releaserc.yml`'s
+  `analyzeCommits` block passed verbatim — per commit and per range. Script:
+  `node replay.mjs <repo> <range>` (kept in the session scratchpad; it is forty lines: load the YAML, call
+  `analyzeCommits(config, {commits, logger, cwd})`). Result: `develop..claude-java25` -> **major** (only the
+  milestone is major-typed; `build`/`fix` commits patch, `docs`/`test`/`refactor` none); from the 9.5.1 tag the
+  cumulative version is 10.0.0.
+- **Could not run here:** the CI workflows, the image build, install4j and AppImage media, the Qodana scan,
+  IntelliJ run configurations. Smoke-tested here on JDK 25 with the boot jar: web against a
+  local mongod 8.3.2 (started in 1.6 s, `/api/v2/settings/current` and `/api/v2/versions/minecraft` 200,
+  database connected), CLI `-help` and `-cli` (exit 0), GUI (alive after 45 s). The GUI and CLI printed JEP 472
+  restricted-method warnings (FlatLaf, JLine) until `build: every launcher enables native access, …`; the test
+  JVMs print one JEP 498 `sun.misc.Unsafe` warning from ByteBuddy under mockk (test-only).
+- **Open:** none blocking. Qodana's `projectJDK: "25"` relies on the image's default JBR 25 (its download list
+  stops at 21); if a scan fails to resolve it, dropping the key selects the same JDK.

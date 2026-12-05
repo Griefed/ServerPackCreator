@@ -33,7 +33,7 @@ dependencies {
     kapt(libs.pf4j)
     /*
      * CAUTION: When copying the code of the example plugin, make sure to change the dependency on
-     * the API to implementation("de.griefed:serverpackcreator:serverpackcreator-api:$VERSION")
+     * the API to implementation("de.griefed.serverpackcreator:serverpackcreator-api:$VERSION")
      */
     implementation(project(":serverpackcreator-api"))
 

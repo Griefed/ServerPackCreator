@@ -1,5 +1,6 @@
 package de.griefed.serverpackcreator.api
 
+import Translations
 import com.electronwill.nightconfig.core.CommentedConfig
 import de.griefed.serverpackcreator.api.config.InclusionSpecification
 import de.griefed.serverpackcreator.api.config.PackConfig
@@ -1095,6 +1096,27 @@ internal class ConfigurationHandlerTest {
                     )
                 )
                 .isNotEmpty()
+        )
+    }
+
+    /**
+     * An empty modpack directory names nothing, so the check reports it as not specified rather than checking the
+     * working directory: on Java 25 `File("")` is the working directory, which `isDirectory` accepts.
+     */
+    @Test
+    fun anEmptyModpackDirectoryIsReportedAsNotSpecified() {
+        val packConfig = PackConfig()
+        packConfig.modloader = "Forge"
+        packConfig.modloaderVersion = "36.1.2"
+        packConfig.minecraftVersion = "1.16.5"
+        Assertions.assertEquals("", packConfig.modpackDir)
+
+        val check = configurationHandler.checkConfiguration(packConfig)
+
+        Assertions.assertFalse(check.modpackChecksPassed, "Modpack errors: ${check.modpackErrors}")
+        Assertions.assertTrue(
+            check.modpackErrors.contains(Translations.configuration_log_error_checkmodpackdir.toString()),
+            "Modpack errors: ${check.modpackErrors}"
         )
     }
 }

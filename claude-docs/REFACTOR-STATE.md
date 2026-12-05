@@ -16,6 +16,8 @@ The GUI `GlobalScope.launch` anti-pattern (app) is **resolved** — all 26 sites
 `gui.utilities.ComponentCoroutineScope` (lifecycle-cancelled), GUI-verified. The frontend's
 settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved**.
 
+**JDK floor: Java 25** since `milestone(java): ServerPackCreator requires and targets Java 25`, for the build, every bundled runtime and `-api`'s published class files; `misc/Java-References.md` maps every reference and buildSrc's `JavaReferencesTest` holds them to the catalog.
+
 **Current phase — 4 (frontend) complete; GUI structured-concurrency done.** Frontend 4a–4e: Vitest,
 settings-store `$q` decoupling, full TypeScript migration (all `src/` is TS, verified by
 `quasar build`), a Quasar component test harness (Vue Test Utils), and broadened component coverage
@@ -185,3 +187,11 @@ GUI-verified. **Next (optional):** broaden component-test coverage further.
   again when written as `KDocAttachmentTest` rather than as a throwaway script, because the script had
   silently skipped single-line blocks. Ask what a finding's *detection* depends on before treating its
   count as the size of the problem, and pin the defect by its own shape.
+- **A runtime upgrade can change what an unspecified call returns without deprecating anything, and only running the
+  suite on the new runtime shows it.** Java 25 made `File("")` the working directory (JDK-8024695). This codebase
+  uses `""` for "not set", so the default configuration shipped a `server.properties` *directory*, and Kotlin's
+  `deleteRecursively()` of an empty path emptied the working directory, while every guard stayed green on Java 21,
+  which cannot tell the two branch orders apart. The characterization tests found it the first time they ran on 25.
+  So a JDK bump is not done when it compiles: run the whole suite on the new runtime *before* shipping its JRE, and
+  order the history so the fix lands ahead of the runtime that needs it. A guard whose failure would be destructive
+  (here, a recursive delete) runs in a child process with a scratch working directory, so its own red is safe.

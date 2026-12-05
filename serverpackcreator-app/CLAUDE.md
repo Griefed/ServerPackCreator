@@ -59,7 +59,7 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
     via `peter-evans/create-pull-request` — it stays **standalone** (a reusable workflow is a separate job,
     so it cannot share the build job's working-tree edits with the PR step), with its own least-privilege
     `permissions` (verify needs only `issues:write`; accept needs `contents`/`pull-requests:write`).
-  - The `report` job installs only the JDK 21 Gradle and the grinder run on; servers boot on the runtime image's
+  - The `report` job installs only the JDK 25 Gradle and the grinder run on; servers boot on the runtime image's
     JDKs (8, 16, 17, 21, 25). CurseForge links need the `CURSEFORGE_API_KEY` repo secret; without it CurseForge
     is not a registered platform at all. The job never puts the secret in the verification step's `env:` — it
     writes it to `CURSEFORGE_API_KEY_FILE`, which `CurseForgeApiKey` reads once and deletes.
@@ -313,6 +313,14 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
 
 ## Landmines & verified quirks (durable)
 
+- **Every launcher enables native access; a new one must too.** FlatLaf (GUI) and JLine (`-cli`) load native
+  libraries, and Java 24+ prints a JEP 472 restricted-method warning for that, which a future release turns into
+  a failure. The boot jar's manifest carries `Enable-Native-Access: ALL-UNNAMED` for every `java -jar` launch;
+  anything that starts a main class instead passes `--enable-native-access=ALL-UNNAMED` (install4j's
+  `vmParameters`, the jpackage image's `$JavaOptions`, `bootRun`, the test JVMs, the grinder's start script).
+- **An empty path is the working directory on Java 25** (the landmine is in `serverpackcreator-api/CLAUDE.md`).
+  The CLI's directory prompt, `-scan`, `-cgen`, the interactive generator, the GUI's "open modpack" item and the
+  modpack chooser test emptiness before they ask `File`; keep that order in any new path check.
 - **LANDMINE — never construct a `Scanner` over `System.in`; prompt through `cli/ConsolePrompt`.**
   `Scanner.close()` closes its source, `System.in` cannot be reopened, and JLine's POSIX terminal holds that
   *same* descriptor as its pty slave (`OsXNativePty`/`LinuxNativePty.current()` pass fd 0; `getSize()` calls

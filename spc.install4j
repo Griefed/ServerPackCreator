@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <install4j version="13.1" transformSequenceNumber="13">
   <directoryPresets config="./img" />
-  <application name="ServerPackCreator" applicationId="3565-3228-6904-0931" mediaDir="./media" mediaFilePattern="ServerPackCreator-${compiler:sys.version}-Installer-${compiler:sys.platform}" compression="9" lzmaCompression="true" createChecksums="false" shrinkRuntime="false" shortName="SPC" publisher="Griefed" publisherWeb="https://serverpackcreator.de" version="${compiler:projectVersion}" allPathsRelative="true" autoSave="true" macVolumeId="521d0a10ddf6d897" javaMinVersion="21">
+  <application name="ServerPackCreator" applicationId="3565-3228-6904-0931" mediaDir="./media" mediaFilePattern="ServerPackCreator-${compiler:sys.version}-Installer-${compiler:sys.platform}" compression="9" lzmaCompression="true" createChecksums="false" shrinkRuntime="false" shortName="SPC" publisher="Griefed" publisherWeb="https://serverpackcreator.de" version="${compiler:projectVersion}" allPathsRelative="true" autoSave="true" macVolumeId="521d0a10ddf6d897" javaMinVersion="25">
     <variables>
       <variable name="projectDir" value="F:\GitLab\ServerPackCreator" description="Project directory of ServerPackCreator on your system" />
       <variable name="projectVersion" value="dev" description="The version with which to build this installer." />
       <variable name="projectYear" value="2024" />
     </variables>
-    <jreBundles jdkProviderId="Adoptium" release="21/jdk-21.0.4+7">
+    <jreBundles jdkProviderId="Adoptium" release="25/jdk-25.0.5.1+2">
       <modules>
         <defaultModules set="all" />
       </modules>
@@ -58,7 +58,7 @@
       <executable name="ServerPackCreator-CLI" iconSet="true" iconFile="${compiler:projectDir}/img/icon.ico" executableDir="." redirectStderr="false" stderrFile="error.log${installer:sys.installationDir}/logs/run.log" stderrMode="append" stdoutFile="error.log${installer:sys.installationDir}/logs/run.log" stdoutMode="append" executableMode="console" checkConsoleParameter="true" globalSingleInstance="true" dpiAware="true">
         <versionInfo include="true" fileDescription="Create server packs from Minecraft modpacks." legalCopyright="Copyright (C) ${compiler:projectYear} Griefed" internalName="ServerPackCreator-CLI" />
       </executable>
-      <java mainClass="org.springframework.boot.loader.launch.JarLauncher" arguments="-cli">
+      <java mainClass="org.springframework.boot.loader.launch.JarLauncher" vmParameters="--enable-native-access=ALL-UNNAMED" arguments="-cli">
         <classPath>
           <scanDirectory location="." failOnError="false" />
         </classPath>
@@ -74,7 +74,7 @@
       <executable name="ServerPackCreator-WebService" iconSet="true" iconFile="${compiler:projectDir}/img/icon.ico" executableDir="." redirectStderr="false" stderrFile="~/ServerPackCreator/serverpackcreator.log" stderrMode="append" stdoutFile="~/ServerPackCreator/serverpackcreator.log" stdoutMode="append" executableMode="service" singleInstance="true" checkConsoleParameter="true" globalSingleInstance="true" dpiAware="false">
         <versionInfo include="true" fileDescription="Create server packs from Minecraft modpacks." legalCopyright="Copyright (C) ${compiler:projectYear} Griefed" internalName="ServerPackCreator" />
       </executable>
-      <java mainClass="org.springframework.boot.loader.launch.JarLauncher" arguments="-web">
+      <java mainClass="org.springframework.boot.loader.launch.JarLauncher" vmParameters="--enable-native-access=ALL-UNNAMED" arguments="-web">
         <classPath>
           <scanDirectory location="." failOnError="false" />
         </classPath>
@@ -90,7 +90,7 @@
       <executable name="ServerPackCreator" iconSet="true" executableDir="." stderrFile="~/serverpackcreator-run-error.log" executableMode="gui" checkConsoleParameter="true" dpiAware="true">
         <versionInfo include="true" fileDescription="ServerPackCreator Launcher" legalCopyright="Copyright (C) ${compiler:projectYear} Griefed" internalName="ServerPackCreator" />
       </executable>
-      <java mainClass="org.springframework.boot.loader.launch.JarLauncher">
+      <java mainClass="org.springframework.boot.loader.launch.JarLauncher" vmParameters="--enable-native-access=ALL-UNNAMED">
         <classPath>
           <scanDirectory location="." failOnError="false" />
         </classPath>
