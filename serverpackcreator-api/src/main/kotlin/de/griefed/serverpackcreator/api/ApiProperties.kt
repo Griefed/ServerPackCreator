@@ -1031,7 +1031,7 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
 
         internalProps.setProperty(PathsConfig.TOMCAT_BASE_DIRECTORY_KEY, homeDirectory.absolutePath)
         if (internalProps.getProperty(I18nConfig.LANGUAGE_KEY) != "en_GB") {
-            changeLocale(Locale(internalProps.getProperty(I18nConfig.LANGUAGE_KEY)))
+            changeLocale(Locale.of(internalProps.getProperty(I18nConfig.LANGUAGE_KEY)))
         }
 
         // Load all values from the overrides-properties
@@ -1351,7 +1351,7 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
 
     init {
         i18n4k = i18n4kConfig
-        i18n4kConfig.defaultLocale = Locale("en_GB")
+        i18n4kConfig.defaultLocale = Locale.of("en_GB")
         loadProperties(propertiesFile, false)
         requireUsableHomeDirectory()
         log4jXml = File(homeDirectory, "log4j2.xml")
