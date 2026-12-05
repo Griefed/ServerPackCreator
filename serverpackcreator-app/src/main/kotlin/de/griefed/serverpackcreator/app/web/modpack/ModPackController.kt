@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.modpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
 import de.griefed.serverpackcreator.app.web.storage.StorageException
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
@@ -49,7 +50,8 @@ import org.springframework.web.multipart.MultipartFile
 class ModPackController @Autowired constructor(
     private val modpackService: ModPackService,
     private val runConfigurationService: RunConfigurationService,
-    private val taskExecutionServiceImpl: TaskExecutionServiceImpl
+    private val taskExecutionServiceImpl: TaskExecutionServiceImpl,
+    private val maintenanceGate: MaintenanceGate
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
 

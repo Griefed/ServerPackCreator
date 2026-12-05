@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.scheduling
 
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
@@ -43,6 +44,7 @@ class DatabaseCleanupSchedule @Autowired constructor(
     private val modpackRepository: ModPackRepository,
     private val modpackService: ModPackService,
     private val serverPackRepository: ServerPackRepository,
+    private val maintenanceGate: MaintenanceGate,
     apiProperties: ApiProperties
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }

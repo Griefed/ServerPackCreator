@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web
 
 import de.griefed.serverpackcreator.app.web.index.DeclaredIndexCreator
 import de.griefed.serverpackcreator.app.web.index.IndexStore
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
 import de.griefed.serverpackcreator.app.web.migration.MigrationStore
 import de.griefed.serverpackcreator.app.web.migration.RunConfigurationListMigration
 import de.griefed.serverpackcreator.app.web.migration.RunConfigurationListMigrationRunner
@@ -35,6 +36,7 @@ import de.griefed.serverpackcreator.app.web.integration.EmbeddedMongoAvailable
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.context.event.ApplicationReadyEvent
+import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.ApplicationContext
 import org.springframework.context.event.EventListener
 
@@ -163,5 +165,19 @@ internal class WebServiceContextTest {
                 "${bean.javaClass.simpleName} must defer its work to ApplicationReadyEvent"
             )
         }
+    }
+
+    /**
+     * The maintenance filter must be in the servlet chain for every path, ahead of Spring's own filters: anywhere later
+     * and something may already have parsed an upload's body before it is refused. Unit tests construct the filter
+     * directly, which says nothing about whether the container ever runs it.
+     */
+    @Test
+    fun theMaintenanceFilterIsRegisteredForEveryPathAheadOfSpringsFilters() {
+        val registrations = context.getBeansOfType(FilterRegistrationBean::class.java).values
+            .filter { it.filter is MaintenanceFilter }
+        Assertions.assertEquals(1, registrations.size, "MaintenanceFilter registrations: $registrations")
+        Assertions.assertEquals(listOf("/*"), registrations.single().urlPatterns.toList())
+        Assertions.assertEquals(MaintenanceFilter.ORDER, registrations.single().order)
     }
 }
