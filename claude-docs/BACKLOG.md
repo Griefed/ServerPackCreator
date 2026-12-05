@@ -10,7 +10,7 @@ When an item lands, delete it here and record it in `REFACTOR-LOG.md`.
 > repoints someone else's citation at the wrong item. `git log -S'B<n> —' -- claude-docs/BACKLOG.md` recovers
 > what any past ID meant, and is also how to find the highest one rather than trusting a number written here.
 
-Add the next item under a dated section, starting at **B60**.
+Add the next item under a dated section, starting at **B61**.
 
 > **FOUR IDS WERE REUSED, and they have been repaired — 2026-10-24.** The 2026-10-20 section issued B49, B50
 > and B51, all three of which the 2026-10-16 and 2026-10-17 sections already held, and B38 named two unrelated
@@ -71,6 +71,23 @@ propose this major". Re-create it from the Dependency Dashboard
 **How to verify:** the gates the 6.0.3 move passed. In each project run `npm run type-check`, `npm run lint`,
 Vitest and `quasar build`. Then plant a type error in a `.ts` file, one in a `.vue` script block, and a lint
 error, and check that each fails `quasar build`. A checker that silently checks nothing passes the first four.
+
+### B60 — the i18n4k plugin will fail the build on Gradle 10
+
+**What:** `./gradlew help --warning-mode all` reports two Gradle deprecations, both from plugins rather than our
+build logic (`-Dorg.gradle.deprecation.trace=true` gives the frames):
+- `Project.getProperties`, "will fail with an error in Gradle 10", from the i18n4k plugin
+  (`I18n4kPlugin.addGeneratedSourcesDirectoryToSourceSets` and `addGeneratedLanguageFilesDirectoryToResources`),
+  which `-api` and `-plugin-example` apply.
+- `Configuration.setVisible(boolean)`, "scheduled to be removed in Gradle 11", from Kover (`PrepareKover`) and
+  Dokka (`gradleUtils.kt`).
+
+**Why it waited:** nothing here can fix it. i18n4k 0.11.2, Kover 0.9.11 and Dokka 2.3.0 are each the newest release,
+and Gradle 9.9.3 is current, with no 10.x build published (2026-12-05). Both deprecations are on `develop` as well.
+
+**Unblocks when:** an i18n4k release stops calling `Project.getProperties`. Check it before the Gradle 10 wrapper
+bump: run that bump with `--warning-mode fail`, or read `--warning-mode all`, so the plugin is not first noticed
+as a failed build.
 
 ## 2026-11-11 — from making every clientside-mod request boot (`claude-clientside-always-boot`)
 
