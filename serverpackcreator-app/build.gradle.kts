@@ -68,9 +68,9 @@ dependencies {
     // database unusable here in the first place.
     testImplementation(libs.flapdoodleEmbedMongoSpring4x)
     testImplementation(libs.springmockk)
-    // springmockk pulls an older mockk transitively (1.14.6 against the catalog's 1.14.11). Declaring
-    // the catalog's version explicitly out-ranks it, so this module tests against the same mockk as
-    // -api instead of quietly running a different one. Without it the two drift on every mockk bump.
+    // springmockk pulls an older mockk transitively. Declaring the catalog's version explicitly out-ranks
+    // it, so this module tests against the same mockk as -api instead of quietly running a different one.
+    // Without it the two drift on every mockk bump.
     testImplementation(libs.mockk)
     developmentOnly(libs.springBootDevtools)
     // Regenerates serverpackcreator-help/Writerside/api-docs.yaml from the live controllers:
