@@ -106,7 +106,7 @@ class InclusionsValidator {
                 }
                 if (inclusion.hasInclusionFilter()) {
                     try {
-                        inclusion.inclusionFilter!!.toRegex()
+                        val _ = inclusion.inclusionFilter!!.toRegex()
                     } catch (ex: PatternSyntaxException) {
                         log.error("Invalid inclusion-regex specified: ${inclusion.inclusionFilter}.", ex)
                         configCheck.inclusionErrors.add(Translations.configuration_log_error_checkcopydirs_inclusion(inclusion.inclusionFilter ?: ""))
@@ -114,7 +114,7 @@ class InclusionsValidator {
                 }
                 if (inclusion.hasExclusionFilter()) {
                     try {
-                        inclusion.exclusionFilter!!.toRegex()
+                        val _ = inclusion.exclusionFilter!!.toRegex()
                     } catch (ex: PatternSyntaxException) {
                         log.error("Invalid exclusion-regex specified: ${inclusion.exclusionFilter}.", ex)
                         // The exclusion key, not the inclusion one: reporting a bad exclusion-regex as an

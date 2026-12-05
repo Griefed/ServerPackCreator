@@ -292,7 +292,8 @@ purpose). See [prerequisites](#prerequisites).
 before the test-home isolation, or you have re-introduced a `Preferences` write. See
 [the test home](#the-test-home).
 
-**The frontend build fails on a corporate network** — it downloads Node from nodejs.org. There is no
+**The frontend build fails on a corporate network** — it downloads Node from nodejs.org, and Corepack and
+npm from the npm registry. There is no
 offline mode; you need to let it through or pre-populate
 `serverpackcreator-web-frontend/node/`.
 

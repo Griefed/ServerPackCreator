@@ -34,6 +34,23 @@ dependencies {
     implementation(libs.plugins.licenseReport.marker())
     implementation(libs.plugins.kover.marker())
     implementation(libs.plugins.frontend.marker())
+    // Dokka asks for an older Jackson, and this classpath is what every build script runs on; the BOM lifts
+    // every Jackson module on it to the catalog's version.
+    implementation(platform(libs.jacksonBom)) {
+        because("GHSA-p6pp-m3f8-5c89, GHSA-7hhh-6rmp-j9qf, GHSA-cxp5-3px4-pw24, GHSA-wv8q-qhhj-9h54")
+    }
+    // Plugins with no newer release ask for these at versions with open advisories.
+    constraints {
+        implementation(libs.freemarker) {
+            because("GHSA-27j2-h3m2-8237: Kover's coverage reporter asks for 2.3.32")
+        }
+        implementation(libs.commonsLang3) {
+            because("GHSA-j288-q9x7-2f5v: commons-compress, under the Spring Boot and frontend plugins, asks for 3.16.0")
+        }
+        implementation(libs.orgJson) {
+            because("GHSA-ghc9-756g-vrcv: the frontend plugin asks for 20240303")
+        }
+    }
 
     testImplementation(libs.kotlinTestJunit5)
     testRuntimeOnly(libs.junitPlatformLauncher)
