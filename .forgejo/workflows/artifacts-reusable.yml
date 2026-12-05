@@ -311,7 +311,7 @@ jobs:
       # must be pre-installed on the runner and this step replaced by nothing.
       - uses: https://github.com/luangong/setup-install4j@v1
         with:
-          version: '13.1'
+          version: '13.2'
           license: ${{ secrets.INSTALL4J_LICENSE }}
 
       # `-f`: the installer is only present because `setup-install4j` left it there, so a version of
