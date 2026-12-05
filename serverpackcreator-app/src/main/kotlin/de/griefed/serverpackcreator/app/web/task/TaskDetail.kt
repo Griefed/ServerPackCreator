@@ -48,6 +48,10 @@ class TaskDetail(
     /** The uploaded archive this task reads from. */
     var modPackFile: File? = null
 
+    /** Set when maintenance cancelled this task; from then on it writes nothing. */
+    @Volatile
+    var cancelled: Boolean = false
+
     /** Compares the modpack, server pack, configuration and run configuration — the four things that identify the work, not the files it happens to have produced yet. */
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

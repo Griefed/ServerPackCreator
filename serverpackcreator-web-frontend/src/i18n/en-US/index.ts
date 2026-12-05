@@ -1,7 +1,9 @@
-// This is just an example,
-// so you can safely delete all default props below
+// The web UI's strings. en-US is the only locale; src/boot/i18n.ts installs it.
 
 export default {
-  failed: 'Action failed',
-  success: 'Action was successful'
+  reset: {
+    countdown: 'Reset in {time}',
+    warning: 'Reset in {time}: anything uploaded now will be lost',
+    resetting: 'Resetting…'
+  }
 }
