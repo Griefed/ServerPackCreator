@@ -6,7 +6,7 @@
   "author": "Griefed <griefed@griefed.de>",
   "private": true,
   "type": "module",
-  "packageManager": "npm@12.2.2",
+  "packageManager": "npm@12.2.3",
   "scripts": {
     "lint": "eslint -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue}\"",
     "format": "prettier --write \"**/*.{ts,js,vue,html,md,json}\" --ignore-path .gitignore",
@@ -28,27 +28,34 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@intlify/unplugin-vue-i18n": "11.2.8",
+    "@intlify/unplugin-vue-i18n": "11.2.9",
     "@quasar/app-vite": "3.10.4",
     "@quasar/vite-plugin": "2.0.2",
-    "@vitejs/plugin-vue": "6.0.11",
+    "@vitejs/plugin-vue": "6.1.1",
     "@vue/eslint-config-prettier": "10.2.0",
-    "@vue/test-utils": "2.5.1",
-    "autoprefixer": "10.6.2",
-    "eslint": "10.15.0",
-    "eslint-plugin-vue": "10.12.1",
-    "globals": "17.14.0",
+    "@vue/test-utils": "2.6.0",
+    "autoprefixer": "10.7.1",
+    "eslint": "10.16.0",
+    "eslint-plugin-vue": "10.13.0",
+    "globals": "17.15.0",
     "happy-dom": "21.0.4",
-    "prettier": "3.10.1",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.73.0",
-    "vite-plugin-checker": "0.14.5",
-    "vitest": "5.1.0",
-    "vue-tsc": "3.3.14"
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vite-plugin-checker": "1.1.0",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.0"
   },
   "engines": {
     "node": ">= 24",
     "npm": ">= 11",
     "yarn": ">= 4"
+  },
+  "//": "overrides: @vue/test-utils bundles js-beautify's beautifier into its own dist, so the js-beautify it installs is never loaded; that package still asks for editorconfig 3 and glob 13, which pull minimatch 10 (GHSA-g3hv-75wg-m249) and are glob GHSA-qxr8-q827-836c. js-beautify 2.0.3 is the newest, so its ranges are raised here instead. Remove this once a js-beautify release takes editorconfig 4 and glob >= 14.0.6.",
+  "overrides": {
+    "js-beautify": {
+      "editorconfig": "^4.0.3",
+      "glob": "^15.0.0"
+    }
   }
 }

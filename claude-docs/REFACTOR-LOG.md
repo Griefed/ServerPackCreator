@@ -5485,3 +5485,121 @@ moves from 21 to 25, driven from the catalog where Gradle reaches. Base: `develo
   JVMs print one JEP 498 `sun.misc.Unsafe` warning from ByteBuddy under mockk (test-only).
 - **Open:** none blocking. Qodana's `projectJDK: "25"` relies on the image's default JBR 25 (its download list
   stops at 21); if a scan fails to resolve it, dropping the key selects the same JDK.
+
+## 2026-12-05 — every dependency to its newest stable release, every open PR and alert accounted for (`claude-deps`)
+
+Stage 2 of the Java 25 / dependencies / webservice brief. Base: `develop` after the stage 1 merge.
+
+- **Intake, read-only, re-run at the end of the stage with the same result:** Forgejo's API listed five open
+  Renovate PRs (806 noble digest, 807 dev Mongo digest, 808 license-report, 809 vitest, 810 homepage nginx);
+  GitHub's API listed none; GitHub's Dependabot page (the maintainer's browser session) listed 13 open alerts,
+  every Maven one detected through `settings.gradle.kts`, i.e. GitHub's resolution of the whole build. The
+  brief's 2026-12-02 snapshot was re-derived: every catalog library and plugin was compared with the newest
+  stable release in the repositories the build declares (all current at the end), and `npm outdated` in both
+  npm projects leaves only TypeScript 7.
+- **Every alert was build-time only; none of the vulnerable versions ships.** An init script that resolves
+  every configuration of every project, of buildSrc (reached by finalizing its `jar`) and of every buildscript
+  found each one: Jackson 2.22.2 from Dokka (buildSrc and the generator classpaths), bcprov 1.84 in the Kotlin
+  plugin's own `kotlinBouncyCastleConfiguration`, freemarker 2.3.32 from Kover's reporter, commons-lang3 3.16.0
+  from commons-compress (Spring Boot's and siouan's plugins), org.json 20240303 from siouan, and minimatch/glob
+  under `@vue/test-utils` → js-beautify in both npm projects. The owning plugins were all on their newest
+  release, so each fix is a constraint, platform or npm `overrides` with a `because` naming the advisory.
+  `.claude/rules/build-layout.md` now says where each kind goes. Measured on Kotlin 2.5.0: without its
+  constraint, the Kotlin plugin's configuration still resolves bcprov 1.84.
+- **Two defects the updates surfaced, each pinned red first:** the shipped configuration set Spring keys Boot
+  4.2 does not bind (`test(web): pin that the shipped configuration sets only keys Spring Boot binds, red`,
+  then `fix(web): the shipped configuration stops setting Spring keys that do nothing`); and Kotlin 2.5's
+  unused-return-value checker found `GrindPool.awaitStop` swallowing its stopper's interrupt inside
+  `runCatching { join }` (`test(grinder): pin that an interrupted stopper keeps its interrupt and stops
+  waiting, red`, then the fix). The checker's other fourteen findings discard on purpose and say so with
+  `val _ = …`.
+- **The frontend majors were spiked in a throwaway worktree.** vite-plugin-checker 1.1.0 and TypeScript 6.0.3
+  were taken: all gates pass, and a planted type error and a planted lint error each still fail `quasar build`,
+  because a checker that silently checks nothing passes the gates too. TypeScript 7.0.2 is BLOCKED: typescript-eslint
+  peers on `<6.1.0` and refuses at runtime, vue-tsc needs the `typescript/lib/tsc` that 7.0 no longer exports,
+  and `quasar build` runs both. What unblocks it is B59.
+- **The re-derivation found two build-tool pins outside the catalog and the lockfiles:** `packageManager`
+  (npm 12.2.2 → 12.2.3) and the frontend plugin's Node (24.18.1, left behind when Renovate's Node 26 PR moved
+  the homepage and CI). Node 26.14.0 was taken. Node 25+ ships without Corepack, which the plugin's
+  `installPackageManager` runs, so `corepackVersion` 0.36.0 is pinned too. Renovate manages neither string;
+  24.23.0 builds without the Corepack pin (measured) if the maintainer prefers that.
+- **Docker digests move only through their PRs.** MongoDB rebuilds `9.0.8-ubuntu2204` every few days: #807's
+  digest was the 2026-12-03 build, and the tag pointed to a 2026-12-05 build by the time it was taken. The
+  PR's digest was taken unchanged; the newer one arrives through Renovate. #806 moves the runtime base, so
+  stage 1's apt check was repeated in the new digest: `openjdk-25-jdk-headless` 25.0.5.1+2-1~24.04.1 resolves
+  from noble-updates and noble-security (universe). #810 was smoke-tested with the homepage's own build in
+  the serving stage, on both nginx versions.
+
+**Report 1 — dependencies**
+
+| Dependency | From → to | Code migration needed | Outcome | Links closed |
+|---|---|---|---|---|
+| Gradle wrapper | 9.9.2 → 9.9.3 | No. Renovate's wrapper branch kept the old `distributionSha256Sum`; regenerated with the published one | `build(gradle): Gradle 9.9.2 → 9.9.3` | — |
+| dependency-license-report | 3.1.5 → 3.1.6 | No | `deps(build): dependency-license-report 3.1.5 → 3.1.6` | FJ 808 |
+| mockk | 1.14.11 → 1.14.13 | No | `deps(test): mockk 1.14.11 → 1.14.13` | — |
+| install4j runtime and plugin | 13.1.3 → 13.2 | No (CI's `setup-install4j` version moves with it) | `deps(build): install4j 13.1.3 → 13.2` | — |
+| Spring Boot (plugin, BOM, starters, devtools), springdoc | 4.1.2 → 4.2.0, 3.2.0 → 3.2.1 | No code. Configuration: keys Boot does not bind removed, pinned by `ShippedSpringPropertiesTest` | `deps(app): Spring Boot 4.1.2 → 4.2.0` | — |
+| Jackson (databind, module-kotlin, jsr310) | 2.22.4 → 2.23.0 | No | `deps(api): Jackson 2.22.4 → 2.23.0` | — |
+| BouncyCastle `bcpkix-jdk18on` | 1.86 → 1.87 | No | `deps(api): BouncyCastle 1.86 → 1.87` | — |
+| Kotlin (compiler and plugins, stdlib, reflect, test, BOM) | 2.4.21 → 2.5.0 | Yes: 16 unused-return-value findings (14 explicit discards, one needless `runCatching`, one real bug fixed first) | `deps(build): Kotlin 2.4.21 → 2.5.0` | — |
+| foojay-resolver-convention | 1.0.0 | — | Already the newest | — |
+| jackson-core, jackson-databind (buildSrc, Dokka generators) | 2.22.2 → 2.23.0 | No | `fix(build): Jackson 2.22.2 → 2.23.0 on the build-time classpaths` | alerts 313, 315, 312, 308 |
+| bcprov-jdk18on (`kotlinBouncyCastleConfiguration`) | 1.84 → 1.87 | No | `fix(build): bcprov-jdk18on 1.84 → 1.87 in the Kotlin plugin's BouncyCastle configuration` | alerts 294, 295 |
+| freemarker (buildSrc, via Kover) | 2.3.32 → 2.3.35 | No | `fix(build): freemarker 2.3.32 → 2.3.35 on the build-time classpath` | alert 296 |
+| commons-lang3 (buildSrc, via commons-compress) | 3.16.0 → 3.22.0 | No | `fix(build): commons-lang3 3.16.0 → 3.22.0 on the build-time classpath` | alert 281 |
+| org.json (buildSrc, via siouan) | 20240303 → 20260814 | No | `fix(build): org.json 20240303 → 20260814 on the build-time classpath` | alert 579 |
+| vitest (both npm projects) | 5.1.0 → 5.1.2 | No | `deps(frontend,homepage): vitest 5.1.0 → 5.1.2` | FJ 809 |
+| Frontend in-range set (axios, quasar, vue-i18n, vue-router, the pinned dev tools, the transitive tree) | per the commit body | No | `deps(frontend): every dependency to its newest release within its major` | — |
+| Homepage in-range set | per the commit body | No | `deps(homepage): every dependency to its newest release within its major` | — |
+| minimatch, glob under js-beautify (both npm projects) | 10.2.6 → 11.0.10, 13.0.7 → 15.0.0 | No code; npm `overrides`, since js-beautify 2.0.3 (newest) asks for the vulnerable majors | `fix(frontend): …`, `fix(homepage): minimatch 10.2.6 → 11.0.10 and glob 13.0.7 → 15.0.0 under js-beautify` | alerts 578, 582; 577, 581 |
+| vite-plugin-checker (both) | 0.14.5 → 1.1.0 | No; options unchanged, planted errors still fail the build | `deps(frontend,homepage): vite-plugin-checker 0.14.5 → 1.1.0` | — |
+| TypeScript (both) | 5.9.3 → 6.0.3; 7.0.2 BLOCKED | No | `deps(frontend,homepage): typescript 5.9.3 → 6.0.3`; 7.x is B59 | — |
+| npm (`packageManager`) | 12.2.2 → 12.2.3 | No | `deps(frontend): npm 12.2.2 → 12.2.3` | — |
+| Node (frontend build) | 24.18.1 → 26.14.0 | Yes: Corepack 0.36.0 pinned through `corepackVersion` | `deps(frontend): Node 24.18.1 → 26.14.0 for the frontend build` | — |
+| baseimage-ubuntu `noble` digest (runtime image) | `3f3f186` → `7b76129` | No; apt check repeated | `deps(docker): baseimage-ubuntu noble digest 3f3f186 → 7b76129` | FJ 806 |
+| mongodb-community-server `9.0.8-ubuntu2204` digest (dev stack) | `f354c49` → `47b8f94` | No | `deps(dev): mongodb-community-server 9.0.8-ubuntu2204 digest f354c49 → 47b8f94` | FJ 807 |
+| linuxserver/nginx (homepage image) | 1.30.7 → 1.30.8 | No; serving stage smoke-tested | `deps(homepage): linuxserver/nginx 1.30.7 → 1.30.8` | FJ 810 |
+
+**Report 2 — every PR and alert the intake found, after the end-of-stage re-run**
+
+| Link | What it is | Disposition | Still open on the forge |
+|---|---|---|---|
+| https://git.griefed.de/Griefed/ServerPackCreator/pulls/806 | runtime base `noble` digest | TAKEN in `deps(docker): baseimage-ubuntu noble digest 3f3f186 → 7b76129` | yes |
+| https://git.griefed.de/Griefed/ServerPackCreator/pulls/807 | dev stack MongoDB digest | TAKEN in `deps(dev): mongodb-community-server 9.0.8-ubuntu2204 digest f354c49 → 47b8f94` | yes |
+| https://git.griefed.de/Griefed/ServerPackCreator/pulls/808 | dependency-license-report 3.1.6 | TAKEN in `deps(build): dependency-license-report 3.1.5 → 3.1.6` | yes |
+| https://git.griefed.de/Griefed/ServerPackCreator/pulls/809 | vitest 5.1.2 | TAKEN in `deps(frontend,homepage): vitest 5.1.0 → 5.1.2` | yes |
+| https://git.griefed.de/Griefed/ServerPackCreator/pulls/810 | homepage nginx 1.30.8 | TAKEN in `deps(homepage): linuxserver/nginx 1.30.7 → 1.30.8` | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/294 | bcprov, GHSA-9pwp-9qqc-pr26 | TAKEN in `fix(build): bcprov-jdk18on 1.84 → 1.87 in the Kotlin plugin's BouncyCastle configuration` | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/295 | bcprov, GHSA-qp49-qgx5-5m26 | TAKEN in the same commit | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/296 | freemarker, GHSA-27j2-h3m2-8237 | TAKEN in `fix(build): freemarker 2.3.32 → 2.3.35 on the build-time classpath` | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/313 | jackson-core, GHSA-p6pp-m3f8-5c89 | TAKEN in `fix(build): Jackson 2.22.2 → 2.23.0 on the build-time classpaths` | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/315 | jackson-core, GHSA-7hhh-6rmp-j9qf | TAKEN in the same commit | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/312 | jackson-databind, GHSA-cxp5-3px4-pw24 | TAKEN in the same commit | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/308 | jackson-databind, GHSA-wv8q-qhhj-9h54 | TAKEN in the same commit | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/578 | minimatch (frontend), GHSA-g3hv-75wg-m249 | TAKEN in `fix(frontend): minimatch 10.2.6 → 11.0.10 and glob 13.0.7 → 15.0.0 under js-beautify` | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/582 | glob (frontend), GHSA-qxr8-q827-836c | TAKEN in the same commit | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/577 | minimatch (homepage), GHSA-g3hv-75wg-m249 | TAKEN in `fix(homepage): minimatch 10.2.6 → 11.0.10 and glob 13.0.7 → 15.0.0 under js-beautify` | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/581 | glob (homepage), GHSA-qxr8-q827-836c | TAKEN in the same commit | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/281 | commons-lang3, GHSA-j288-q9x7-2f5v | TAKEN in `fix(build): commons-lang3 3.16.0 → 3.22.0 on the build-time classpath` | yes |
+| https://github.com/Griefed/ServerPackCreator/security/dependabot/579 | org.json, GHSA-ghc9-756g-vrcv | TAKEN in `fix(build): org.json 20240303 → 20260814 on the build-time classpath` | yes |
+
+Nothing on either forge changes until the maintainer pushes. Forgejo does not close a PR from a `Closes` line
+when `develop` reaches `main` (seen when release PR `pulls/746` merged), so the five PRs are closed by hand. An alert
+closes only once its fix is on `main` and GitHub's dependency graph has refreshed. Renovate's TypeScript 7
+PR (`pulls/788`) was closed unmerged on 2026-11-29, before the intake; B59 covers it.
+
+- **Measurements:** tests 2476 → 2480 (28 skipped as before: three `ShippedSpringPropertiesTest` cases and one
+  `GrindPoolShutdownTest` case added), every module's suite re-executed after the buildSrc change, Vitest 57 in
+  17 files; compiler warnings 32 on `develop` and 32 on `claude-deps`, the identical set (both measured with
+  `--rerun-tasks` and diffed after stripping the checkout path); Dokka's 16 generation tasks run from scratch
+  with `failOnWarning`; `npm audit` reports nothing in either npm project. The two Gradle deprecations
+  `--warning-mode all` reports are on `develop` too and come from plugins (B60).
+- **Release replay** (the stage 1 entry has the method): `develop..claude-deps`, 37 commits → **patch** (nine
+  patch-typed commits; `fix(homepage)` releases nothing by its scope; `deps`, `docs`, `test` none). The
+  cumulative version from 9.5.1 stays 10.0.0, set by stage 1's milestone.
+- **Could not run here:** the image builds (only the apt check for the new base digest, and the homepage's
+  serving stage), the frontend build inside the Docker builder stage with Node 26 and the Corepack download,
+  the dev stack on the new MongoDB digest, CI.
+- **Open:** B59 (TypeScript 7) and B60 (the i18n4k plugin on Gradle 10). For the maintainer to decide:
+  whether Renovate should manage the frontend's `nodeVersion` and `corepackVersion` (a custom manager), since
+  nothing updates them now.

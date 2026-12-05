@@ -199,4 +199,46 @@ internal class GrindPoolShutdownTest {
         holdOn.countDown()
     }
 
+    /**
+     * Whoever stops the pool can itself be interrupted while it waits, and that interrupt is a request to stop
+     * waiting: `awaitStop` must return at once and leave the interrupt set for its caller, rather than swallow it
+     * in `join` and keep waiting on the next worker.
+     */
+    @Test
+    @Timeout(30)
+    fun anInterruptedStopperStopsWaitingAndKeepsItsInterrupt() {
+        val started = CountDownLatch(2)
+        val holdOn = CountDownLatch(1)
+        val ignoresInterrupts = object : CandidateVerifier {
+            override fun verify(candidate: GrindCandidate): ClientsideReport {
+                started.countDown()
+                while (holdOn.count > 0L) {
+                    runCatching { Thread.sleep(20) }
+                }
+                return clientsideReport(candidate.slug, emptyList())
+            }
+        }
+        val pool = GrindPool(Grinder(ignoresInterrupts, InMemoryVerdictStore()), workerCount = 2)
+        Thread { pool.grindAll(candidates(2)) }.apply { isDaemon = true; start() }
+        Assertions.assertTrue(started.await(10, TimeUnit.SECONDS), "the workers never started")
+
+        val keptInterrupt = AtomicBoolean(false)
+        val waited = java.util.concurrent.atomic.AtomicLong(-1)
+        val stopper = Thread {
+            val startedAt = System.currentTimeMillis()
+            pool.awaitStop(Duration.ofSeconds(15))
+            waited.set(System.currentTimeMillis() - startedAt)
+            keptInterrupt.set(Thread.currentThread().isInterrupted)
+        }.apply { isDaemon = true; start() }
+        while (stopper.state != Thread.State.TIMED_WAITING) {
+            Thread.sleep(10)
+        }
+        stopper.interrupt()
+        stopper.join(20_000)
+        holdOn.countDown()
+
+        Assertions.assertTrue(keptInterrupt.get(), "the stopper's interrupt was swallowed")
+        Assertions.assertTrue(waited.get() in 0..5_000, "the stopper kept waiting after its interrupt (${waited.get()}ms)")
+    }
+
 }
