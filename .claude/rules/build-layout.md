@@ -183,7 +183,7 @@ the "do not tidy that away, here is what it cost last time".
     before the catalog exists), which is why the foojay resolver keeps a literal version there. `buildSrc/settings.gradle.kts` points at the same file
   explicitly: buildSrc does **not** inherit the root catalog (verified on Gradle 8.14.4 — removing the
   block fails with `Unresolved reference: libs`).
-  **Everything Kotlin is ONE `kotlin` entry (2.4.20) — keep it that way.** The compiler plugin, the
+  **Everything Kotlin is ONE `kotlin` entry — keep it that way.** The compiler plugin, the
   allopen/jpa/spring compiler plugins and the stdlib/reflect/test libraries all read `version.ref =
   "kotlin"`. JetBrains versions these together, so a split only ever produces skew: until 2026-08-16
   this was four entries (`kotlin`, `kotlinAllOpen`, `kotlinJpa` on 2.3.20; `kotlinLibs` on 2.4.10),
@@ -284,7 +284,7 @@ the "do not tidy that away, here is what it cost last time".
   `libs.kotlinStdlib`. Measured on the generated POM
   (`:serverpackcreator-api:generatePomFileForMavenJavaPublication`): **2 dependencies without a version
   before, 0 after**; `<dependencyManagement>` disappears entirely and `kotlin-stdlib` survives at
-  the catalog's `kotlin` of the day (**2.4.10** then, 2.4.20 now), so consumers are unaffected. Total `<dependency>` entries 20 → 17.
+  the catalog's `kotlin` of the day (**2.4.10** then), so consumers are unaffected. Total `<dependency>` entries 20 → 17.
 
   **The rule this leaves behind:** a dependency declared in a precompiled script plugin reaches the POM
   of every module that applies it, so a bare coordinate there is only safe while no such module is
