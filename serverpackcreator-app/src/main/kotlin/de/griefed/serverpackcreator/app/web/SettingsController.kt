@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web
 import com.fasterxml.jackson.annotation.JsonProperty
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.config.ExclusionFilter
+import de.griefed.serverpackcreator.app.web.reset.ResetTimer
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
@@ -38,7 +39,8 @@ import org.springframework.web.bind.annotation.*
 @CrossOrigin(origins = ["*"])
 @RequestMapping("/api/v2/settings")
 class SettingsController @Autowired constructor(
-    private val apiProperties: ApiProperties
+    private val apiProperties: ApiProperties,
+    private val resetTimer: ResetTimer
 ) {
 
     /** The settings snapshot the SPA reads on load. */
@@ -60,7 +62,10 @@ class SettingsController @Autowired constructor(
                 isAutoExcludingModsEnabled = apiProperties.isAutoExcludingModsEnabled,
                 isMinecraftPreReleasesAvailabilityEnabled = apiProperties.isMinecraftPreReleasesAvailabilityEnabled,
                 aikarsFlags = apiProperties.aikarsFlags,
-                language = apiProperties.language.toString()
+                language = apiProperties.language.toString(),
+                resetEnabled = resetTimer.resetEnabled,
+                nextReset = resetTimer.nextReset()?.toString(),
+                serverTime = resetTimer.serverTime().toString()
             ))
     }
 
@@ -104,6 +109,12 @@ class SettingsController @Autowired constructor(
         /** The Aikar's-flags string offered as a one-click JVM argument set. */
         val aikarsFlags: String,
         /** The configured locale, so the SPA can match SPC's own language. */
-        val language: String
+        val language: String,
+        /** Whether the webservice resets itself on a schedule; the SPA shows a countdown only when it does. */
+        val resetEnabled: Boolean,
+        /** When the next reset runs, as an ISO-8601 instant; `null` while disabled or set never to run. */
+        val nextReset: String?,
+        /** The server's time as an ISO-8601 instant, which the SPA counts down against instead of its own clock. */
+        val serverTime: String
     )
 }

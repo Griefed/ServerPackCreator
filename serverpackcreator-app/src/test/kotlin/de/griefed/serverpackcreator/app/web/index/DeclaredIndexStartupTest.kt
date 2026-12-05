@@ -57,6 +57,7 @@ import java.util.Properties
     properties = [
         "de.griefed.serverpackcreator.spring.schedules.database.cleanup=-",
         "de.griefed.serverpackcreator.spring.schedules.files.cleanup=-",
+        "de.griefed.serverpackcreator.spring.schedules.reset=-",
         "de.griefed.serverpackcreator.spring.schedules.versions.refresh=-",
         // Opts OUT of the embedded MongoDB: flapdoodle's autoconfiguration is on the test classpath and
         // activates for every context, throwing unless a version is set. This class asserts what happens

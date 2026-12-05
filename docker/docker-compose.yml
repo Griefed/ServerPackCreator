@@ -12,6 +12,8 @@ services:
       SPC_SCHEDULE_DATABASE_CLEANUP: 0 0 0 * * * #CRON expression
       SPC_SCHEDULE_FILES_CLEANUP: 0 0 0 * * * #CRON expression
       SPC_SCHEDULE_VERSIONS_REFRESH: 0 0 0 * * * #CRON expression
+      SPC_RESET_ENABLED: false # true deletes every modpack, server pack and record on SPC_SCHEDULE_RESET. See HELP.md, "Resetting the Webservice"
+      SPC_SCHEDULE_RESET: 0 0 0 * * * #CRON expression, in TZ above; used only while SPC_RESET_ENABLED is true
       # The `init-mongo` config creates exactly one user, from the db service's MONGODB_INITDB_ROOT_* below, so these
       # two must be those same values, written the same way: as they are, the image encodes them for the
       # connection string. Quote a value containing `#` or `: `, and write a literal `$` as `$$`, because Compose

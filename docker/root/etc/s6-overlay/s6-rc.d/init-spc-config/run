@@ -37,6 +37,16 @@ if [[ -n ${SPC_SCHEDULE_VERSIONS_REFRESH} ]];then
   echo "de.griefed.serverpackcreator.spring.schedules.versions.refresh=${SPC_SCHEDULE_VERSIONS_REFRESH}" >> ${OVERRIDES}
 fi
 
+if [[ -n ${SPC_RESET_ENABLED} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.reset.enabled..."
+  echo "de.griefed.serverpackcreator.spring.reset.enabled=${SPC_RESET_ENABLED}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_SCHEDULE_RESET} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.schedules.reset..."
+  echo "de.griefed.serverpackcreator.spring.schedules.reset=${SPC_SCHEDULE_RESET}" >> ${OVERRIDES}
+fi
+
 # Host, port and database are the required trio; username and password are optional, because an
 # auth-less MongoDB is a legitimate setup. Spring Boot hands any non-null spring.mongodb.uri
 # straight to com.mongodb.ConnectionString, which rejects anything not prefixed mongodb:// - so a

@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.task
 
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
+import java.time.Duration
 
 
 /**
@@ -41,4 +42,19 @@ interface TaskExecutionService {
 
     /** What is currently queued, so an operator can see the backlog rather than just its size. */
     fun getQueueDetails(): List<TaskDetail>
+
+    /** Stop admitting tasks and drop every waiting one, for maintenance. Returns how many were dropped. */
+    fun pause(): Int
+
+    /** Wait up to [timeout] for the task being run to finish; whether it did. */
+    fun awaitIdle(timeout: Duration): Boolean
+
+    /**
+     * Cancel the task being run: it finishes in the background and from then on writes nothing and leaves nothing
+     * behind. Returns whether a task was running.
+     */
+    fun cancelRunning(): Boolean
+
+    /** Admit tasks again after [pause]. */
+    fun resume()
 }

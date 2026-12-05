@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.task
 
 import de.griefed.serverpackcreator.api.config.ConfigurationHandler
+import de.griefed.serverpackcreator.api.serverpack.ServerPackGeneration
 import de.griefed.serverpackcreator.api.serverpack.ServerPackHandler
 import de.griefed.serverpackcreator.api.utilities.common.deleteQuietly
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
@@ -32,15 +33,22 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import java.io.File
+import java.time.Duration
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * The generation queue's one worker: a blocking queue drained by a single thread, so two generations never run
  * at once. That is deliberate — concurrent generations would race in the same server-packs directory.
- * 
+ *
  * Progress is reported by writing `QueueEvent`s as each stage completes, which is the only way a caller learns
  * what happened to a fire-and-forget submission.
+ *
+ * Maintenance can pause it, wait for the running step and cancel that step. Cancellation is cooperative: a generation
+ * runs plugin code, and interrupting it could leave a booted server behind or end this worker for good. A cancelled
+ * task runs to its end, writes nothing from the moment it is cancelled, and deletes what it built.
  */
 @Service
 class TaskExecutionServiceImpl @Autowired constructor(
@@ -53,6 +61,12 @@ class TaskExecutionServiceImpl @Autowired constructor(
     TaskExecutionService {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
     private val blockingQueue: BlockingQueue<TaskDetail> = LinkedBlockingDeque()
+
+    /** Guards [admitting] and [running] together, so a task is never both admitted and missed by a pause. */
+    private val state = ReentrantLock()
+    private val idle = state.newCondition()
+    private var admitting = true
+    private var running: TaskDetail? = null
 
     init {
         initiateThread()
@@ -73,8 +87,27 @@ class TaskExecutionServiceImpl @Autowired constructor(
                     Thread.currentThread().interrupt()
                     break
                 }
+                // Checked again here, under the lock pause() takes: a task taken just before the pause would
+                // otherwise start unseen by the wait that follows it.
+                val admitted = state.withLock {
+                    if (admitting && !taskDetail.cancelled) {
+                        running = taskDetail
+                    }
+                    running === taskDetail
+                }
+                if (!admitted) {
+                    log.info("Dropped the task for modpack ${taskDetail.modpack.id}: the queue is paused for maintenance.")
+                    continue
+                }
                 log.info("Processing Next Task from Queue")
-                runTask(taskDetail)
+                try {
+                    runTask(taskDetail)
+                } finally {
+                    state.withLock {
+                        running = null
+                        idle.signalAll()
+                    }
+                }
             }
             log.warn("Worker Thread ${Thread.currentThread().name} has stopped.")
         }
@@ -101,9 +134,13 @@ class TaskExecutionServiceImpl @Autowired constructor(
      * Record an abandoned task as an ERROR on the modpack and as a [QueueEvent], so the pack does not
      * sit in CHECKING forever with nothing saying why. Its own failures are swallowed deliberately: an
      * unreachable database here would otherwise kill the worker, which is the very defect this exists
-     * to remove.
+     * to remove. A cancelled task records nothing: maintenance has deleted, or is deleting, what it was about.
      */
     private fun reportFailure(taskDetail: TaskDetail, failure: Throwable) {
+        if (taskDetail.cancelled) {
+            log.warn("The cancelled task for modpack ${taskDetail.modpack.id} failed; anything it wrote is left to the next reset.")
+            return
+        }
         try {
             taskDetail.modpack.status = ModPackStatus.ERROR
             modpackService.saveModpack(taskDetail.modpack)
@@ -120,16 +157,46 @@ class TaskExecutionServiceImpl @Autowired constructor(
     }
 
     /**
-     * Method to Submit Tasks in Queue
+     * Method to Submit Tasks in Queue. A task is refused while the queue is paused or once it is cancelled, which is
+     * also how a running step's next step stays out of a paused queue.
      */
     override fun submitTaskInQueue(taskDetail: TaskDetail) {
+        if (!admits(taskDetail)) {
+            log.info("Dropped the task for modpack ${taskDetail.modpack.id}: the queue is paused for maintenance.")
+            return
+        }
         eventService.submit(
             taskDetail.modpack.id,
             taskDetail.serverPack?.id,
             taskDetail.modpack.status,
             "Submitted task to queue."
         )
-        blockingQueue.add(taskDetail)
+        val queued = state.withLock {
+            admits(taskDetail).also { admitted ->
+                if (admitted) {
+                    blockingQueue.add(taskDetail)
+                }
+            }
+        }
+        if (!queued) {
+            log.info("Dropped the task for modpack ${taskDetail.modpack.id}: the queue was paused while it was submitted.")
+        }
+    }
+
+    private fun admits(taskDetail: TaskDetail): Boolean = state.withLock { admitting && !taskDetail.cancelled }
+
+    /** Record [message] about [taskDetail], unless it was cancelled. */
+    private fun record(taskDetail: TaskDetail, status: ModPackStatus?, message: String, errors: List<String>? = null) {
+        if (!taskDetail.cancelled) {
+            eventService.submit(taskDetail.modpack.id, taskDetail.serverPack?.id, status, message, errors)
+        }
+    }
+
+    /** Save [taskDetail]'s modpack, unless it was cancelled. */
+    private fun save(taskDetail: TaskDetail) {
+        if (!taskDetail.cancelled) {
+            modpackService.saveModpack(taskDetail.modpack)
+        }
     }
 
     private fun processTask(taskDetail: TaskDetail) {
@@ -144,20 +211,10 @@ class TaskExecutionServiceImpl @Autowired constructor(
 
     private fun finishing(taskDetail: TaskDetail) {
         if (taskDetail.modPackFile != null) {
-            eventService.submit(
-                taskDetail.modpack.id,
-                taskDetail.serverPack?.id,
-                taskDetail.modpack.status,
-                "Syncing ModPack to database."
-            )
+            record(taskDetail, taskDetail.modpack.status, "Syncing ModPack to database.")
         }
         if (taskDetail.serverPack != null && taskDetail.serverPackFile != null) {
-            eventService.submit(
-                taskDetail.modpack.id,
-                taskDetail.serverPack?.id,
-                taskDetail.modpack.status,
-                "Syncing ServerPack to database."
-            )
+            record(taskDetail, taskDetail.modpack.status, "Syncing ServerPack to database.")
         }
         Runtime.getRuntime().gc()
         log.info("Remaining tasks in queue: ${getQueueSize()}")
@@ -170,13 +227,8 @@ class TaskExecutionServiceImpl @Autowired constructor(
             throw StorageException("ModPack-file for ${taskDetail.modpack.id} not found.")
         }
         taskDetail.modpack.status = ModPackStatus.CHECKING
-        eventService.submit(
-            taskDetail.modpack.id,
-            taskDetail.serverPack?.id,
-            taskDetail.modpack.status,
-            "Checking ModPack for errors."
-        )
-        modpackService.saveModpack(taskDetail.modpack)
+        record(taskDetail, taskDetail.modpack.status, "Checking ModPack for errors.")
+        save(taskDetail)
         val packConfig = modpackService.getPackConfigForModpack(taskDetail.modpack, taskDetail.runConfiguration!!)
         taskDetail.modPackFile = File(packConfig.modpackDir)
         val check = configurationHandler.checkConfiguration(packConfig)
@@ -188,41 +240,29 @@ class TaskExecutionServiceImpl @Autowired constructor(
                 taskDetail.modpack.versionID = packConfig.versionID!!
                 taskDetail.modpack.source = packConfig.source
             }
-            eventService.submit(
-                taskDetail.modpack.id,
-                taskDetail.serverPack?.id,
-                taskDetail.modpack.status,
-                "ModPack checks passed."
-            )
+            record(taskDetail, taskDetail.modpack.status, "ModPack checks passed.")
         } else {
             taskDetail.modpack.status = ModPackStatus.ERROR
-            eventService.submit(
-                taskDetail.modpack.id,
-                taskDetail.serverPack?.id,
-                taskDetail.modpack.status,
-                "ModPack checks not passed.",
-                check.encounteredErrors
-            )
+            record(taskDetail, taskDetail.modpack.status, "ModPack checks not passed.", check.encounteredErrors)
         }
-        modpackService.saveModpack(taskDetail.modpack)
+        save(taskDetail)
         submitTaskInQueue(taskDetail)
     }
 
     private fun generateFromZip(taskDetail: TaskDetail) {
         log.info("Server Pack will be generated from uploaded, zipped, modpack : ${taskDetail.modpack.id}")
         taskDetail.modpack.status = ModPackStatus.GENERATING
-        eventService.submit(
-            taskDetail.modpack.id,
-            taskDetail.serverPack?.id,
-            taskDetail.modpack.status,
-            "Generating ServerPack."
-        )
-        modpackService.saveModpack(taskDetail.modpack)
+        record(taskDetail, taskDetail.modpack.status, "Generating ServerPack.")
+        save(taskDetail)
         if (taskDetail.packConfig == null && taskDetail.runConfiguration != null) {
             taskDetail.packConfig = modpackService
                 .getPackConfigForModpack(taskDetail.modpack, taskDetail.runConfiguration!!)
         }
         val generation = serverPackHandler.run(taskDetail.packConfig!!)
+        if (taskDetail.cancelled) {
+            discard(taskDetail, generation)
+            return
+        }
         if (generation.success) {
             val serverPackZipOld = generation.serverPackZip.get().absoluteFile
             val savedFile = serverPackService.storeServerPackFile(serverPackZipOld)
@@ -241,37 +281,32 @@ class TaskExecutionServiceImpl @Autowired constructor(
                 // Recorded as an event against the still-GENERATED pack: the generation worked, and
                 // what the scan found about its contents is a separate thing the user should see.
                 // Raising ModPackStatus.ERROR here would report it as "generation failed" instead.
-                eventService.submit(
-                    taskDetail.modpack.id,
-                    taskDetail.serverPack?.id,
-                    ModPackStatus.GENERATED,
-                    "Security scan findings for this server pack.",
+                record(
+                    taskDetail, ModPackStatus.GENERATED, "Security scan findings for this server pack.",
                     generation.scanFindings
                 )
             }
             taskDetail.modpack.status = ModPackStatus.GENERATED
-            eventService.submit(
-                taskDetail.modpack.id,
-                taskDetail.serverPack?.id,
-                taskDetail.modpack.status,
-                "Generated ServerPack."
-            )
+            record(taskDetail, taskDetail.modpack.status, "Generated ServerPack.")
             taskDetail.serverPack = serverPack
             taskDetail.serverPackFile = savedFile.file.toFile()
             generation.serverPack.deleteQuietly()
             File(taskDetail.packConfig!!.modpackDir).deleteQuietly()
         } else {
             taskDetail.modpack.status = ModPackStatus.ERROR
-            eventService.submit(
-                taskDetail.modpack.id,
-                taskDetail.serverPack?.id,
-                taskDetail.modpack.status,
-                "Error generating ServerPack. Contact your admin for details."
-            )
+            record(taskDetail, taskDetail.modpack.status, "Error generating ServerPack. Contact your admin for details.")
         }
-        modpackService.saveModpack(taskDetail.modpack)
+        save(taskDetail)
         submitTaskInQueue(taskDetail)
         log.info("Server Pack generated.")
+    }
+
+    /** Delete what a generation cancelled underneath it built: the server pack, its archive and the extracted modpack. */
+    private fun discard(taskDetail: TaskDetail, generation: ServerPackGeneration) {
+        generation.serverPack.deleteQuietly()
+        generation.serverPackZip.ifPresent { archive -> archive.deleteQuietly() }
+        File(taskDetail.packConfig!!.modpackDir).deleteQuietly()
+        log.info("Discarded the cancelled generation for modpack ${taskDetail.modpack.id}.")
     }
 
     /**
@@ -306,5 +341,39 @@ class TaskExecutionServiceImpl @Autowired constructor(
      */
     override fun getQueueDetails(): List<TaskDetail> {
         return blockingQueue.stream().toList()
+    }
+
+    override fun pause(): Int = state.withLock {
+        admitting = false
+        val dropped = mutableListOf<TaskDetail>()
+        blockingQueue.drainTo(dropped)
+        if (dropped.isNotEmpty()) {
+            log.info("Paused the generation queue, dropping ${dropped.size} waiting task(s).")
+        }
+        dropped.size
+    }
+
+    override fun awaitIdle(timeout: Duration): Boolean {
+        var remaining = timeout.toNanos()
+        state.withLock {
+            while (running != null) {
+                if (remaining <= 0) {
+                    return false
+                }
+                remaining = idle.awaitNanos(remaining)
+            }
+        }
+        return true
+    }
+
+    override fun cancelRunning(): Boolean = state.withLock {
+        val task = running ?: return false
+        task.cancelled = true
+        log.warn("Cancelled the generation of modpack ${task.modpack.id}: it finishes in the background and writes nothing more.")
+        true
+    }
+
+    override fun resume() {
+        state.withLock { admitting = true }
     }
 }

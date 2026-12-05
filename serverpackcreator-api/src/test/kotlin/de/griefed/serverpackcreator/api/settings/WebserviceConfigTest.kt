@@ -86,6 +86,43 @@ internal class WebserviceConfigTest {
     }
 
     /**
+     * Pins the reset's two settings: off and at midnight when absent, and read and written through the property-store
+     * under the keys Spring resolves.
+     */
+    @Test
+    fun theResetIsOffAndAtMidnightUntilConfigured() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        Assertions.assertFalse(webserviceConfig.resetEnabled)
+        Assertions.assertEquals("0 0 0 * * *", webserviceConfig.resetSchedule)
+
+        webserviceConfig.resetEnabled = true
+        webserviceConfig.resetSchedule = "0 30 4 * * *"
+
+        Assertions.assertTrue(webserviceConfig.resetEnabled)
+        Assertions.assertEquals("0 30 4 * * *", webserviceConfig.resetSchedule)
+        Assertions.assertEquals(
+            "true", store.properties.getProperty("de.griefed.serverpackcreator.spring.reset.enabled")
+        )
+        Assertions.assertEquals(
+            "0 30 4 * * *", store.properties.getProperty("de.griefed.serverpackcreator.spring.schedules.reset")
+        )
+    }
+
+    /**
+     * Only `true` switches the reset on: a typo must leave a feature that deletes everything off, not on.
+     */
+    @Test
+    fun anythingButTrueLeavesTheResetOff() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        for (value in listOf("yes", "1", "enabled", "")) {
+            store.define(WebserviceConfig.RESET_ENABLED_KEY, value)
+            Assertions.assertFalse(webserviceConfig.resetEnabled, "'$value' switched the reset on")
+        }
+    }
+
+    /**
      * Pins the upgrade path: an installation that only has the pre-Spring-Boot-4 key keeps its configured
      * database, and the value is re-written under the live key so Spring actually binds it.
      *

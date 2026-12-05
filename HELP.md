@@ -919,8 +919,10 @@ de.griefed.serverpackcreator.serverpack.cleanup.enabled=true
 de.griefed.serverpackcreator.serverpack.overwrite.enabled=true
 de.griefed.serverpackcreator.serverpack.zip.exclude=minecraft_server.MINECRAFT_VERSION.jar,server.jar,libraries/net/minecraft/server/MINECRAFT_VERSION/server-MINECRAFT_VERSION.jar
 de.griefed.serverpackcreator.serverpack.zip.exclude.enabled=true
+de.griefed.serverpackcreator.spring.reset.enabled=false
 de.griefed.serverpackcreator.spring.schedules.database.cleanup=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.files.cleanup=0 30 0 * * *
+de.griefed.serverpackcreator.spring.schedules.reset=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.versions.refresh=0 0 0 * * *
 de.griefed.serverpackcreator.versioncheck.prerelease=false
 de.griefed.serverpackcreator.serverpack.script.template.bat=
@@ -967,8 +969,10 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.serverpack.overwrite.enabled            | `true` or `false`. Whether an already existing server pack should be emptied before generating. Ignored when `serverpack.update` is enabled and the destination holds a previous server pack. |
 | de.griefed.serverpackcreator.serverpack.zip.exclude                  | Files to exclude from the server pack ZIP-archive. You may use `MINECRAFT_VERSION` as a placeholder for the Minecraft version of your modpack/server pack if a files name contains it. | 
 | de.griefed.serverpackcreator.serverpack.zip.exclude.enabled          | `true` or `false`. Whether exclusion of files from a server packs ZIP-archive is enabled.                                                                                              | 
+| de.griefed.serverpackcreator.spring.reset.enabled                    | Web-only. `true` or `false`, default `false`. Whether the webservice deletes every modpack, server pack and record it holds on `spring.schedules.reset`. See [Resetting the Webservice](#resetting-the-webservice). |
 | de.griefed.serverpackcreator.spring.schedules.database.cleanup       | Web-only. Cron-schedule at which checks are run and server packs cleaned up.                                                                                                           |
 | de.griefed.serverpackcreator.spring.schedules.files.cleanup          | Web-only. Cron-schedule at which checks are run and files from server pack generations are cleaned up.                                                                                 |
+| de.griefed.serverpackcreator.spring.schedules.reset                  | Web-only. Cron-schedule of the reset, default `0 0 0 * * *`. Read only while `spring.reset.enabled` is `true`; `-` means it never runs.                                                |
 | de.griefed.serverpackcreator.spring.schedules.versions.refresh       | Web-only. Cron-schedule at which the available Minecraft, Forge and Fabric versions are refreshed.                                                                                     |
 | de.griefed.serverpackcreator.versioncheck.prerelease                 | `true` or `false`. Whether to check for available pre-releases, too, when checking for updates.                                                                                        |
 | de.griefed.serverpackcreator.serverpack.script.template.bat          | Path to the default Batch-template used for start-script generation.                                                                                                                   |
@@ -1063,6 +1067,44 @@ That being said: You can delete a server pack by removing the corresponding file
 4. Note down the `fileid` of the desired server pack
 5. Delete the server pack from the `server-packs`-directory which has the previously noted ID as its name.
 6. Wait till the `de.griefed.serverpackcreator.spring.schedules.database.cleanup`-schedule runs. The server pack will be deleted from the database.
+
+## Resetting the Webservice
+
+A webservice open to everyone collects modpacks and server packs. With
+`de.griefed.serverpackcreator.spring.reset.enabled=true`, ServerPackCreator deletes everything its webservice has
+produced on the schedule in `de.griefed.serverpackcreator.spring.schedules.reset`: by default every day at midnight,
+`0 0 0 * * *` (the six fields are second, minute, hour, day of month, month and day of week). The reset is **off** by
+default. While it is on, the web UI shows a countdown to the next reset, and in the last ten minutes it warns that
+anything uploaded now will be lost.
+
+A reset deletes:
+- every uploaded modpack and every generated server pack, from the database, from GridFS and from the `modpacks` and
+  `server-packs` directories;
+- every run configuration, download record, error entry and queue event.
+
+The statistics are counted from those records, so they start again from zero.
+
+A reset keeps the Minecraft and modloader manifests, the version caches and ServerPackCreator's own settings.
+
+While a reset runs:
+- uploads and generation requests are answered with `503 Service Unavailable` and a `Retry-After` header. **An upload
+  still being received when the reset starts is lost**, and the uploader has to send it again afterwards;
+- queued generations are dropped. A generation still running after five minutes is cancelled: it finishes in the
+  background and its result is discarded;
+- the database and file cleanups skip their turn.
+
+The `modpacks` and `server-packs` directories are emptied only when each is a real directory inside
+ServerPackCreator's home directory. A server-packs directory configured somewhere else, a symbolic link, or a directory
+that is or contains your user's home directory is left untouched, and the reset logs an error naming it. If the reset
+cannot reach the database, it deletes no file and logs an error; the next reset completes the job.
+
+The schedule follows the server's time zone. On the day the clocks go forward, the skipped hour does not happen, so a
+reset scheduled inside it does not run that day; the countdown shows the run that will actually happen.
+
+While the reset is enabled, an invalid schedule stops ServerPackCreator at startup with a message naming the property.
+A schedule of `-` means the reset never runs.
+
+In the Docker image, the variables `SPC_RESET_ENABLED` and `SPC_SCHEDULE_RESET` set the two properties.
 
 ## Keeping Data
 
