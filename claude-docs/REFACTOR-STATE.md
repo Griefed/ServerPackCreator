@@ -18,6 +18,8 @@ settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved
 
 **JDK floor: Java 25** since `milestone(java): ServerPackCreator requires and targets Java 25`, for the build, every bundled runtime and `-api`'s published class files; `misc/Java-References.md` maps every reference and buildSrc's `JavaReferencesTest` holds them to the catalog.
 
+**Maintenance gate (web):** one `MaintenanceGate` serialises maintenance against the work it must not overlap, since `feat(web): a maintenance gate refuses uploads and generation requests with 503 and makes the cleanups wait`. The scheduled reset closes it; the cleanups and the upload and generation write sections run inside it; `MaintenanceFilter` refuses arriving uploads and generation requests before multipart parsing. The upload limiter and the scanner's ban build on the same filter chain. Detail in `serverpackcreator-app/CLAUDE.md`, *Maintenance*.
+
 **Current phase — 4 (frontend) complete; GUI structured-concurrency done.** Frontend 4a–4e: Vitest,
 settings-store `$q` decoupling, full TypeScript migration (all `src/` is TS, verified by
 `quasar build`), a Quasar component test harness (Vue Test Utils), and broadened component coverage
@@ -195,3 +197,14 @@ GUI-verified. **Next (optional):** broaden component-test coverage further.
   So a JDK bump is not done when it compiles: run the whole suite on the new runtime *before* shipping its JRE, and
   order the history so the fix lands ahead of the runtime that needs it. A guard whose failure would be destructive
   (here, a recursive delete) runs in a child process with a scratch working directory, so its own red is safe.
+- **An agreement test is only as good as the assumption that both sides are built the same way, so ask the real
+  one.** The reset countdown computes "the next reset" beside the scheduler. The first version built its trigger with
+  an explicit zone, and a unit test comparing it with a trigger built the same way would have passed for ever. The
+  agreement test instead asks the trigger the scheduler itself registered, which on Spring 7 is zone-less and takes
+  its zone from the clock it is asked with. That is how the mismatch showed. When two components must agree, pin them
+  against the real instance of the other, never against a copy of your understanding of it.
+- **A stub over a function with defaulted parameters can match nothing, and a test can still pass for another
+  reason.** `checkConfiguration(any<PackConfig>())` binds the defaulted `configCheck` and `quietCheck` to fresh values,
+  so the stub never matched: the call threw `MockKException` instead of returning the stubbed failure, and an existing
+  test asserting only that the queue survived stayed green. Match every parameter (`any()` for the defaulted ones),
+  and make the test observe that the stub was reached (a latch, a `verify`) before trusting what follows it.

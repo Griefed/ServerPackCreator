@@ -5603,3 +5603,62 @@ PR (`pulls/788`) was closed unmerged on 2026-11-29, before the intake; B59 cover
 - **Open:** B59 (TypeScript 7) and B60 (the i18n4k plugin on Gradle 10). For the maintainer to decide:
   whether Renovate should manage the frontend's `nodeVersion` and `corepackVersion` (a custom manager), since
   nothing updates them now.
+
+## 2026-12-05 — an optional scheduled reset of the webservice, and the maintenance gate under it (`claude-reset`)
+
+Stage 3 of the brief. Base: `develop` after the stage 2 merge.
+
+- **The maintenance gate came first, because the reset is only safe on top of it.** `MaintenanceGate` counts work
+  inside before reading its closed flag, so a closer cannot miss work that slipped past the check; closing waits a
+  caller-set bound and tells the maintenance task whether everything left. `MaintenanceFilter` refuses an arriving
+  upload or generation request before multipart parsing (503, `Retry-After: 120`, a `ZipResponse`, never
+  `sendError`), and the controller runs both write sections inside the gate, so an upload whose body was still
+  arriving when maintenance began writes nothing. The cleanups skip while the gate is closed. Default 6 taken: stop
+  admitting, bounded wait, then cancel.
+- **The reset** (`reset.enabled`, default `false`; `schedules.reset`, default `0 0 0 * * *` with no trailing space)
+  pauses the queue (dropping waiting tasks and refusing a running step's next step), waits five minutes for the
+  running step, cancels it cooperatively, empties `ResetCollections.WIPE` and GridFS, then the two storage
+  directories, and resumes the queue. Default 5 taken: an explicit allow-list (every `@Document` class must be on
+  `WIPE` or `KEEP`, enforced by a classpath scan), manifests and caches kept, statistics reset as a consequence.
+  Cancellation is cooperative because the worker runs plugin code (the servertest plugin boots a server) and its loop
+  ends on an interrupt.
+- **Order and safety rails.** The database step first: files without rows are what `FileCleanupSchedule`'s own guard
+  refuses to sweep, so the files go only after the rows, and a database failure touches no file. `StorageWipe` judges
+  real paths and refuses a link, anything not strictly inside SPC's home, and anything that is or contains the user's
+  home; it deletes links as links and reports each failure by path. Every step is idempotent, and an incomplete reset
+  logs an ERROR line.
+- **The countdown.** `Settings` gained `resetEnabled`, `nextReset` and `serverTime`. The SPA counts down against the
+  server's clock, warns in the last ten minutes, and fetches again only at zero, with backoff while the server
+  answers 503. **The first `ResetTimer` was wrong in a way only its agreement test could show:** it built
+  `CronTrigger(cron, zone)`, but Spring 7's `@Scheduled` builds a zone-less trigger that takes its zone from the
+  scheduler's clock. Asked the scheduler's real trigger, the agreement test saw 02:30 UTC against 02:30 Berlin and
+  failed, and the timer now asks a zone-less trigger through the same clock. On the day the clocks go forward, a
+  reset scheduled inside the skipped hour does not run that day, and the countdown agrees (documented).
+- **The condition trap the brief named is pinned through the real config locations.** `ResetScheduleWiringTest`
+  boots only the schedule over `WebService.configLocationArgument` and shows the condition sees the shipped default
+  and a user-home override exactly as the `@Scheduled` placeholder does. Two mutations proved its teeth.
+- **Defects fixed in passing, each in its own commit:** the upload page threw a `TypeError` inside its own error
+  handler for any failure without a response; the app build file's mockk comment quoted versions the stage 2 bump had
+  made wrong. Found in the guards' own fixtures before committing, and recorded in the red commits: a
+  `checkConfiguration(any<PackConfig>())` stub that never matched because of defaulted parameters (an existing queue
+  test passed for that other reason, and now matches all three), a single-copy assumption about the shipped
+  properties on the classpath, an `assertTimeoutPreemptively` overload that returned `Unit`, and an empty test file.
+- **`api-docs.yaml`** was regenerated from the running app. That brought in the `Range` header (drift since November)
+  and springdoc 3.2.1's output: nullable fields as OpenAPI 3.1 type lists, `required` lists no longer emitted (B61),
+  and `/error`, which earlier versions hid and the documented command now excludes.
+- **Pin-first, three times over:** each goal landed as a red `test(web)` commit with its seam stubbed (13, 24 and 11
+  red tests, each read for why it failed, the vacuous ones named), then the `feat(web)` commit turning it green.
+- **Measurements:** tests 2480 → 2547 (28 skipped as before), Mongo-backed 14 → 18, all executed; Vitest 57 → 71 in
+  18 files; compiler warnings 32 on `develop` and 32 here, the identical set (`--rerun-tasks`, diffed); the s6 script
+  test 12 → 14 passing (case 6 observed red first).
+- **Real runtime**, the boot jar in web mode on JDK 25 against a local `mongod` with a reset every minute: started in
+  1.3 s; the settings carried `resetEnabled`, the next minute as `nextReset` and `serverTime`. The first reset
+  removed nothing. An upload was accepted and listed, and the next reset removed 12 documents, 2 GridFS files and 3
+  stored entries, after which the API listed no modpack and both storage directories were empty. The 674 manifest
+  files were byte-identical before and after.
+- **Release replay:** `develop..claude-reset`, 9 commits → **minor** (three `feat(web)`, one `fix(web)`).
+- **Could not run here:** the Docker image with the new s6 lines (the s6 script itself ran in the production base
+  image), shellcheck (not installed), the countdown in a real browser, a reset while a long generation is really
+  running (the cancellation path is unit-tested), and a reset of a real deployment with bind-mounted storage.
+- **Open:** B61 (the description's `required` lists). For the maintainer to decide: whether the GUI's webservice
+  settings should expose the reset's two properties beside the three schedules it already shows.

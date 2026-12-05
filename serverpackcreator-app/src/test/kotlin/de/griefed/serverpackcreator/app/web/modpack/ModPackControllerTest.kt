@@ -1,6 +1,8 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
 import de.griefed.serverpackcreator.app.web.assignEntityId
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
@@ -8,6 +10,7 @@ import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockMultipartFile
@@ -15,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import java.time.Duration
 import java.util.*
 
 /**
@@ -26,8 +30,9 @@ internal class ModPackControllerTest {
     private val modpackService: ModPackService = mockk()
     private val runConfigurationService: RunConfigurationService = mockk()
     private val taskExecutionService: TaskExecutionServiceImpl = mockk()
+    private val maintenanceGate = MaintenanceGate()
     private val mockMvc: MockMvc = MockMvcBuilders
-        .standaloneSetup(ModPackController(modpackService, runConfigurationService, taskExecutionService))
+        .standaloneSetup(ModPackController(modpackService, runConfigurationService, taskExecutionService, maintenanceGate))
         .build()
 
     /**
@@ -122,6 +127,67 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("QUEUED"))
             .andExpect(MockMvcResultMatchers.jsonPath("$.modPackId").value("modpack1"))
             .andExpect(MockMvcResultMatchers.jsonPath("$.runConfigId").value("runconfig1"))
+    }
+
+    /**
+     * An upload whose body was still arriving when maintenance began reaches the controller only once maintenance holds
+     * the gate. It is refused there with the same 503 the filter gives, and writes nothing: no run configuration, no
+     * stored archive, no queued task.
+     */
+    @Test
+    fun anUploadReachingTheControllerDuringMaintenanceIsRefusedAndWritesNothing() {
+        every { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) } returns runConfig("rc")
+        every { modpackService.saveUploadedFile(any()) } returns modPack("modpack1", "pack.zip")
+        justRun { taskExecutionService.submitTaskInQueue(any()) }
+
+        maintenanceGate.closeFor(Duration.ofSeconds(1)) {
+            mockMvc.perform(
+                MockMvcRequestBuilders.multipart("/api/v2/modpacks/upload")
+                    .file(MockMultipartFile("file", "pack.zip", "application/zip", "zipzipzip".toByteArray()))
+                    .param("minecraftVersion", "1.20.1")
+                    .param("modloader", "Forge")
+                    .param("modloaderVersion", "47.2.0")
+                    .param("startArgs", "")
+                    .param("clientMods", "")
+                    .param("whiteListMods", "")
+            )
+                .andExpect(MockMvcResultMatchers.status().isServiceUnavailable)
+                .andExpect(MockMvcResultMatchers.header().string("Retry-After", MaintenanceRefusal.RETRY_AFTER_SECONDS.toString()))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(false))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(MaintenanceRefusal.MESSAGE))
+            true
+        }
+
+        verify(exactly = 0) { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { modpackService.saveUploadedFile(any()) }
+        verify(exactly = 0) { taskExecutionService.submitTaskInQueue(any()) }
+    }
+
+    /** The same for a generation request: refused during maintenance, and nothing is queued or created. */
+    @Test
+    fun aGenerationRequestReachingTheControllerDuringMaintenanceIsRefusedAndQueuesNothing() {
+        every { modpackService.getModpack("modpack1") } returns Optional.of(modPack("modpack1"))
+        every { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) } returns runConfig("rc")
+        justRun { taskExecutionService.submitTaskInQueue(any()) }
+
+        maintenanceGate.closeFor(Duration.ofSeconds(1)) {
+            mockMvc.perform(
+                MockMvcRequestBuilders.post("/api/v2/modpacks/generate")
+                    .param("modPackID", "modpack1")
+                    .param("minecraftVersion", "1.20.1")
+                    .param("modloader", "Forge")
+                    .param("modloaderVersion", "47.2.0")
+                    .param("startArgs", "")
+                    .param("clientMods", "")
+                    .param("whiteListMods", "")
+            )
+                .andExpect(MockMvcResultMatchers.status().isServiceUnavailable)
+                .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(MaintenanceRefusal.MESSAGE))
+            true
+        }
+
+        verify(exactly = 0) { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { taskExecutionService.submitTaskInQueue(any()) }
     }
 
     /**

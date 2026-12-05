@@ -122,6 +122,47 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   `RunConfigurationService`, `EventService`, the stats services); no controller is bloated;
   scheduling isolated in `web/scheduling`. No restructuring warranted here.
 
+## Maintenance: the gate, the reset and its countdown
+
+- **One `MaintenanceGate` (`web/maintenance`) serialises maintenance against the work it must not overlap.** The
+  reset closes it with `closeFor(drainTimeout)`; the file and database cleanups and the upload and generation write
+  sections in `ModPackController` run inside `runUnlessClosed` and are refused while it is closed. Entry is counted
+  *before* the closed flag is read, so a closer that sees nobody inside cannot miss work that slipped past the check.
+  Do not replace it with the scheduler's single thread: the exclusion has to hold whatever the pool size.
+- **`MaintenanceFilter` refuses an arriving upload or generation request before multipart parsing**, registered for
+  `/*` at `MaintenanceFilter.ORDER`, ahead of Spring's own filters. It decides on the container's normalised servlet
+  path, reads neither the body nor a parameter, writes 503 + `Retry-After` + a `ZipResponse` itself and never calls
+  `sendError` (whose `/error` forward `ErrorRedirect` would answer with a `ProblemDetail`), and passes everything else
+  through unwrapped. `MaintenanceFilterTest`'s request fails on any body or parameter read. A filter added after it
+  (the upload limiter) must keep all of those properties.
+- **The reset (`web/reset`, triggered by `web/scheduling/ResetSchedule`) wipes an allow-list, never "everything".**
+  `ResetCollections.WIPE` and `.KEEP` must between them name every `@Document` class exactly once:
+  `ResetCollectionsTest` scans the classpath and fails on an undecided one. Records that must survive a reset (the
+  limiter's, the ban's) go on `KEEP`. `MongoResetStore` *removes* documents and never drops a collection, because
+  `DeclaredIndexCreator` creates the declared indexes only at startup.
+- **Database first, files second, and a database failure touches no file.** Files without rows are exactly what
+  `FileCleanupSchedule`'s "no rows but files present" guard refuses to sweep, so the reset never relies on it to
+  finish a job. `StorageWipe` empties a directory only when it is a real directory strictly inside SPC's home that
+  neither is nor contains the user's home, and deletes links as links.
+- **No step of a reset may end it unreported.** Inside the gate every step is attempted whatever an earlier one did,
+  and a step that throws becomes part of `ResetOutcome` (`failures`, or a directory's `failures`), so the summary is
+  always logged and the queue always resumed. Work still inside the gate when the drain runs out does not stop the
+  reset; the summary is then a warning, because what that work stores afterwards stays until the next reset.
+  `ResetServiceTest` pins a throwing file step, an unpausable queue and a gate that does not drain.
+- **Cancellation in the generation queue is cooperative, on purpose.** The worker runs plugin code, the servertest
+  plugin boots a server, and the worker loop ends on an interrupt, so `cancelRunning()` only marks the task: it runs
+  to its end, its writes (`record`, `save`, the next step's submission) are skipped, and it deletes what it built.
+  Admission is decided under one lock that the worker also takes after `take()`, so a task taken just before
+  `pause()` is dropped rather than started unseen.
+- **`ResetTimer` must compute the next reset exactly as the scheduler does.** On Spring 7 `@Scheduled` builds a
+  zone-less `CronTrigger`, which takes its zone from the clock it is asked with, and the scheduler's clock is
+  `Clock.systemDefaultZone()`. A trigger with an explicit zone disagrees on the days the clocks change.
+  `ResetScheduleWiringTest.theTimerAgreesWithTheSchedulersOwnTriggerAcrossDaylightSavingTime` asks the scheduler's
+  real trigger, not a copy of it.
+- **`ResetScheduleWiringTest` boots a minimal application over `WebService.configLocationArgument`**, which is how
+  it shows that the `@ConditionalOnProperty` sees the shipped default and a user-home override exactly as the
+  `@Scheduled` placeholder does. Copy it for any new conditional schedule.
+
 ## Indexes are created after startup, never during it
 
 - **LANDMINE — do not set `spring.data.mongodb.auto-index-creation=true`.** It makes `MongoTemplate`'s bean
@@ -284,7 +325,7 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
 - **`WebServiceContextTest` boots the real application context, and needs no database.** The MongoDB driver
   connects lazily, so every bean is constructed and every injection point resolved without a server; it catches
   wiring breaks (a new constructor parameter, a misplaced annotation — removing `@Service` from `EventService`
-  fails it). **Landmine:** the three schedules are disabled in it via Spring's `CRON_DISABLED` (`-`) —
+  fails it). **Landmine:** every schedule is disabled in it via Spring's `CRON_DISABLED` (`-`) —
   `FileCleanupSchedule` deletes modpack files whose IDs are absent from the database, and a suite running at
   midnight against an unreachable database must not find out what that does. Keep them disabled if you add cases.
 - **`web/storage` and `web/scheduling` have their own tests; copy their patterns.** `StorageSystemTest` drives the

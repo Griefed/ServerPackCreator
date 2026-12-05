@@ -154,4 +154,58 @@ describe('SubmitModPackForm', () => {
     expect(wrapper.vm.modPackID).toBe('chosen')
     expect(wrapper.vm.runConfigID).toBe('also-chosen')
   })
+
+  it('shows the reason the server gives for refusing a regeneration', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockRejectedValueOnce({
+      message: 'Request failed with status code 503',
+      response: { status: 503, data: { message: 'ServerPackCreator is resetting. Try again in a few minutes.' } }
+    })
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+
+    await wrapper.vm.onSubmitRegeneration({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'Request failed: ServerPackCreator is resetting. Try again in a few minutes.'
+    }))
+  })
+
+  // --- upload path -------------------------------------------------------------------------------
+
+  it('reports an upload failure that carries no response, and resets the form', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    // An upload the server refuses early can end with the connection closed before any response arrives, as
+    // can a network failure: axios then rejects with no `response` at all.
+    vi.mocked(modpacks.postForm).mockRejectedValueOnce(new Error('Network Error'))
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+    const resetForm = vi.spyOn(wrapper.vm, 'resetForm')
+    wrapper.vm.progress = 0.5
+
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: 'Upload failed: Network Error' }))
+    expect(resetForm).toHaveBeenCalled()
+    expect(wrapper.vm.progress).toBe(0)
+  })
+
+  it('reports the message of an upload the server refused, naming the modpack it matched', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockRejectedValueOnce({
+      message: 'Request failed with status code 400',
+      response: { status: 400, data: { message: 'Modpack already exists.', modPackId: 'mp-1', runConfigId: null } }
+    })
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Upload failed: Modpack already exists. See Modpack ID: mp-1' })
+    )
+  })
 })

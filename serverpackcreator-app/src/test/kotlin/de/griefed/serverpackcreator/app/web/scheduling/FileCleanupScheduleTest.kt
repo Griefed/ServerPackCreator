@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.scheduling
 
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.time.Duration
 import kotlin.io.path.createDirectories
 
 /**
@@ -51,6 +53,7 @@ class FileCleanupScheduleTest {
     private val serverPackRepository: ServerPackRepository = mockk()
     private val modpackService: ModPackService = mockk()
     private val serverPackService: ServerPackService = mockk()
+    private val maintenanceGate = MaintenanceGate()
 
     private lateinit var modpackRoot: Path
     private lateinit var serverPackRoot: Path
@@ -67,7 +70,7 @@ class FileCleanupScheduleTest {
         justRun { modpackService.deleteStoredFile(any()) }
         justRun { serverPackService.deleteStoredFile(any()) }
         return FileCleanupSchedule(
-            modpackRepository, serverPackRepository, modpackService, serverPackService, apiProperties
+            modpackRepository, serverPackRepository, modpackService, serverPackService, maintenanceGate, apiProperties
         )
     }
 
@@ -84,6 +87,20 @@ class FileCleanupScheduleTest {
     /** A [ServerPack] carrying [fileID]. */
     private fun serverPack(fileID: String?): ServerPack =
         ServerPack(0, null, fileID, "pack.zip", "sha", "modpackId")
+
+    @Test
+    fun theSweepSkipsWhileMaintenanceRuns() {
+        val schedule = schedule(modpacks = listOf(modPack("keepThisOne")), serverPacks = emptyList())
+        val orphan = modpackRoot.resolve("orphaned.zip").toFile().also { it.writeText("orphan") }
+
+        maintenanceGate.closeFor(Duration.ofSeconds(1)) {
+            sweep(schedule)
+            true
+        }
+
+        verify(exactly = 0) { modpackRepository.findAll() }
+        Assertions.assertTrue(orphan.exists(), "the sweep ran underneath maintenance")
+    }
 
     @Test
     fun aFileWhoseIdNoModpackRefersToIsDeleted() {

@@ -174,6 +174,10 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     val fallbackVersionSchedule: String get() = webserviceConfig.fallbackVersionSchedule
     /** Cron expression for pruning old records from the web backend's database. */
     val fallbackDatabaseCleanupSchedule: String get() = webserviceConfig.fallbackDatabaseCleanupSchedule
+    /** Whether the web backend resets itself on its reset schedule. */
+    val fallbackWebserviceResetEnabled: Boolean get() = webserviceConfig.fallbackResetEnabled
+    /** Cron expression for the web backend's reset. */
+    val fallbackWebserviceResetSchedule: String get() = webserviceConfig.fallbackResetSchedule
     /** Whether regenerating a pack updates the existing directory instead of creating a new one. */
     val fallbackUpdateServerPack: Boolean get() = generationConfig.fallbackUpdateServerPack
     private val trueFalseRegex = "^(true|false)$".toRegex()
@@ -691,6 +695,24 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         get() = webserviceConfig.databaseCleanupSchedule
         set(value) {
             webserviceConfig.databaseCleanupSchedule = value
+        }
+
+    /**
+     * Whether the webservice resets itself on its schedule. Facade for [WebserviceConfig.resetEnabled].
+     */
+    var webserviceResetEnabled: Boolean
+        get() = webserviceConfig.resetEnabled
+        set(value) {
+            webserviceConfig.resetEnabled = value
+        }
+
+    /**
+     * Cron-schedule of the webservice's reset. Facade for [WebserviceConfig.resetSchedule].
+     */
+    var webserviceResetSchedule: String
+        get() = webserviceConfig.resetSchedule
+        set(value) {
+            webserviceConfig.resetSchedule = value
         }
 
     /**

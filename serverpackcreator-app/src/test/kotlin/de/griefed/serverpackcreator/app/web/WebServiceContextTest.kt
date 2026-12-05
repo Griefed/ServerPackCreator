@@ -26,9 +26,13 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import jakarta.servlet.RequestDispatcher
 import de.griefed.serverpackcreator.app.web.index.DeclaredIndexCreator
 import de.griefed.serverpackcreator.app.web.index.IndexStore
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
 import de.griefed.serverpackcreator.app.web.migration.MigrationStore
 import de.griefed.serverpackcreator.app.web.migration.RunConfigurationListMigration
 import de.griefed.serverpackcreator.app.web.migration.RunConfigurationListMigrationRunner
+import de.griefed.serverpackcreator.app.web.reset.ResetService
+import de.griefed.serverpackcreator.app.web.reset.ResetStore
+import de.griefed.serverpackcreator.app.web.scheduling.ResetSchedule
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackService
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
@@ -40,6 +44,7 @@ import de.griefed.serverpackcreator.app.web.integration.EmbeddedMongoAvailable
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.context.event.ApplicationReadyEvent
+import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.ApplicationContext
 import org.springframework.context.event.EventListener
 
@@ -60,7 +65,7 @@ import org.springframework.context.event.EventListener
  * Shares its property set with [de.griefed.serverpackcreator.app.web.integration.WebPersistenceIT] on
  * purpose, so Spring's context cache serves both from one boot.
  *
- * The three schedules are disabled via Spring's `CRON_DISABLED` (`-`) rather than left on their
+ * The schedules are disabled via Spring's `CRON_DISABLED` (`-`) rather than left on their
  * midnight crons: `FileCleanupSchedule` deletes modpack files whose IDs are absent from the database,
  * and a suite that happens to run at 00:30 should not be one unreachable-database away from finding
  * out what that does.
@@ -71,6 +76,7 @@ import org.springframework.context.event.EventListener
     properties = [
         "de.griefed.serverpackcreator.spring.schedules.database.cleanup=-",
         "de.griefed.serverpackcreator.spring.schedules.files.cleanup=-",
+        "de.griefed.serverpackcreator.spring.schedules.reset=-",
         "de.griefed.serverpackcreator.spring.schedules.versions.refresh=-",
         EmbeddedMongoAvailable.VERSION_PROPERTY,
         EmbeddedMongoAvailable.START_TIMEOUT_PROPERTY
@@ -196,5 +202,30 @@ internal class WebServiceContextTest {
             shipped.sorted()
         )
         Assertions.assertEquals(shipped.sorted(), errorSettings("src/test/resources/application.properties").sorted())
+    }
+
+    /**
+     * The maintenance filter must be in the servlet chain for every path, ahead of Spring's own filters: anywhere later
+     * and something may already have parsed an upload's body before it is refused. Unit tests construct the filter
+     * directly, which says nothing about whether the container ever runs it.
+     */
+    @Test
+    fun theMaintenanceFilterIsRegisteredForEveryPathAheadOfSpringsFilters() {
+        val registrations = context.getBeansOfType(FilterRegistrationBean::class.java).values
+            .filter { it.filter is MaintenanceFilter }
+        Assertions.assertEquals(1, registrations.size, "MaintenanceFilter registrations: $registrations")
+        Assertions.assertEquals(listOf("/*"), registrations.single().urlPatterns.toList())
+        Assertions.assertEquals(MaintenanceFilter.ORDER, registrations.single().order)
+    }
+
+    /**
+     * The reset's service and store are always wired, and its schedule exists only once the reset is enabled: the
+     * test configuration leaves it disabled, as the shipped one does.
+     */
+    @Test
+    fun theResetIsWiredButNotScheduledWhileDisabled() {
+        Assertions.assertNotNull(context.getBean(ResetService::class.java))
+        Assertions.assertNotNull(context.getBean(ResetStore::class.java))
+        Assertions.assertEquals(0, context.getBeanNamesForType(ResetSchedule::class.java).size)
     }
 }

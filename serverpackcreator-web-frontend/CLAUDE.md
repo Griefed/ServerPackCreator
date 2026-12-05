@@ -57,6 +57,16 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   `test/components/AboutItem.test.ts` (smoke), `test/components/ErrorsCard.test.ts` (props→rows).
   Just `mount(Component, { props })`; pass plugins like Notify via
   `global: { plugins: [[Quasar, { plugins: { Notify } }]] }` when a component needs them.
+- **Strings live in `src/i18n/en-US`, the only locale,** and templates read them with `$t` (the boot file sets
+  `globalInjection`). `test/install-i18n.ts` installs the same messages for every component test, so a test needs no
+  i18n setup of its own.
+- **A component that reads the settings store needs a Pinia, and a layout test that does not care should stub it.**
+  `MainLayout.test.ts` stubs `ResetCountdown`, which refreshes the store on mount, and pins only that the toolbar
+  carries it. `test/components/ResetCountdown.test.ts` is the template for a timer-driven component: fake timers,
+  `vi.setSystemTime`, `advanceTimersByTimeAsync`, and answers built when they are fetched.
+- **The countdown never polls.** It counts against the server's clock (`serverTime` and the offset the store
+  measures) and fetches the settings again only at zero, backing off for as long as that fetch fails, whatever the
+  failure. A periodic settings fetch would put every open tab on a timer against the backend.
 
 ## OPEN ISSUES — flagged, NOT yet fixed
 
