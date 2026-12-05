@@ -158,4 +158,6 @@ tasks.test {
     inputs.file(rootProject.file("docker/docker-compose.yml"))
     inputs.file(rootProject.file("docker/docker-compose-dev.yml"))
     inputs.file(rootProject.file("README.md"))
+    // ShippedSpringPropertiesTest reads the Docker defaults the same way.
+    inputs.file(rootProject.file("docker/root/defaults/serverpackcreator.properties"))
 }
