@@ -199,7 +199,7 @@ Environment=SPC_GRINDER_HOME=/home/grinder/.spc-grinder
 # and no JAVA_HOME at all, so the JDK you build with is NOT necessarily the one this service can see.
 # A distro-packaged JDK lands in /usr/bin/java and is found; a Temurin tarball under /opt, SDKMAN or
 # asdf is not. When in doubt set it explicitly — install-grinder.sh checks and tells you.
-#Environment=JAVA_HOME=/usr/lib/jvm/temurin-21-jdk
+#Environment=JAVA_HOME=/usr/lib/jvm/temurin-21-jdk-amd64
 
 # Heap and JVM flags. The grinder itself is modest — the memory goes to the containers, not this
 # process — but a long-running daemon on a small box may want a ceiling.
