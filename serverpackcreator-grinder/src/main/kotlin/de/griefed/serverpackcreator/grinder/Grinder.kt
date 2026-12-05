@@ -277,7 +277,13 @@ class GrindPool(
             if (remaining <= 0) {
                 break
             }
-            runCatching { worker.join(remaining) }
+            try {
+                worker.join(remaining)
+            } catch (_: InterruptedException) {
+                // Whoever is stopping the pool was asked to stop waiting: keep that request for them, and stop.
+                Thread.currentThread().interrupt()
+                break
+            }
         }
         return running.none { it.isAlive }
     }
