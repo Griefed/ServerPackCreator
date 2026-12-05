@@ -7,7 +7,7 @@
       <variable name="projectVersion" value="dev" description="The version with which to build this installer." />
       <variable name="projectYear" value="2024" />
     </variables>
-    <jreBundles jdkProviderId="Adoptium" release="21/jdk-21.0.4+7">
+    <jreBundles jdkProviderId="Adoptium" release="25/jdk-25.0.5.1+2">
       <modules>
         <defaultModules set="all" />
       </modules>

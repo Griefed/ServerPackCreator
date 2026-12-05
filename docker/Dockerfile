@@ -37,7 +37,7 @@ RUN \
   apt-get update && apt-get upgrade -y && \
   apt-get install -y \
     libatomic1 \
-    openjdk-21-jdk-headless && \
+    openjdk-25-jdk-headless && \
   echo "**** Creating our folder(s) ****" && \
   mkdir -p \
     /app/serverpackcreator/java && \
