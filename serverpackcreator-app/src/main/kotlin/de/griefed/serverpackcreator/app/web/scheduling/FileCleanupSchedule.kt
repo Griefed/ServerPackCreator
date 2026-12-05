@@ -38,7 +38,7 @@ import kotlin.io.path.listDirectoryEntries
  * 
  * **The direction is the danger.** It deletes files whose ids are absent from the database, so it must never run
  * against a database it cannot read — which is why the schedules are disabled in the test context rather than
- * left on their crons.
+ * left on their crons. It skips while maintenance holds the [MaintenanceGate], which a reset does.
  */
 @Suppress("unused")
 @Service
@@ -56,6 +56,10 @@ class FileCleanupSchedule @Autowired constructor(
 
     @Scheduled(cron = $$"${de.griefed.serverpackcreator.spring.schedules.files.cleanup}")
     private fun cleanFiles() {
+        maintenanceGate.runUnlessClosed { sweepAll() } ?: log.info("Skipping the file cleanup while maintenance runs.")
+    }
+
+    private fun sweepAll() {
         log.info("Cleaning files...")
         val modpackFileIDs = modpackRepository.findAll().mapNotNull { it.fileID }
         sweep(modPackRoot, modpackFileIDs, "modpack") { id -> modpackService.deleteStoredFile(id) }
