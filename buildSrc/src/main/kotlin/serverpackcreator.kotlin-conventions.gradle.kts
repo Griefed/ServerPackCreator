@@ -15,6 +15,18 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+// The Kotlin Gradle plugin resolves a BouncyCastle of its own (`kotlinBouncyCastleConfiguration`, in a module that
+// signs its publication) older than the advisories' fix. The catalog's version replaces every module of it.
+val bouncyCastle: String = extensions.getByType<VersionCatalogsExtension>().named("libs")
+    .findVersion("bouncycastle").get().requiredVersion
+configurations.matching { it.name == "kotlinBouncyCastleConfiguration" }.configureEach {
+    for (module in listOf("bcprov", "bcpg", "bcpkix", "bcutil")) {
+        project.dependencies.constraints.add(name, "org.bouncycastle:$module-jdk18on:$bouncyCastle") {
+            because("GHSA-9pwp-9qqc-pr26, GHSA-qp49-qgx5-5m26")
+        }
+    }
+}
+
 // The one Java version, from `gradle/libs.versions.toml`; see `JavaVersion` for why it is read
 // this way rather than through the type-safe `libs` accessor.
 val javaVersion: String = de.griefed.common.gradle.JavaVersion.of(project)
