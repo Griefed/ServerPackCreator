@@ -115,6 +115,8 @@ services:
       SPC_SCHEDULE_DATABASE_CLEANUP: 0 0 0 * * *
       SPC_SCHEDULE_FILES_CLEANUP: 0 0 0 * * *
       SPC_SCHEDULE_VERSIONS_REFRESH: 0 0 0 * * *
+      SPC_RESET_ENABLED: false
+      SPC_SCHEDULE_RESET: 0 0 0 * * *
       # These three must match the db service's MONGODB_INITDB_* above: the `init-mongo` config creates exactly
       # one user, from MONGODB_INITDB_ROOT_USERNAME/_PASSWORD, inside MONGODB_INITDB_DATABASE - and a
       # connection-string's path segment doubles as its authSource.
