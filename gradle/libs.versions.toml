@@ -88,6 +88,11 @@ springBoot = "4.2.0"
 springdoc = "3.2.1"
 springmockk = "5.0.1"
 
+# ---- build-time constraints ----
+# No module depends on these. `buildSrc/build.gradle.kts` raises them on the plugin classpath, where a plugin
+# with no newer release asks for a version with an open advisory.
+freemarker = "2.3.35"
+
 [libraries]
 
 # ---- libraries ----
@@ -150,6 +155,9 @@ flapdoodleEmbedMongoSpring4x = { module = "de.flapdoodle.embed:de.flapdoodle.emb
 # developmentOnly in -app: it exists to regenerate serverpackcreator-help/Writerside/api-docs.yaml
 # from the live controllers, and must not ship swagger-ui in the production jar.
 springdocOpenapiStarterWebmvcUi = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+
+# ---- build-time constraints ----
+freemarker = { module = "org.freemarker:freemarker", version.ref = "freemarker" }
 
 [plugins]
 

@@ -39,6 +39,12 @@ dependencies {
     implementation(platform(libs.jacksonBom)) {
         because("GHSA-p6pp-m3f8-5c89, GHSA-7hhh-6rmp-j9qf, GHSA-cxp5-3px4-pw24, GHSA-wv8q-qhhj-9h54")
     }
+    // Plugins with no newer release ask for these at versions with open advisories.
+    constraints {
+        implementation(libs.freemarker) {
+            because("GHSA-27j2-h3m2-8237: Kover's coverage reporter asks for 2.3.32")
+        }
+    }
 
     testImplementation(libs.kotlinTestJunit5)
     testRuntimeOnly(libs.junitPlatformLauncher)
