@@ -155,6 +155,23 @@ describe('SubmitModPackForm', () => {
     expect(wrapper.vm.runConfigID).toBe('also-chosen')
   })
 
+  it('shows the reason the server gives for refusing a regeneration', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockRejectedValueOnce({
+      message: 'Request failed with status code 503',
+      response: { status: 503, data: { message: 'ServerPackCreator is resetting. Try again in a few minutes.' } }
+    })
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+
+    await wrapper.vm.onSubmitRegeneration({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'Request failed: ServerPackCreator is resetting. Try again in a few minutes.'
+    }))
+  })
+
   // --- upload path -------------------------------------------------------------------------------
 
   it('reports an upload failure that carries no response, and resets the form', async () => {

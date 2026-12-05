@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web.scheduling
 import de.griefed.serverpackcreator.api.settings.WebserviceConfig
 import de.griefed.serverpackcreator.app.web.WebService
 import de.griefed.serverpackcreator.app.web.reset.ResetService
+import de.griefed.serverpackcreator.app.web.reset.ResetTimer
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -38,8 +39,14 @@ import org.springframework.context.annotation.Import
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.config.CronTask
 import org.springframework.scheduling.config.ScheduledTaskHolder
+import org.springframework.scheduling.support.SimpleTriggerContext
 import java.io.File
 import java.nio.file.Path
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.TimeZone
 import kotlin.io.path.writeText
 
 /**
@@ -55,10 +62,10 @@ class ResetScheduleWiringTest {
     @TempDir
     lateinit var tempDir: Path
 
-    /** The schedule, its condition and the scheduler, and nothing else of the application. */
+    /** The schedule, its condition, the timer and the scheduler, and nothing else of the application. */
     @Configuration
     @EnableScheduling
-    @Import(ResetSchedule::class)
+    @Import(ResetSchedule::class, ResetTimer::class)
     class ScheduleOnly {
         @Bean
         fun resetService(): ResetService = mockk(relaxed = true)
@@ -160,6 +167,45 @@ class ResetScheduleWiringTest {
         start(locations).use { context ->
             assertTrue(hasSchedule(context), "the override enabled the reset, but the condition did not see it")
             assertEquals(listOf("0 15 3 * * *"), scheduledCrons(context))
+        }
+    }
+
+    /**
+     * The countdown's next reset and the scheduler's own trigger must name the same instant, including on the days the
+     * clocks change. The scheduler builds its trigger in the JVM's default zone, so this sets that to Europe/Berlin and
+     * uses 02:30, a time that does not exist on the day the clocks go forward.
+     */
+    @Test
+    fun theTimerAgreesWithTheSchedulersOwnTriggerAcrossDaylightSavingTime() {
+        val defaultZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+        try {
+            start(
+                "--${WebserviceConfig.RESET_ENABLED_KEY}=true",
+                "--${WebserviceConfig.RESET_SCHEDULE_KEY}=0 30 2 * * *"
+            ).use { context ->
+                val trigger = context.getBeansOfType(ScheduledTaskHolder::class.java).values
+                    .flatMap { holder -> holder.scheduledTasks }
+                    .map { scheduled -> scheduled.task }
+                    .filterIsInstance<CronTask>()
+                    .single().trigger
+                for (at in listOf(
+                    "2027-03-27T12:00:00Z", "2027-03-28T00:45:00Z", "2027-03-28T12:00:00Z",
+                    "2027-10-30T12:00:00Z", "2027-10-31T00:45:00Z", "2027-10-31T12:00:00Z"
+                )) {
+                    val clock = Clock.fixed(Instant.parse(at), ZoneOffset.UTC)
+                    val timer = ResetTimer(true, "0 30 2 * * *", ZoneId.systemDefault(), clock)
+                    assertEquals(trigger.nextExecution(SimpleTriggerContext(clock)), timer.nextReset(), "at $at")
+                }
+                val systemClock = Clock.systemDefaultZone()
+                assertEquals(
+                    trigger.nextExecution(SimpleTriggerContext(systemClock)),
+                    context.getBean(ResetTimer::class.java).nextReset(),
+                    "the timer Spring built does not read the property and zone the scheduler does"
+                )
+            }
+        } finally {
+            TimeZone.setDefault(defaultZone)
         }
     }
 }
