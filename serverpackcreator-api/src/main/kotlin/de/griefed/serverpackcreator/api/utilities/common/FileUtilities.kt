@@ -646,6 +646,6 @@ fun File.testFileWrite() : Boolean {
         false
     } finally {
         // Litter in a user's home outlives the process that dropped it, so removal must survive a failed probe.
-        probe?.let { runCatching { Files.deleteIfExists(it) } }
+        probe?.let { val _ = runCatching { Files.deleteIfExists(it) } }
     }
 }
