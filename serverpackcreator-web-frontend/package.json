@@ -50,5 +50,12 @@
     "node": ">= 24",
     "npm": ">= 11",
     "yarn": ">= 4"
+  },
+  "//": "overrides: @vue/test-utils bundles js-beautify's beautifier into its own dist, so the js-beautify it installs is never loaded; that package still asks for editorconfig 3 and glob 13, which pull minimatch 10 (GHSA-g3hv-75wg-m249) and are glob GHSA-qxr8-q827-836c. js-beautify 2.0.3 is the newest, so its ranges are raised here instead. Remove this once a js-beautify release takes editorconfig 4 and glob >= 14.0.6.",
+  "overrides": {
+    "js-beautify": {
+      "editorconfig": "^4.0.3",
+      "glob": "^15.0.0"
+    }
   }
 }
