@@ -931,9 +931,6 @@ de.griefed.serverpackcreator.serverpack.java.template.sh=
 de.griefed.serverpackcreator.serverpack.update=false
 de.griefed.serverpackcreator.serverpack.update.protected=banned-ips.json,banned-players.json,crash-reports,eula.txt,logs,ops.json,server.properties,usercache.json,variables.txt,whitelist.json,world,world_nether,world_the_end
 # Webservice-specific props
-server.error.include-message=ALWAYS
-server.error.include-stacktrace=ALWAYS
-server.error.whitelabel.enabled=false
 server.port=8080
 server.tomcat.accesslog.directory=logs
 server.tomcat.accesslog.enabled=true
@@ -943,20 +940,10 @@ server.tomcat.accesslog.prefix=tomcat_access
 server.tomcat.accesslog.suffix=.log
 server.tomcat.basedir=
 spring.application.name=ServerPackCreator
-spring.datasource.tomcat.max-active=50
-spring.datasource.tomcat.max-idle=15
-spring.datasource.tomcat.min-idle=8
 spring.mongodb.uri=mongodb\://<USER>:<PASSWORD>@localhost\:27017/serverpackcreatordb
-spring.jdbc.template.query-timeout=3600
-spring.jpa.generate-ddl=true
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.open-in-view=false
-spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
-spring.jpa.properties.hibernate.jdbc.use_streams_for_binary=true
 spring.output.ansi.enabled=ALWAYS
 spring.servlet.multipart.max-file-size=5000MB
 spring.servlet.multipart.max-request-size=5000MB
-spring.transaction.default-timeout=3600
 ```
 
 | Property                                                             | Description                                                                                                                                                                            |
