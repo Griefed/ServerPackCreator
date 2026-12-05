@@ -51,7 +51,7 @@ tasks.test {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // The same, for the files `JavaReferencesTest` reads.
     inputs.files(
-        "../gradle/libs.versions.toml", "../docker/Dockerfile", "../renovate.json",
+        "../gradle/libs.versions.toml", "../gradle/gradle-daemon-jvm.properties", "../docker/Dockerfile", "../renovate.json",
         "../.forgejo/actions/setup-build/action.yml", "../qodana.yaml", "../spc.install4j",
         "../misc/build-appimage.sh", "../serverpackcreator-grinder/deploy/install-grinder.sh",
         "../serverpackcreator-grinder/deploy/spc-grinder.service", "../README.md", "../.run/Debug Fat Jar.run.xml"

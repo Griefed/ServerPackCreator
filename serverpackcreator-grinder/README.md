@@ -21,7 +21,7 @@ From an empty directory to a browsable result table. Each step is expanded in th
 git clone -b develop https://github.com/Griefed/ServerPackCreator.git
 cd ServerPackCreator
 
-# 2. Check the two prerequisites: a Docker daemon you can talk to, and JDK 21+.
+# 2. Check the two prerequisites: a Docker daemon you can talk to, and JDK 25+.
 docker info > /dev/null && java -version
 
 # 3. Build the image the packs boot in. Once only, ~2 GB, several minutes.
@@ -62,7 +62,7 @@ on the host is touched, and no mod ever gets network access.
 | Requirement          | Notes                                                                        |
 |----------------------|------------------------------------------------------------------------------|
 | Docker               | A running daemon the current user can talk to. Verified against Docker 29.x  |
-| JDK 21+              | To build and run the service                                                 |
+| JDK 25+              | To build and run the service                                                 |
 | Disk                 | The runtime image is ~2 GB; each cached loader install adds a few hundred MB |
 | RAM                  | ~3 GB **per parallel worker** (each worker holds a booting Minecraft server) |
 | ~~Playwright + Chromium~~ | **No longer needed** (removed 2026-09-02). Distribution-locked CurseForge files (`allowModDistribution=false`) publish no download URL and are reported as unverifiable; the headless-browser workaround that used to fetch them is gone. Non-locked CurseForge files and all of Modrinth never needed it. |
@@ -143,10 +143,10 @@ re-fetching each time means the deploy logic is updated along with the code it d
 ten-minute one. Leave it off for an update that changes `docker/Dockerfile` (the bundled JDKs, for one), or the
 grinder runs against an image that lacks what it expects.
 
-Docker and JDK 21+ must already be present. The script checks both and names the command to fix
+Docker and JDK 25+ must already be present. The script checks both and names the command to fix
 them, but it deliberately installs no packages — on Ubuntu 22.04+ or Debian 13+ the one-time step is
-`apt install -y docker.io git openjdk-21-jdk && systemctl enable --now docker`. Debian 12 has no OpenJDK 21
-package; take `temurin-21-jdk` from [Adoptium's repository](https://adoptium.net/installation/linux/). §8 covers the rest,
+`apt install -y docker.io git openjdk-25-jdk && systemctl enable --now docker`. Debian 12 has no OpenJDK 25
+package; take `temurin-25-jdk` from [Adoptium's repository](https://adoptium.net/installation/linux/). §8 covers the rest,
 and `--help` lists every flag.
 
 > Deliberately **not** `curl … | sudo bash`. A pipe hands the shell a script it may have only half

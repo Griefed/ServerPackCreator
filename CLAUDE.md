@@ -96,12 +96,15 @@ constraints.
 
 ### Build layout
 
-**ServerPackCreator targets Java 21, from ONE place: the `java` entry in `gradle/libs.versions.toml`.**
-The Gradle toolchain, the Kotlin `jvmTarget`, Dokka's JDK and the IDEA language level all read it.
-Everything Gradle cannot reach — fourteen CI `setup-java` steps, Qodana's linter, install4j, two Dockerfile
-stages, the AppImage script — is mapped in **`misc/Java-References.md`**, which is the file to open before
-bumping, not after. It also names what must NOT move with it: the server-pack script templates track
-Mojang's per-Minecraft `requiredJavaVersion`, which is a different number that happens to share values.
+**ServerPackCreator targets Java 25, from ONE place: the `java` entry in `gradle/libs.versions.toml`.**
+The Gradle toolchain, the Kotlin `jvmTarget`, Dokka's JDK and the IDEA language level all read it; the
+daemon's JDK is `gradle/gradle-daemon-jvm.properties`, regenerated with `./gradlew updateDaemonJvm
+--jvm-version=<java>` in the same commit. Everything Gradle cannot reach — the CI `setup-java` steps,
+Qodana, install4j, both Dockerfile stages, the AppImage script, the grinder host — is mapped in
+**`misc/Java-References.md`**, which is the file to open before bumping, not after, and buildSrc's
+`JavaReferencesTest` fails the build when one of them disagrees with the catalog. The map also names what
+must NOT move with it: the server-pack script templates track Mojang's per-Minecraft `requiredJavaVersion`,
+which is a different number that happens to share values.
 
 **Where every build declaration lives, and the landmines protecting them, are in
 `.claude/rules/build-layout.md`** — it loads whenever you touch `build.gradle.kts`,

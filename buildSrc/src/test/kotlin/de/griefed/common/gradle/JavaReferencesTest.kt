@@ -21,6 +21,10 @@ class JavaReferencesTest {
         .single()
 
     @Test
+    fun `the Gradle daemon runs on the catalog's JDK`() =
+        assertSameMajor("gradle/gradle-daemon-jvm.properties", """(?m)^toolchainVersion=(\d+)$""")
+
+    @Test
     fun `the image builder runs the catalog's JDK`() =
         assertSameMajor("docker/Dockerfile", """FROM eclipse-temurin:(\d+)-jdk""")
 

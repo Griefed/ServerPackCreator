@@ -57,13 +57,16 @@ Two tasks exist that you almost certainly do not want:
 
 ## Prerequisites
 
-**A JDK 21**, or nothing at all. Every module targets Java 21 through a Gradle toolchain, and the
-version itself is the `java` entry in `gradle/libs.versions.toml` — see `misc/Java-References.md`
-before changing it.
+**A JDK 17 or newer to start Gradle, and nothing else.** Every module targets Java 25 through a Gradle
+toolchain, and the version itself is the `java` entry in `gradle/libs.versions.toml` — see
+`misc/Java-References.md` before changing it. The Gradle daemon runs on that same JDK whatever `JAVA_HOME`
+points at, because `gradle/gradle-daemon-jvm.properties` asks for it; regenerate that file with
+`./gradlew updateDaemonJvm --jvm-version=<java>` whenever the catalog entry moves.
 
-Gradle downloads one for you if you have none: the
+Gradle downloads a JDK 25 for you if you have none: the
 [foojay toolchain resolver](https://github.com/gradle/foojay-toolchains) is registered in
-`settings.gradle.kts` **and** in `buildSrc/settings.gradle.kts`.
+`settings.gradle.kts` **and** in `buildSrc/settings.gradle.kts`, and the daemon criteria carry a download
+URL per platform from it.
 
 > Both are needed and they are declared differently — the root with an explicit version, buildSrc
 > **without** one. buildSrc is a separate build that does not inherit the root's toolchain
@@ -145,7 +148,7 @@ break this build subtly, so each is enforced or documented:
 |---|---|---|
 | **Repositories** | `settings.gradle.kts` | `RepositoriesMode.FAIL_ON_PROJECT_REPOS` — a project-level `repositories { }` fails the build. |
 | **Dependency versions** | `gradle/libs.versions.toml` | Convention. Use `libs.someLibrary`, never a hardcoded `"group:artifact:version"`. |
-| **Java version** | `gradle/libs.versions.toml`, the `java` entry | Convention. The toolchain, the Kotlin `jvmTarget`, Dokka's JDK and the IDEA language level all read it; no Gradle file carries its own. Everything OUTSIDE Gradle is mapped in `misc/Java-References.md`. |
+| **Java version** | `gradle/libs.versions.toml`, the `java` entry | Convention. The toolchain, the Kotlin `jvmTarget`, Dokka's JDK and the IDEA language level all read it; the only other copy in the build is the generated `gradle/gradle-daemon-jvm.properties`. Everything OUTSIDE Gradle is mapped in `misc/Java-References.md` and checked by buildSrc's `JavaReferencesTest`. |
 | **Publishing** | `publishing-conventions`, applied by `-api` alone | CI publishes only `:serverpackcreator-api`. |
 
 `buildSrc` is a **separate build** and cannot see the root settings, so it declares its own
@@ -280,7 +283,10 @@ If you add build logic, two rules keep it compatible:
 
 ## Troubleshooting
 
-**"No matching toolchains found"** — you do not have a JDK 21. See [prerequisites](#prerequisites).
+**"Cannot find a Java installation on your machine … matching: {languageVersion=25, …}. Toolchain
+auto-provisioning is not enabled."** — Gradle found no JDK 25 for its daemon and was not allowed to download
+one (offline, or `org.gradle.java.installations.auto-download=false`, which the Docker build sets on
+purpose). See [prerequisites](#prerequisites).
 
 **A test suite deleted files in my repository / my GUI's home moved** — you are running a build from
 before the test-home isolation, or you have re-introduced a `Preferences` write. See

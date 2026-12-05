@@ -59,7 +59,7 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
     via `peter-evans/create-pull-request` — it stays **standalone** (a reusable workflow is a separate job,
     so it cannot share the build job's working-tree edits with the PR step), with its own least-privilege
     `permissions` (verify needs only `issues:write`; accept needs `contents`/`pull-requests:write`).
-  - The `report` job installs only the JDK 21 Gradle and the grinder run on; servers boot on the runtime image's
+  - The `report` job installs only the JDK 25 Gradle and the grinder run on; servers boot on the runtime image's
     JDKs (8, 16, 17, 21, 25). CurseForge links need the `CURSEFORGE_API_KEY` repo secret; without it CurseForge
     is not a registered platform at all. The job never puts the secret in the verification step's `env:` — it
     writes it to `CURSEFORGE_API_KEY_FILE`, which `CurseForgeApiKey` reads once and deletes.

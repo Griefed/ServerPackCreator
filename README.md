@@ -147,13 +147,13 @@ Should you at any point want to revisit said guide, simply hit *About -> Step-By
 
 ### Required:
 
-* Using the JAR-file release requires Java 21.
+* Using the JAR-file release requires Java 25.
 * Working internet connection recommended.
 
-The installers ship their own Java installations.
+The installers, the AppImages and the Docker image ship their own Java.
 
 **ATTENTION:** I **can** not and **will** not guarantee that ServerPackCreator will work flawlessly with any other Java
-version other than version 21. Things may break at **random**, at **any** place, if a **different** Java version is used.
+version other than version 25. Things may break at **random**, at **any** place, if a **different** Java version is used.
 You are welcome to try and use any other version, but do **not** report issues back to me if you do encounter problems
 when running ServerPackCreator with a more recent Java version.
 
@@ -539,7 +539,7 @@ done
 # Containerised, no GUI involved. Note this uses a plain JRE image and the JAR — NOT the
 # griefed/serverpackcreator image, which is hard-wired to start the webservice and does not
 # forward arguments to the application.
-docker run --rm -v "$PWD:/work" -w /work eclipse-temurin:21-jre \
+docker run --rm -v "$PWD:/work" -w /work eclipse-temurin:25-jre \
   java -jar /work/ServerPackCreator.jar \
     --home /work/spc-home \
     -feelinglucky "/work/modpacks/SCP" \
