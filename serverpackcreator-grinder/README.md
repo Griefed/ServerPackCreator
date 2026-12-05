@@ -144,8 +144,9 @@ ten-minute one. Leave it off for an update that changes `docker/Dockerfile` (the
 grinder runs against an image that lacks what it expects.
 
 Docker and JDK 21+ must already be present. The script checks both and names the command to fix
-them, but it deliberately installs no packages — on Debian/Ubuntu the one-time step is
-`apt install -y docker.io git openjdk-21-jdk && systemctl enable --now docker`. §8 covers the rest,
+them, but it deliberately installs no packages — on Ubuntu 22.04+ or Debian 13+ the one-time step is
+`apt install -y docker.io git openjdk-21-jdk && systemctl enable --now docker`. Debian 12 has no OpenJDK 21
+package; take `temurin-21-jdk` from [Adoptium's repository](https://adoptium.net/installation/linux/). §8 covers the rest,
 and `--help` lists every flag.
 
 > Deliberately **not** `curl … | sudo bash`. A pipe hands the shell a script it may have only half

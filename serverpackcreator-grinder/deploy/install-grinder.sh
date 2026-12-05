@@ -116,9 +116,11 @@
 # It deliberately does NOT install packages. Docker and a JDK must already be there; 3 and 4 are checked
 # and named with the command to fix them, but apt/dnf/pacman differ, Docker's own convenience script is a
 # separate decision, and silently installing a container runtime is a bigger step than a deploy script
-# should take unattended. On Debian/Ubuntu that one-time step is:
+# should take unattended. On Ubuntu 22.04+ or Debian 13+ that one-time step is:
 #
 #   apt install -y docker.io git openjdk-21-jdk && systemctl enable --now docker
+#
+# Debian 12 has no OpenJDK 21 package; take temurin-21-jdk from https://adoptium.net/installation/linux/.
 #
 # After a bootstrap, plain `sudo ./install-grinder.sh` is the upgrade path and --clear is the fresh start.
 #
@@ -701,8 +703,9 @@ every run — it would delete the file it is executing. Run a copy from outside 
     # with no JDK fails inside Gradle with a message about JAVA_HOME and nothing about how it got there.
     sudo -u "$BUILD_USER" -H bash -lc 'command -v java >/dev/null || [[ -n "${JAVA_HOME:-}" ]]' 2>/dev/null ||
         die "$BUILD_USER can see no java, and the Gradle build needs one. --bootstrap does not install
-packages; on Debian/Ubuntu:
-  apt install -y openjdk-21-jdk"
+packages; on Ubuntu 22.04+ or Debian 13+:
+  apt install -y openjdk-21-jdk
+Debian 12 has no such package: take temurin-21-jdk from https://adoptium.net/installation/linux/"
 
     if sudo -u "$BUILD_USER" -H sudo -n true 2>/dev/null; then
         echo "$BUILD_USER can already sudo without a password"
