@@ -220,6 +220,16 @@
     goes wrong in plain words and what the line does, rather than naming the mechanism and moving on.
   - **A fish probe must `functions --erase` between templates** — fish keeps a function defined when a later
     `source` fails, so one template's copy silently grades the next.
+- **LANDMINE — on Java 25 an empty path is the working directory (JDK-8024695).** `File("")` used to name
+  nothing: `exists()` and `isDirectory` false, `listFiles()` null. On 25 it is the current directory, Kotlin's
+  `copyTo` of it creates an empty directory under the target's name, and `deleteRecursively()` of it empties the
+  directory the process runs in. Settings use `""` for "not set", so test emptiness **before** asking `File`
+  anything; `isFile` alone is safe, since it stays false. `deleteQuietly()` refuses an empty path, and
+  `copyIcon`/`copyProperties`, `suggestInclusions`, `checkForProjectInformation`, the Nekodetector scan and
+  `tomcatLogsDirectory` check emptiness first. Pinned by the `ServerPackHandlerCharacterizationTest` and
+  `ServerPackUpdateSafetyTest` icon/properties cases and by `DeleteQuietlyEmptyPathTest`, which runs the call in
+  a JVM of its own with a scratch working directory. **Never call `File("").deleteQuietly()` in-process from a
+  test:** the test JVM's working directory is this module.
 - **LANDMINE — a path derived from the home directory must be computed on access, never captured.**
   `PathsConfig.homeDirectory` re-reads on every access (honouring `-Dde.griefed.serverpackcreator.home` first), so
   derived paths must move when the home moves (`--home`, `-D`, GUI settings). A bare `val x = File(serverFilesDirectory, …)`

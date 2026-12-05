@@ -313,6 +313,14 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
 
 ## Landmines & verified quirks (durable)
 
+- **Every launcher enables native access; a new one must too.** FlatLaf (GUI) and JLine (`-cli`) load native
+  libraries, and Java 24+ prints a JEP 472 restricted-method warning for that, which a future release turns into
+  a failure. The boot jar's manifest carries `Enable-Native-Access: ALL-UNNAMED` for every `java -jar` launch;
+  anything that starts a main class instead passes `--enable-native-access=ALL-UNNAMED` (install4j's
+  `vmParameters`, the jpackage image's `$JavaOptions`, `bootRun`, the test JVMs, the grinder's start script).
+- **An empty path is the working directory on Java 25** (the landmine is in `serverpackcreator-api/CLAUDE.md`).
+  The CLI's directory prompt, `-scan`, the interactive generator, the GUI's "open modpack" item and the
+  modpack chooser test emptiness before they ask `File`; keep that order in any new path check.
 - **LANDMINE — never construct a `Scanner` over `System.in`; prompt through `cli/ConsolePrompt`.**
   `Scanner.close()` closes its source, `System.in` cannot be reopened, and JLine's POSIX terminal holds that
   *same* descriptor as its pty slave (`OsXNativePty`/`LinuxNativePty.current()` pass fd 0; `getSize()` calls
