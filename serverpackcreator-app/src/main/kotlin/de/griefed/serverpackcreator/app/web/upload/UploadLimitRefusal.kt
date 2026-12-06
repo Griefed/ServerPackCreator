@@ -23,6 +23,7 @@ import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import de.griefed.serverpackcreator.app.web.modpack.UploadRejection
 import de.griefed.serverpackcreator.app.web.modpack.ZipResponse
 import org.springframework.http.HttpStatus
+import java.time.Instant
 
 /** The answers [UploadLimitFilter] refuses an upload with. */
 object UploadLimitRefusal {
@@ -32,6 +33,9 @@ object UploadLimitRefusal {
 
     /** The status of an upload refused because the limit could not be checked. */
     val UNAVAILABLE_STATUS: HttpStatus = HttpStatus.SERVICE_UNAVAILABLE
+
+    /** The status of an upload from a banned address. */
+    val BANNED_STATUS: HttpStatus = HttpStatus.FORBIDDEN
 
     /** How long a client waits before retrying an upload whose limit could not be checked. */
     const val UNAVAILABLE_RETRY_AFTER_SECONDS = 60L
@@ -52,6 +56,20 @@ object UploadLimitRefusal {
             retryAfterSeconds = retryAfterSeconds
         )
     }
+
+    /** The body of an upload from an address banned until [until], which may be retried in [retryAfterSeconds]. */
+    fun banned(until: Instant, retryAfterSeconds: Long): ZipResponse = ZipResponse(
+        message = "Uploads from this address are paused until $until, after an earlier upload was discarded on " +
+                "security grounds.",
+        success = false,
+        modPackId = null,
+        runConfigId = null,
+        serverPackId = null,
+        status = ModPackStatus.ERROR,
+        rejection = UploadRejection.BANNED,
+        retryAfterSeconds = retryAfterSeconds,
+        bannedUntil = until.toString()
+    )
 
     /** The body of an upload refused because the limit could not be checked. */
     fun unavailable(): ZipResponse = ZipResponse(

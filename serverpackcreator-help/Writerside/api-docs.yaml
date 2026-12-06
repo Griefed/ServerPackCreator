@@ -961,11 +961,19 @@ components:
           - "null"
           enum:
           - HOURLY_LIMIT
+          - BANNED
+          - THREAT
+          - NOT_SCANNABLE
+          - SCANNER_UNAVAILABLE
         retryAfterSeconds:
           type:
           - integer
           - "null"
           format: int64
+        bannedUntil:
+          type:
+          - string
+          - "null"
     VersionMetaResponse:
       type: object
       properties:
@@ -1269,6 +1277,12 @@ components:
           - integer
           - "null"
           format: int64
+        banned:
+          type: boolean
+        bannedUntil:
+          type:
+          - string
+          - "null"
     ErrorEntry:
       type: object
       properties:

@@ -20,8 +20,8 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import de.griefed.serverpackcreator.api.PropertyStore
 import de.griefed.serverpackcreator.api.settings.WebserviceConfig
+import de.griefed.serverpackcreator.app.web.webserviceConfigOf
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -29,8 +29,8 @@ import org.springframework.core.env.Environment
 import java.time.Clock
 
 /**
- * Builds the [UploadLimiter] from the webservice's settings and registers [UploadLimitFilter] as a plain servlet filter
- * for every request, right behind the maintenance filter.
+ * Builds the [UploadLimiter] and the [UploadBans] from the webservice's settings and registers [UploadLimitFilter] as a
+ * plain servlet filter for every request, right behind the maintenance filter.
  */
 @Configuration
 class UploadLimitConfiguration {
@@ -38,33 +38,31 @@ class UploadLimitConfiguration {
     /** The limiter, with the settings Spring resolved for it. */
     @Bean
     fun uploadLimiter(environment: Environment, store: UploadAdmissionStore): UploadLimiter {
-        val settings = settingsOf(environment)
+        val settings = webserviceConfigOf(
+            environment, WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY, WebserviceConfig.UPLOAD_LIMIT_HOURLY_KEY
+        )
         return UploadLimiter(settings.uploadLimitEnabled, settings.uploadLimitHourly, store, Clock.systemUTC())
+    }
+
+    /** The bans, switched by the webservice's settings. */
+    @Bean
+    fun uploadBans(environment: Environment, store: UploadBanStore): UploadBans {
+        val settings = webserviceConfigOf(environment, WebserviceConfig.BAN_UPLOADER_KEY)
+        return UploadBans(settings.banUploaderIp, store, Clock.systemUTC())
     }
 
     /** The registration, with the filter's order and a pattern that covers every request. */
     @Bean
     fun uploadLimitFilter(
         limiter: UploadLimiter,
+        bans: UploadBans,
         environment: Environment,
         objectMapper: ObjectMapper
     ): FilterRegistrationBean<UploadLimitFilter> {
-        val filter = UploadLimitFilter(limiter, ForwardedHeaderHandling.isOn(environment), objectMapper)
+        val filter = UploadLimitFilter(limiter, bans, ForwardedHeaderHandling.isOn(environment), objectMapper)
         val registration = FilterRegistrationBean(filter)
         registration.order = UploadLimitFilter.ORDER
         registration.urlPatterns = listOf("/*")
         return registration
-    }
-
-    /**
-     * The limiter's settings as Spring resolves them from every configuration source, read through [WebserviceConfig]
-     * so they mean exactly what its accessors say.
-     */
-    private fun settingsOf(environment: Environment): WebserviceConfig {
-        val store = PropertyStore()
-        for (key in listOf(WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY, WebserviceConfig.UPLOAD_LIMIT_HOURLY_KEY)) {
-            environment.getProperty(key)?.let { value -> store.define(key, value) }
-        }
-        return WebserviceConfig(store)
     }
 }

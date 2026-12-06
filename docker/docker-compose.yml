@@ -16,6 +16,13 @@ services:
       SPC_SCHEDULE_RESET: 0 0 0 * * * #CRON expression, in TZ above; used only while SPC_RESET_ENABLED is true
       SPC_UPLOAD_IP_RESTRICTION_ENABLED: true # Limits uploads per client address. Behind a reverse proxy, see HELP.md, "Limiting Uploads", first
       SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT: 5 # Uploads one address may make in any trailing hour
+      SPC_SECURITY_CLAMAV_ENABLED: false # true scans every upload with the clamav service below, run with --profile clamav
+      SPC_SECURITY_CLAMAV_HOST: clamav
+      SPC_SECURITY_CLAMAV_PORT: 3310
+      SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS: 900 # One whole scan; above the clamav service's ten-minute MaxScanTime
+      SPC_SECURITY_CLAMAV_FAIL_OPEN: false # true stores uploads unscanned while the scanner cannot be reached
+      SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS: 10 # At most the clamav service's MaxThreads
+      SPC_SECURITY_BAN_UPLOADER_IP: true # An address that uploaded a threat may not upload for 24 hours
       # The `init-mongo` config creates exactly one user, from the db service's MONGODB_INITDB_ROOT_* below, so these
       # two must be those same values, written the same way: as they are, the image encodes them for the
       # connection string. Quote a value containing `#` or `: `, and write a literal `$` as `$$`, because Compose
@@ -78,9 +85,28 @@ services:
       - spcdb-data:/data/db
       - spcdb-conf:/data/configdb
 
+  # Optional virus scanner for uploads, started with `--profile clamav`. It needs about 1 GB of memory and, on its
+  # first start, a few minutes to download its signatures. See HELP.md, "Scanning Uploads".
+  clamav:
+    profiles: [ clamav ]
+    image: clamav/clamav-debian:1.5.5_base@sha256:ef1f3c00021476174e1218ee50b19b5b5c958296525d5e63fc053c9381fff0da
+    restart: unless-stopped
+    configs:
+      - source: clamd-conf
+        target: /etc/clamav/clamd.conf
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: [ "CMD-SHELL", "clamdcheck.sh" ]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 15m
+
 volumes:
   spcdb-data:
   spcdb-conf:
+  clamav-db:
 
 # The database's init script, inline so the stack needs no file beside this one and no bind mount.
 # MongoDB runs it once, against an empty /data/db only, before authorisation is enforced. It first sets
@@ -90,6 +116,30 @@ volumes:
 # with the same credentials, inside MONGODB_INITDB_DATABASE. Compose interpolates this text, so a
 # literal `$` in it must be written `$$`.
 configs:
+  clamd-conf:
+    content: |
+      # clamd for ServerPackCreator's upload scan. The first five lines are the image's own; the rest decides what an
+      # upload of up to 5000 MB meets.
+      LogFile /var/log/clamav/clamd.log
+      LogTime yes
+      LocalSocket /tmp/clamd.sock
+      TCPSocket 3310
+      User clamav
+      # ClamAV cannot scan a file larger than 2 GB. A longer stream is cut off here, and ServerPackCreator refuses it as
+      # not scannable.
+      StreamMaxLength 2000M
+      MaxFileSize 2000M
+      # A modpack is hundreds of jars holding tens of thousands of classes, and every class counts as a file.
+      MaxScanSize 4000M
+      MaxFiles 1000000
+      MaxScanTime 600000
+      # Report what could not be scanned in full, so ServerPackCreator refuses it instead of accepting it half-scanned.
+      AlertExceedsMax yes
+      AlertEncrypted yes
+      # ServerPackCreator's clamav.max-concurrent-scans must not exceed this.
+      MaxThreads 10
+      # Load new signatures in place rather than beside the old ones, halving the memory a reload needs; scans wait.
+      ConcurrentDatabaseReload no
   init-mongo:
     content: |
       const username = process.env.MONGODB_INITDB_ROOT_USERNAME;

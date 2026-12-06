@@ -47,6 +47,46 @@
         }
         </sample>
     </response>
+    <response type="403">
+        <sample>
+        {
+            "message": "Uploads from this address are paused until 2026-12-07T08:01:00.589Z, after an earlier upload was discarded on security grounds.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR",
+            "rejection": "BANNED",
+            "retryAfterSeconds": 86340,
+            "bannedUntil": "2026-12-07T08:01:00.589Z"
+        }
+        </sample>
+    </response>
+    <response type="422">
+        <sample>
+        {
+            "message": "The upload was discarded on security grounds. Uploads from this address are paused until 2026-12-07T08:01:00.589Z.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR",
+            "rejection": "THREAT",
+            "bannedUntil": "2026-12-07T08:01:00.589Z"
+        }
+        </sample>
+        <sample>
+        {
+            "message": "The virus scanner could not check this archive in full, because it is too large, too deeply nested or encrypted, so it was not accepted.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR",
+            "rejection": "NOT_SCANNABLE"
+        }
+        </sample>
+    </response>
     <response type="429">
         <sample>
         {
@@ -72,6 +112,18 @@
             "status": "ERROR"
         }
         </sample>
+        <sample>
+        {
+            "message": "The virus scanner is not available right now, so the upload was not accepted. Try again in a few minutes.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR",
+            "rejection": "SCANNER_UNAVAILABLE",
+            "retryAfterSeconds": 60
+        }
+        </sample>
     </response>
 </api-endpoint>
 
@@ -88,7 +140,9 @@
             "limit": 5,
             "remaining": 0,
             "resetsAt": "2026-12-06T12:55:00Z",
-            "retryAfterSeconds": 720
+            "retryAfterSeconds": 720,
+            "banned": false,
+            "bannedUntil": null
         }
         </sample>
     </response>

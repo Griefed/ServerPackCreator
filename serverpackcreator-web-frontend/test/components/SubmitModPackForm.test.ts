@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import SubmitModPackForm from '@/components/SubmitModPackForm.vue'
 import { uploadAllowanceStore } from '@/stores/upload-allowance-store'
+import { formatInstant } from '@/utils/format'
 
 // Mock the axios boot-module so mounting the form never touches the network. The store imports
 // `settings`; the form imports `modpacks`/`runConfigs`/`versions`. All resolve with empty-ish,
@@ -289,5 +290,79 @@ describe('SubmitModPackForm', () => {
     await flushPromises()
 
     expect(modpacks.get).toHaveBeenCalledWith('upload/allowance')
+  })
+
+  // --- the virus scan ----------------------------------------------------------------------------
+
+  /** Submits an upload the server refuses with [status] and [data], and returns what the page told the user. */
+  async function refusedWith(status: number, data: Record<string, unknown>) {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockRejectedValueOnce({
+      message: `Request failed with status code ${status}`,
+      response: {
+        status,
+        data: { success: false, modPackId: null, runConfigId: null, serverPackId: null, status: 'ERROR', ...data }
+      }
+    })
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+    const messages = notify.mock.calls.map(([options]) => String((options as { message?: unknown }).message))
+    return { wrapper, messages }
+  }
+
+  it('a threat that paused the address says so, until when, and takes the upload off offer', async () => {
+    const until = '2027-03-28T12:00:00Z'
+
+    const { wrapper, messages } = await refusedWith(422, {
+      message: 'The upload was discarded on security grounds.', rejection: 'THREAT', bannedUntil: until
+    })
+
+    expect(messages).toContain(
+      `The upload was discarded on security grounds. Uploads from this address are paused until ${formatInstant(until)}.`
+    )
+    expect(uploadAllowanceStore().banned).toBe(true)
+    expect(uploadControls(wrapper).button.attributes('disabled')).toBeDefined()
+  })
+
+  it('a threat that paused nothing claims no pause', async () => {
+    const { messages } = await refusedWith(422, {
+      message: 'The upload was discarded on security grounds.', rejection: 'THREAT'
+    })
+
+    expect(messages).toContain('The upload was discarded on security grounds.')
+    expect(messages.join(' ')).not.toContain('paused')
+    expect(uploadAllowanceStore().banned).toBe(false)
+  })
+
+  it('an archive the scanner could not check in full is explained and refused without a pause', async () => {
+    const { messages } = await refusedWith(422, { message: 'Not scannable.', rejection: 'NOT_SCANNABLE' })
+
+    expect(messages.join(' ')).toContain('could not check this archive in full')
+    expect(uploadAllowanceStore().banned).toBe(false)
+  })
+
+  it('a scanner that gave no answer accuses nobody', async () => {
+    const { messages } = await refusedWith(503, {
+      message: 'The virus scanner is not available right now.', rejection: 'SCANNER_UNAVAILABLE', retryAfterSeconds: 60
+    })
+
+    const said = messages.join(' ')
+    expect(said).toContain('The virus scanner is not available right now')
+    expect(said).not.toContain('security')
+    expect(uploadAllowanceStore().banned).toBe(false)
+  })
+
+  it('a paused address is told until when, and offered no upload until then', async () => {
+    const until = '2027-03-28T12:00:00Z'
+
+    const { wrapper, messages } = await refusedWith(403, {
+      message: 'Uploads from this address are paused.', rejection: 'BANNED', retryAfterSeconds: 3600, bannedUntil: until
+    })
+
+    expect(messages.join(' ')).toContain(`Uploads from this address are paused until ${formatInstant(until)}.`)
+    expect(uploadAllowanceStore().banned).toBe(true)
+    expect(uploadControls(wrapper).button.attributes('disabled')).toBeDefined()
   })
 })
