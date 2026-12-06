@@ -63,6 +63,7 @@ class MaintenanceFilterTest {
         assertNull(chain.request, "a refused request reached the servlet, where its multipart body is parsed")
         assertEquals(503, response.status)
         assertEquals(MaintenanceRefusal.RETRY_AFTER_SECONDS.toString(), response.getHeader("Retry-After"))
+        assertEquals("*", response.getHeader("Access-Control-Allow-Origin"), "a browser on another origin cannot read the refusal")
         assertNull(response.errorMessage, "sendError forwards to /error, and ErrorRedirect answers with a ProblemDetail")
         assertTrue(response.contentType.orEmpty().startsWith("application/json"), "content type ${response.contentType}")
         val body = ObjectMapper().readTree(response.contentAsString)

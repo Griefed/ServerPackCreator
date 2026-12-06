@@ -34,6 +34,13 @@ import org.springframework.http.MediaType
 object EarlyRefusal {
 
     /**
+     * The origins the guarded routes allow, as `ModPackController` declares them with `@CrossOrigin`. A refusal written
+     * here never reaches Spring's CORS handling, so it carries the header itself, or a browser on another origin could
+     * not read why it was refused. `EarlyRefusalTest` holds the two to each other.
+     */
+    private const val ALLOWED_ORIGINS = "*"
+
+    /**
      * The path [request] is routed by. The container's servlet path is decoded, normalised and free of path parameters;
      * it is empty only where nothing mapped the request yet, and then the raw URI stands in.
      */
@@ -55,6 +62,7 @@ object EarlyRefusal {
     ) {
         response.status = status.value()
         response.setHeader(HttpHeaders.RETRY_AFTER, retryAfterSeconds.toString())
+        response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ALLOWED_ORIGINS)
         response.contentType = MediaType.APPLICATION_JSON_VALUE
         response.characterEncoding = Charsets.UTF_8.name()
         objectMapper.writeValue(response.outputStream, body)

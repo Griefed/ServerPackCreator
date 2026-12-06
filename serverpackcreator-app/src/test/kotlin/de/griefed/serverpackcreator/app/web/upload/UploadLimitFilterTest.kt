@@ -119,6 +119,7 @@ class UploadLimitFilterTest {
         assertNull(outcome.chain.request, "a refused upload reached the servlet, where its multipart body is parsed")
         assertEquals(status, outcome.response.status)
         assertEquals(retryAfter, outcome.response.getHeader("Retry-After"))
+        assertEquals("*", outcome.response.getHeader("Access-Control-Allow-Origin"), "a browser on another origin cannot read the refusal")
         assertNull(outcome.response.errorMessage, "sendError forwards to /error, and ErrorRedirect answers with a ProblemDetail")
         assertTrue(outcome.response.contentType.orEmpty().startsWith("application/json"), "content type ${outcome.response.contentType}")
         assertFalse(outcome.body["success"].asBoolean())
