@@ -10,6 +10,13 @@ export default {
     remaining: '{remaining} of {limit} uploads left this hour',
     exhausted: 'This address has used up its uploads for this hour. You can upload again in {time}.',
     minutes: '{n} minute | {n} minutes',
-    seconds: '{n} second | {n} seconds'
+    seconds: '{n} second | {n} seconds',
+    banned: 'Uploads from this address are paused until {time}.',
+    threat: 'The upload was discarded on security grounds.',
+    threatBanned: 'The upload was discarded on security grounds. Uploads from this address are paused until {time}.',
+    notScannable: 'The virus scanner could not check this archive in full, because it is too large, too deeply nested ' +
+      'or encrypted, so it was not accepted.',
+    scannerUnavailable: 'The virus scanner is not available right now, so the upload was not accepted. ' +
+      'Try again in a few minutes.'
   }
 }

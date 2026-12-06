@@ -41,14 +41,20 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
         this.apply(response.data)
       } catch {
         this.availableAt = null
+        this.bannedUntil = null
       }
     },
 
-    /** Takes in an allowance the server reported. */
+    /** Takes in an allowance the server reported; a ban outlasts the hour's limit, so it decides when it says so. */
     apply(allowance: UploadAllowance) {
       this.enabled = allowance.enabled
       this.limit = allowance.limit
       this.remaining = allowance.remaining
+      if (allowance.banned && allowance.bannedUntil) {
+        this.bannedUntilAt(allowance.bannedUntil)
+        return
+      }
+      this.bannedUntil = null
       this.availableAt = allowance.enabled && allowance.remaining === 0 && allowance.retryAfterSeconds !== null
         ? Date.now() + allowance.retryAfterSeconds * 1000
         : null
@@ -56,7 +62,8 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
 
     /** Records that the address is banned until [until], an instant the server wrote. */
     bannedUntilAt(until: string) {
-      void until
+      this.bannedUntil = until
+      this.availableAt = Date.parse(until)
     },
 
     /** Records an upload refused for the limit, which may be retried after [retryAfterSeconds]. */

@@ -28,6 +28,5 @@ export function formatBytes(bytes: number | null | undefined): string {
 
 /** An instant as a person reads it, in en-US and [timeZone], the reader's own unless a test names one. */
 export function formatInstant(iso: string, timeZone?: string): string {
-  void timeZone
-  return iso
+  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))
 }
