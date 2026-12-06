@@ -184,6 +184,34 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   reset's `KEEP` list. `GET /api/v2/modpacks/upload/allowance` is read-only, feeds the upload page, and is where the
   scanner's ban state is added.
 
+## The virus scan (`web/scan`) and bans
+
+- **`UploadScreening` decides from a scan whether an upload may be stored.** `ModPackController.uploadModPack` calls it
+  after the cheap validation and before the maintenance gate's write section: a scan of a large modpack takes minutes
+  (214 MiB, 238 jars: 323 s on one core), and inside the gate it would hold up a reset.
+  `ModPackControllerScanTest.theScanRunsOutsideTheMaintenanceGate` pins it.
+- **Four outcomes, and a signature is the only threat.** `ScanOutcome.of` reads clamd's reply: a signature is `Threat`,
+  any `Heuristics.*` name or clamd's size-limit `ERROR` is `NotScannable`, anything else `Unavailable`. Only a threat
+  bans, and fail-open lets only `Unavailable` through. Never report a scanner that failed as a malicious file.
+- **`ClamdClient` is in-house `INSTREAM` over TCP, with no dependency.** It sends chunks of at most 64 KiB as it reads
+  them (`aLargeStreamIsSentWhileItIsReadNeverHeldWhole` withholds the last chunk until clamd has the first). It checks
+  for an early reply before every chunk, because clamd answers and closes once a stream exceeds `StreamMaxLength`, and
+  a reset after that close can lose the answer. A deadline closes the socket after `timeout-seconds`, since
+  `SO_TIMEOUT` does not cover a write clamd stopped reading.
+- **LANDMINE — JUnit's `@Timeout` interrupts by default, and a blocked socket write ignores interrupts.** The client's
+  two timeout tests carry `threadMode = SEPARATE_THREAD`; without it, a broken deadline hangs the run instead of failing.
+- **Bans are checked by `UploadLimitFilter` before the limiter**, so a banned upload uses no slot. One `UploadBan` per
+  key (unique index), a TTL at its own `until` (`expireAfter = "0s"`), every check by time. `UploadBans` is the switch:
+  off, it neither creates nor enforces a ban. On the reset's `KEEP` list.
+- **`ClamdIT` runs only against a real clamd named by `SPC_TEST_CLAMD=host:port`, and skips otherwise. Nobody supplies
+  it in CI.** Start one with the dev compose profile, which publishes `127.0.0.1:3310` and needs about 1 GB:
+  `docker compose -f docker/docker-compose-dev.yml --profile clamav up -d clamav`, then
+  `SPC_TEST_CLAMD=127.0.0.1:3310 ./gradlew :serverpackcreator-app:test --tests '*ClamdIT'`. It builds the EICAR file
+  from two halves at runtime: never commit the whole string, which trips antivirus on developer machines and CI hosts.
+- **A Mac that sleeps distorts clamd's time limits.** clamd's `MaxScanTime` runs on the Docker VM's wall clock, which
+  jumps forward on wake, so a scan measured across a sleep reports `Heuristics.Limits.Exceeded.MaxScanTime` early.
+  Measure under `caffeinate`, with a monotonic clock on the client side.
+
 ## Indexes are created after startup, never during it
 
 - **LANDMINE — do not set `spring.data.mongodb.auto-index-creation=true`.** It makes `MongoTemplate`'s bean
