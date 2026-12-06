@@ -235,16 +235,7 @@ class WebserviceConfig(private val store: PropertyStore) {
      * switches it off: a typo must leave a security control on, so any other value keeps it on and is logged.
      */
     var uploadLimitEnabled: Boolean
-        get() {
-            val value = store.acquire(UPLOAD_LIMIT_ENABLED_KEY, fallbackUploadLimitEnabled.toString()).trim()
-            if (value.equals("false", ignoreCase = true)) {
-                return false
-            }
-            if (!value.equals("true", ignoreCase = true)) {
-                log.warn("$UPLOAD_LIMIT_ENABLED_KEY is neither true nor false: '$value'. Uploads stay limited.")
-            }
-            return true
-        }
+        get() = exactBoolean(UPLOAD_LIMIT_ENABLED_KEY, fallbackUploadLimitEnabled, "Uploads stay limited.")
         set(value) {
             store.setBool(UPLOAD_LIMIT_ENABLED_KEY, value)
         }
@@ -254,18 +245,10 @@ class WebserviceConfig(private val store: PropertyStore) {
      * that is not a whole number of at least 1 falls back to [fallbackUploadLimitHourly] and is logged.
      */
     var uploadLimitHourly: Int
-        get() {
-            val value = store.acquire(UPLOAD_LIMIT_HOURLY_KEY, fallbackUploadLimitHourly.toString()).trim()
-            val limit = value.toIntOrNull()
-            if (limit == null || limit < 1) {
-                log.warn(
-                    "$UPLOAD_LIMIT_HOURLY_KEY must be a whole number of at least 1, not '$value'. " +
-                            "Allowing $fallbackUploadLimitHourly uploads per hour."
-                )
-                return fallbackUploadLimitHourly
-            }
-            return limit
-        }
+        get() = wholeNumber(
+            UPLOAD_LIMIT_HOURLY_KEY, fallbackUploadLimitHourly, 1..Int.MAX_VALUE,
+            "Allowing $fallbackUploadLimitHourly uploads per hour."
+        )
         set(value) {
             store.setInt(UPLOAD_LIMIT_HOURLY_KEY, value)
         }
@@ -274,4 +257,36 @@ class WebserviceConfig(private val store: PropertyStore) {
      * The default database-URI, for resetting the configuration to factory-state.
      */
     fun defaultDatabase(): String = FALLBACK_DATABASE_URI
+
+    /**
+     * [key] read as `true` or `false`, ignoring case and surrounding whitespace. Anything else is logged with
+     * [consequence] and read as [fallback], so a typo in a security setting leaves it as shipped instead of flipping it.
+     */
+    private fun exactBoolean(key: String, fallback: Boolean, consequence: String): Boolean {
+        val value = store.acquire(key, fallback.toString()).trim()
+        return when {
+            value.equals("true", ignoreCase = true) -> true
+            value.equals("false", ignoreCase = true) -> false
+            else -> {
+                log.warn("$key is neither true nor false: '$value'. $consequence")
+                fallback
+            }
+        }
+    }
+
+    /** [key] read as a whole number within [range]. Anything else is logged with [consequence] and read as [fallback]. */
+    private fun wholeNumber(key: String, fallback: Int, range: IntRange, consequence: String): Int {
+        val value = store.acquire(key, fallback.toString()).trim()
+        val number = value.toIntOrNull()
+        if (number == null || number !in range) {
+            val expected = if (range.last == Int.MAX_VALUE) {
+                "of at least ${range.first}"
+            } else {
+                "from ${range.first} to ${range.last}"
+            }
+            log.warn("$key must be a whole number $expected, not '$value'. $consequence")
+            return fallback
+        }
+        return number
+    }
 }
