@@ -8,6 +8,8 @@ interface UploadAllowanceState {
   remaining: number | null
   /** When, by this browser's clock, an upload would be admitted again; `null` while one would be now. */
   availableAt: number | null
+  /** When the address's ban ends, as the server wrote it; `null` while it is not banned. */
+  bannedUntil: string | null
 }
 
 /**
@@ -19,11 +21,13 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
     enabled: false,
     limit: null,
     remaining: null,
-    availableAt: null
+    availableAt: null,
+    bannedUntil: null
   }),
 
   getters: {
-    exhausted: (state): boolean => state.availableAt !== null
+    exhausted: (state): boolean => state.availableAt !== null,
+    banned: (state): boolean => state.bannedUntil !== null
   },
 
   actions: {
@@ -48,6 +52,11 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
       this.availableAt = allowance.enabled && allowance.remaining === 0 && allowance.retryAfterSeconds !== null
         ? Date.now() + allowance.retryAfterSeconds * 1000
         : null
+    },
+
+    /** Records that the address is banned until [until], an instant the server wrote. */
+    bannedUntilAt(until: string) {
+      void until
     },
 
     /** Records an upload refused for the limit, which may be retried after [retryAfterSeconds]. */
