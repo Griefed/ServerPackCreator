@@ -1169,6 +1169,23 @@ Tomcat then trusts proxies on loopback and private addresses: `server.tomcat.rem
 `fc00::/7` and `fe80::/10`. A proxy on any other address has to be added there. On a cloud platform Spring Boot
 detects, such as Kubernetes, the handling is already on.
 
+**The proxy has to replace the `X-Forwarded-For` header a client sends, not pass it on.** Tomcat believes what a trusted
+proxy puts there, so a header passed through lets any user choose the address their uploads count against, or get
+another address banned. nginx passes the client's header on unchanged unless told otherwise. Where users connect to
+nginx directly, add this beside the `proxy_pass` that serves ServerPackCreator:
+
+```nginx
+proxy_set_header X-Forwarded-For $remote_addr;
+```
+
+A `location` that sets any `proxy_set_header` of its own inherits none from the enclosing block, so keep the line with
+the others. If nginx itself sits behind another proxy, use `$proxy_add_x_forwarded_for` instead, which adds the address
+nginx sees to what that proxy sent, and make sure Tomcat trusts that proxy's address too.
+
+To check the setup, upload once, then ask `GET /api/v2/modpacks/upload/allowance` three times: from the same machine,
+from the same machine with a made-up `X-Forwarded-For` header, and from a machine on another network. Only the last
+should show the full allowance.
+
 While the handling is off, the first upload that arrives from a loopback or private address logs a warning that all
 users may share one limit. The Docker compose files in this repository run without a proxy. Docker usually passes each
 client's own address through to the container, but its userland proxy and Docker Desktop connect from an internal
