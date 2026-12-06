@@ -1169,6 +1169,23 @@ Tomcat then trusts proxies on loopback and private addresses: `server.tomcat.rem
 `fc00::/7` and `fe80::/10`. A proxy on any other address has to be added there. On a cloud platform Spring Boot
 detects, such as Kubernetes, the handling is already on.
 
+**The proxy has to replace the `X-Forwarded-For` header a client sends, not pass it on.** Tomcat believes what a trusted
+proxy puts there, so a header passed through lets any user choose the address their uploads count against, or get
+another address banned. nginx passes the client's header on unchanged unless told otherwise. Where users connect to
+nginx directly, add this beside the `proxy_pass` that serves ServerPackCreator:
+
+```nginx
+proxy_set_header X-Forwarded-For $remote_addr;
+```
+
+A `location` that sets any `proxy_set_header` of its own inherits none from the enclosing block, so keep the line with
+the others. If nginx itself sits behind another proxy, use `$proxy_add_x_forwarded_for` instead, which adds the address
+nginx sees to what that proxy sent, and make sure Tomcat trusts that proxy's address too.
+
+To check the setup, upload once, then ask `GET /api/v2/modpacks/upload/allowance` three times: from the same machine,
+from the same machine with a made-up `X-Forwarded-For` header, and from a machine on another network. Only the last
+should show the full allowance.
+
 While the handling is off, the first upload that arrives from a loopback or private address logs a warning that all
 users may share one limit. The Docker compose files in this repository run without a proxy. Docker usually passes each
 client's own address through to the container, but its userland proxy and Docker Desktop connect from an internal
@@ -1268,9 +1285,28 @@ The scan runs while the upload's request waits, and scanning a modpack is slow: 
 five and a half minutes on one processor core. Larger modpacks take proportionally longer and may run out of
 `MaxScanTime`. While the request waits, the web UI shows the upload as done and being checked.
 
-**Behind a reverse proxy, the proxy's read timeout has to outlast the scan**, or it gives up and answers the browser
-with an error while ServerPackCreator is still scanning: for nginx, a `proxy_read_timeout` of at least
-`timeout-seconds`, `900s` by default.
+**Behind a reverse proxy, the proxy's read timeout has to outlast the scan.** ServerPackCreator sends nothing back until
+the scan is done, and a proxy that stops waiting first answers the browser with an error while the scan is still
+running. By default nginx waits 60 seconds for the answer, then sends `504 Gateway Timeout`. Set its
+`proxy_read_timeout` above `timeout-seconds`, so that ServerPackCreator's own answer arrives first, in the `location`
+that proxies ServerPackCreator:
+
+```nginx
+location / {
+    proxy_pass http://localhost:8080;
+    proxy_set_header X-Forwarded-For $remote_addr;
+
+    # Longer than de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds (900 by default),
+    # with room left for storing the modpack after its scan.
+    proxy_read_timeout 1200s;
+
+    # nginx refuses a request body over 1 MB by default. This matches spring.servlet.multipart.max-request-size.
+    client_max_body_size 5000m;
+}
+```
+
+When you raise `timeout-seconds`, raise `proxy_read_timeout` with it. The `proxy_set_header` line is the one the upload
+limit needs, explained under Limiting Uploads.
 
 ## Keeping Data
 
