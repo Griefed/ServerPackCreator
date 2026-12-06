@@ -47,6 +47,51 @@
         }
         </sample>
     </response>
+    <response type="429">
+        <sample>
+        {
+            "message": "Upload limit reached: one address may upload 5 modpacks per hour. Try again in 12 minutes.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR",
+            "rejection": "HOURLY_LIMIT",
+            "retryAfterSeconds": 720
+        }
+        </sample>
+    </response>
+    <response type="503">
+        <sample>
+        {
+            "message": "ServerPackCreator is resetting. Uploads and generation requests are paused; try again in a few minutes.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR"
+        }
+        </sample>
+    </response>
+</api-endpoint>
+
+<api-endpoint openapi-path="./../api-docs.yaml" endpoint="/api/v2/modpacks/upload/allowance" method="GET">
+    <request>
+        <sample lang="bash">
+        curl --location 'http://localhost:8080/api/v2/modpacks/upload/allowance'
+        </sample>
+    </request>
+    <response type="200">
+        <sample>
+        {
+            "enabled": true,
+            "limit": 5,
+            "remaining": 0,
+            "resetsAt": "2026-12-06T12:55:00Z",
+            "retryAfterSeconds": 720
+        }
+        </sample>
+    </response>
 </api-endpoint>
 
 <api-endpoint openapi-path="./../api-docs.yaml" endpoint="/api/v2/modpacks/generate" method="POST">

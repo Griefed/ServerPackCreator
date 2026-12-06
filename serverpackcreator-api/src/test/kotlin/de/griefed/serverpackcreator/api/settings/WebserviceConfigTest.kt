@@ -1,14 +1,53 @@
 package de.griefed.serverpackcreator.api.settings
 
 import de.griefed.serverpackcreator.api.PropertyStore
+import org.apache.logging.log4j.Level
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.core.LogEvent
+import org.apache.logging.log4j.core.Logger
+import org.apache.logging.log4j.core.appender.AbstractAppender
+import org.apache.logging.log4j.core.config.Property
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.util.Collections
 
 /**
  * Tests for [WebserviceConfig], the web-service settings-group. Pins the MongoDB-URI migration- and
  * normalization-behavior and the schedule-properties' pass-through to the property-store.
  */
 internal class WebserviceConfigTest {
+
+    private val logger = LogManager.getLogger(WebserviceConfig::class.java) as Logger
+    private val warnings: MutableList<LogEvent> = Collections.synchronizedList(mutableListOf())
+    private val appender = object : AbstractAppender("webserviceConfigTest", null, null, true, Property.EMPTY_ARRAY) {
+        override fun append(event: LogEvent) {
+            if (event.level == Level.WARN) {
+                warnings.add(event.toImmutable())
+            }
+        }
+    }
+
+    @BeforeEach
+    fun attach() {
+        appender.start()
+        logger.addAppender(appender)
+    }
+
+    @AfterEach
+    fun detach() {
+        logger.removeAppender(appender)
+        appender.stop()
+    }
+
+    private fun assertOneWarningNaming(key: String, value: String) {
+        Assertions.assertEquals(1, warnings.size, "'$value' should be reported once, got: ${warnings.map { it.message.formattedMessage }}")
+        Assertions.assertTrue(
+            warnings.single().message.formattedMessage.contains(key),
+            "the warning about '$value' does not name the key to fix: ${warnings.single().message.formattedMessage}"
+        )
+    }
 
     /**
      * Pins that a non-MongoDB database-URI (legacy SQLite/PostgreSQL or empty) is migrated to
@@ -201,5 +240,86 @@ internal class WebserviceConfigTest {
             "The fallback must not carry properties-file escaping in its value — `Properties.store` " +
                     "escapes on write, so a backslash here is a literal backslash in the URI: $uri"
         )
+    }
+
+    /**
+     * Pins the upload limit's two settings: on at five uploads per hour when absent, and read and written through the
+     * property-store under the keys Spring resolves.
+     */
+    @Test
+    fun theUploadLimitIsOnAtFivePerHourUntilConfigured() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        Assertions.assertTrue(webserviceConfig.uploadLimitEnabled)
+        Assertions.assertEquals(5, webserviceConfig.uploadLimitHourly)
+
+        webserviceConfig.uploadLimitEnabled = false
+        webserviceConfig.uploadLimitHourly = 12
+
+        Assertions.assertFalse(webserviceConfig.uploadLimitEnabled)
+        Assertions.assertEquals(12, webserviceConfig.uploadLimitHourly)
+        Assertions.assertEquals(
+            "false",
+            store.properties.getProperty("de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled")
+        )
+        Assertions.assertEquals(
+            "12",
+            store.properties.getProperty("de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit")
+        )
+        Assertions.assertTrue(warnings.isEmpty(), "valid values were reported: ${warnings.map { it.message.formattedMessage }}")
+    }
+
+    /**
+     * Only `false` switches the upload limit off: a typo must leave a security control on, and say so.
+     */
+    @Test
+    fun onlyFalseSwitchesTheUploadLimitOff() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        for (value in listOf("false", "FALSE", " false ")) {
+            store.define(WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY, value)
+            Assertions.assertFalse(webserviceConfig.uploadLimitEnabled, "'$value' left the upload limit on")
+        }
+        for (value in listOf("true", "TRUE")) {
+            store.define(WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY, value)
+            Assertions.assertTrue(webserviceConfig.uploadLimitEnabled, "'$value' switched the upload limit off")
+        }
+        Assertions.assertTrue(warnings.isEmpty(), "valid values were reported: ${warnings.map { it.message.formattedMessage }}")
+
+        for (value in listOf("ture", "no", "0", "off")) {
+            warnings.clear()
+            store.define(WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY, value)
+            Assertions.assertTrue(webserviceConfig.uploadLimitEnabled, "'$value' switched the upload limit off")
+            assertOneWarningNaming(WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY, value)
+        }
+    }
+
+    /**
+     * An hourly limit that is not a whole number of at least one falls back to five uploads per hour and is reported.
+     */
+    @Test
+    fun anHourlyLimitThatIsNotAWholeNumberOfAtLeastOneFallsBackToFiveAndIsReported() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        for (value in listOf("0", "-3", "abc", "5.5", "NaN", "99999999999")) {
+            warnings.clear()
+            store.define(WebserviceConfig.UPLOAD_LIMIT_HOURLY_KEY, value)
+            Assertions.assertEquals(5, webserviceConfig.uploadLimitHourly, "'$value'")
+            assertOneWarningNaming(WebserviceConfig.UPLOAD_LIMIT_HOURLY_KEY, value)
+        }
+    }
+
+    /**
+     * A valid hourly limit is used as it is, surrounding whitespace aside, and reported nowhere.
+     */
+    @Test
+    fun aValidHourlyLimitIsUsedAsItIs() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        for ((value, expected) in listOf("1" to 1, "12" to 12, " 30 " to 30)) {
+            store.define(WebserviceConfig.UPLOAD_LIMIT_HOURLY_KEY, value)
+            Assertions.assertEquals(expected, webserviceConfig.uploadLimitHourly, "'$value'")
+        }
+        Assertions.assertTrue(warnings.isEmpty(), "valid values were reported: ${warnings.map { it.message.formattedMessage }}")
     }
 }
