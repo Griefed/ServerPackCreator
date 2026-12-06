@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.scheduling
 
 import de.griefed.serverpackcreator.api.settings.WebserviceConfig
 import de.griefed.serverpackcreator.app.web.WebService
+import de.griefed.serverpackcreator.app.web.shippedProperties
 import de.griefed.serverpackcreator.app.web.reset.ResetService
 import de.griefed.serverpackcreator.app.web.reset.ResetTimer
 import io.mockk.mockk
@@ -88,19 +89,6 @@ class ResetScheduleWiringTest {
             .filterIsInstance<CronTask>()
             .map { task -> task.expression }
 
-    /**
-     * The shipped `serverpackcreator.properties`, copied out of the classpath. `-api`'s jar and its other artefacts can
-     * each carry a copy; they must agree, or there is no single shipped default to test against.
-     */
-    private fun shippedProperties(): File {
-        val shipped = javaClass.classLoader.getResources("serverpackcreator.properties").toList()
-            .filter { url -> !url.toString().contains("/resources/test/") }
-        val contents = shipped.map { url -> url.openStream().use { it.readBytes() } }
-        assertTrue(contents.isNotEmpty(), "no shipped serverpackcreator.properties on the classpath")
-        assertTrue(contents.all { it.contentEquals(contents.first()) }, "the shipped copies differ: $shipped")
-        return tempDir.resolve("shipped-serverpackcreator.properties").toFile().apply { writeBytes(contents.first()) }
-    }
-
     @Test
     fun aDisabledResetIsNeitherCreatedNorValidated() {
         start(
@@ -142,7 +130,7 @@ class ResetScheduleWiringTest {
     fun theConditionSeesTheShippedDefault() {
         val userHome = tempDir.resolve("user-home").toFile().apply { mkdirs() }
         val locations = WebService.configLocationArgument(
-            shippedProperties(), tempDir.resolve("overrides.properties").toFile(), userHome
+            shippedProperties(tempDir), tempDir.resolve("overrides.properties").toFile(), userHome
         )
 
         start(locations).use { context ->
@@ -160,7 +148,7 @@ class ResetScheduleWiringTest {
             "${WebserviceConfig.RESET_ENABLED_KEY}=true\n${WebserviceConfig.RESET_SCHEDULE_KEY}=0 15 3 * * *\n"
         )
         val locations = WebService.configLocationArgument(
-            shippedProperties(), tempDir.resolve("overrides.properties").toFile(), userHome
+            shippedProperties(tempDir), tempDir.resolve("overrides.properties").toFile(), userHome
         )
 
         start(locations).use { context ->

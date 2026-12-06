@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web
 import de.griefed.serverpackcreator.app.web.index.DeclaredIndexCreator
 import de.griefed.serverpackcreator.app.web.index.IndexStore
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
+import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
 import de.griefed.serverpackcreator.app.web.migration.MigrationStore
 import de.griefed.serverpackcreator.app.web.migration.RunConfigurationListMigration
 import de.griefed.serverpackcreator.app.web.migration.RunConfigurationListMigrationRunner
@@ -183,6 +184,25 @@ internal class WebServiceContextTest {
         Assertions.assertEquals(1, registrations.size, "MaintenanceFilter registrations: $registrations")
         Assertions.assertEquals(listOf("/*"), registrations.single().urlPatterns.toList())
         Assertions.assertEquals(MaintenanceFilter.ORDER, registrations.single().order)
+    }
+
+    /**
+     * The upload limit filter must be in the servlet chain for every path, right behind the maintenance filter: an
+     * upload refused for maintenance must not use up a slot, and nothing that parses a body may run before it.
+     */
+    @Test
+    fun theUploadLimitFilterIsRegisteredForEveryPathRightBehindTheMaintenanceFilter() {
+        val registrations = context.getBeansOfType(FilterRegistrationBean::class.java).values
+        val limit = registrations.filter { it.filter is UploadLimitFilter }
+        Assertions.assertEquals(1, limit.size, "UploadLimitFilter registrations: $limit")
+        Assertions.assertEquals(listOf("/*"), limit.single().urlPatterns.toList())
+        Assertions.assertEquals(MaintenanceFilter.ORDER + 1, limit.single().order)
+        Assertions.assertEquals(
+            emptyList<Any>(),
+            registrations.filter { it.order in MaintenanceFilter.ORDER..limit.single().order && it !in limit }
+                .filter { it.filter !is MaintenanceFilter },
+            "a filter sits between the maintenance filter and the upload limit"
+        )
     }
 
     /**

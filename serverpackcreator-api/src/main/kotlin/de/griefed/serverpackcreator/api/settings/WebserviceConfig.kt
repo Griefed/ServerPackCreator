@@ -24,8 +24,8 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 
 /**
  * Settings-group for the web-service side of ServerPackCreator: the MongoDB database-URI with legacy-value
- * migration and scheme-normalization, plus the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs.
- * ApiProperties remains the facade through which consumers access these values.
+ * migration and scheme-normalization, the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs, and
+ * the per-address upload limit. ApiProperties remains the facade through which consumers access these values.
  */
 class WebserviceConfig(private val store: PropertyStore) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
@@ -88,6 +88,17 @@ class WebserviceConfig(private val store: PropertyStore) {
          * is `true`.
          */
         const val RESET_SCHEDULE_KEY = "de.griefed.serverpackcreator.spring.schedules.reset"
+
+        /**
+         * Property-key switching the webservice's per-address upload limit off. Only `false` does; see
+         * [uploadLimitEnabled].
+         */
+        const val UPLOAD_LIMIT_ENABLED_KEY = "de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled"
+
+        /**
+         * Property-key holding how many uploads one client address may make in any trailing hour.
+         */
+        const val UPLOAD_LIMIT_HOURLY_KEY = "de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit"
     }
 
     /**
@@ -114,6 +125,16 @@ class WebserviceConfig(private val store: PropertyStore) {
      * Fallback cron-schedule for the webservice's reset: midnight.
      */
     val fallbackResetSchedule = "0 0 0 * * *"
+
+    /**
+     * Fallback for whether the webservice limits uploads per client address: on.
+     */
+    val fallbackUploadLimitEnabled = true
+
+    /**
+     * Fallback number of uploads one client address may make in any trailing hour.
+     */
+    val fallbackUploadLimitHourly = 5
 
     /**
      * URI of the MongoDB-database used by the webservice. Reading migrates legacy SQLite- or
@@ -207,6 +228,24 @@ class WebserviceConfig(private val store: PropertyStore) {
         get() = store.acquire(RESET_SCHEDULE_KEY, fallbackResetSchedule)
         set(value) {
             store.define(RESET_SCHEDULE_KEY, value)
+        }
+
+    /**
+     * Whether the webservice limits uploads per client address, stored under [UPLOAD_LIMIT_ENABLED_KEY].
+     */
+    var uploadLimitEnabled: Boolean
+        get() = fallbackUploadLimitEnabled
+        set(value) {
+            store.setBool(UPLOAD_LIMIT_ENABLED_KEY, value)
+        }
+
+    /**
+     * How many uploads one client address may make in any trailing hour, stored under [UPLOAD_LIMIT_HOURLY_KEY].
+     */
+    var uploadLimitHourly: Int
+        get() = fallbackUploadLimitHourly
+        set(value) {
+            store.setInt(UPLOAD_LIMIT_HOURLY_KEY, value)
         }
 
     /**
