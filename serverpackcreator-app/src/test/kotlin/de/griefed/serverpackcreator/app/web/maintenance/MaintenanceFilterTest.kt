@@ -20,24 +20,17 @@
 package de.griefed.serverpackcreator.app.web.maintenance
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import jakarta.servlet.FilterChain
-import jakarta.servlet.ServletInputStream
-import jakarta.servlet.ServletRequest
-import jakarta.servlet.ServletResponse
+import de.griefed.serverpackcreator.app.web.RecordingChain
+import de.griefed.serverpackcreator.app.web.UntouchableRequest
 import jakarta.servlet.http.HttpServletRequest
-import jakarta.servlet.http.HttpServletRequestWrapper
-import jakarta.servlet.http.Part
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
-import java.io.BufferedReader
 import java.time.Duration
-import java.util.Enumeration
 
 /**
  * [MaintenanceFilter] refuses an upload or a generation request that arrives during maintenance before anything reads
@@ -50,29 +43,6 @@ import java.util.Enumeration
 class MaintenanceFilterTest {
     private val gate = MaintenanceGate()
     private val filter = MaintenanceFilter(gate, ObjectMapper())
-
-    /** Records whether, and with what, the rest of the chain was reached. */
-    private class RecordingChain : FilterChain {
-        var request: ServletRequest? = null
-        var response: ServletResponse? = null
-
-        override fun doFilter(request: ServletRequest, response: ServletResponse) {
-            this.request = request
-            this.response = response
-        }
-    }
-
-    /** A request that fails the test as soon as anything reads its body or its parameters. */
-    private class UntouchableRequest(delegate: HttpServletRequest) : HttpServletRequestWrapper(delegate) {
-        override fun getInputStream(): ServletInputStream = fail("the body was read")
-        override fun getReader(): BufferedReader = fail("the body was read")
-        override fun getParameter(name: String?): String = fail("a parameter was read, which parses the body")
-        override fun getParameterMap(): MutableMap<String, Array<String>> = fail("the parameters were read")
-        override fun getParameterNames(): Enumeration<String> = fail("the parameters were read")
-        override fun getParameterValues(name: String?): Array<String> = fail("a parameter was read")
-        override fun getParts(): MutableCollection<Part> = fail("the multipart body was parsed")
-        override fun getPart(name: String?): Part = fail("the multipart body was parsed")
-    }
 
     private fun request(method: String, uri: String, configure: (MockHttpServletRequest) -> Unit = {}) =
         UntouchableRequest(MockHttpServletRequest(method, uri).also(configure))
@@ -93,6 +63,7 @@ class MaintenanceFilterTest {
         assertNull(chain.request, "a refused request reached the servlet, where its multipart body is parsed")
         assertEquals(503, response.status)
         assertEquals(MaintenanceRefusal.RETRY_AFTER_SECONDS.toString(), response.getHeader("Retry-After"))
+        assertEquals("*", response.getHeader("Access-Control-Allow-Origin"), "a browser on another origin cannot read the refusal")
         assertNull(response.errorMessage, "sendError forwards to /error, and ErrorRedirect answers with a ProblemDetail")
         assertTrue(response.contentType.orEmpty().startsWith("application/json"), "content type ${response.contentType}")
         val body = ObjectMapper().readTree(response.contentAsString)

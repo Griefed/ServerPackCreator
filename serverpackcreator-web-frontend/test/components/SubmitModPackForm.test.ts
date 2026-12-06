@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import SubmitModPackForm from '@/components/SubmitModPackForm.vue'
+import { uploadAllowanceStore } from '@/stores/upload-allowance-store'
 
 // Mock the axios boot-module so mounting the form never touches the network. The store imports
 // `settings`; the form imports `modpacks`/`runConfigs`/`versions`. All resolve with empty-ish,
-// well-shaped payloads so setup()/mounted() complete without firing error notifications.
+// well-shaped payloads so setup()/mounted() complete without firing error notifications; the upload
+// allowance answers with five of five left.
 vi.mock('@/boot/axios', () => ({
   settings: {
     get: vi.fn(() =>
@@ -20,7 +22,14 @@ vi.mock('@/boot/axios', () => ({
       })
     )
   },
-  modpacks: { get: vi.fn(() => Promise.resolve({ data: [] })), postForm: vi.fn(() => Promise.resolve({ data: {} })) },
+  modpacks: {
+    get: vi.fn((url: string) => Promise.resolve({
+      data: url === 'upload/allowance'
+        ? { enabled: true, limit: 5, remaining: 5, resetsAt: null, retryAfterSeconds: null }
+        : []
+    })),
+    postForm: vi.fn(() => Promise.resolve({ data: {} }))
+  },
   runConfigs: { get: vi.fn(() => Promise.resolve({ data: [] })) },
   versions: {
     get: vi.fn(() =>
@@ -207,5 +216,78 @@ describe('SubmitModPackForm', () => {
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Upload failed: Modpack already exists. See Modpack ID: mp-1' })
     )
+  })
+
+  // --- upload allowance --------------------------------------------------------------------------
+
+  /** The upload button, and the file field's wrapper, whose class says whether QFile is disabled. */
+  function uploadControls(wrapper: Awaited<ReturnType<typeof mountForm>>) {
+    return {
+      button: wrapper.find('button[type="submit"]'),
+      field: wrapper.find('.q-file')
+    }
+  }
+
+  it('asks for the upload allowance when it opens', async () => {
+    const { modpacks } = await import('@/boot/axios')
+
+    await mountForm()
+
+    expect(modpacks.get).toHaveBeenCalledWith('upload/allowance')
+  })
+
+  it('offers no upload while the allowance is used up', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.get).mockImplementation((url?: string) => Promise.resolve({
+      data: url === 'upload/allowance'
+        ? { enabled: true, limit: 5, remaining: 0, resetsAt: '2027-03-27T12:30:00Z', retryAfterSeconds: 600 }
+        : []
+    }))
+
+    const wrapper = await mountForm()
+
+    const { button, field } = uploadControls(wrapper)
+    expect(button.attributes('disabled'), 'the upload button is still enabled').toBeDefined()
+    expect(field.classes()).toContain('q-field--disabled')
+  })
+
+  it('a refusal for the limit takes the upload off offer for the time it names', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockRejectedValueOnce({
+      message: 'Request failed with status code 429',
+      response: {
+        status: 429,
+        data: {
+          message: 'Upload limit reached: one address may upload 5 modpacks per hour. Try again in 10 minutes.',
+          success: false, modPackId: null, runConfigId: null, serverPackId: null, status: 'ERROR',
+          rejection: 'HOURLY_LIMIT', retryAfterSeconds: 600
+        }
+      }
+    })
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'Upload failed: Upload limit reached: one address may upload 5 modpacks per hour. Try again in 10 minutes.'
+    }))
+    expect(uploadAllowanceStore().exhausted).toBe(true)
+    expect(uploadControls(wrapper).button.attributes('disabled')).toBeDefined()
+  })
+
+  it('asks for the allowance again after an upload that got no response', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    // Tomcat reads at most 2 MiB of a body it refused early, then closes the connection, and a browser that is still
+    // sending then usually never sees the answer: the allowance route is what says whether the limit was the reason.
+    vi.mocked(modpacks.postForm).mockRejectedValueOnce(new Error('Network Error'))
+    const wrapper = await mountForm()
+    vi.mocked(modpacks.get).mockClear()
+
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    expect(modpacks.get).toHaveBeenCalledWith('upload/allowance')
   })
 })

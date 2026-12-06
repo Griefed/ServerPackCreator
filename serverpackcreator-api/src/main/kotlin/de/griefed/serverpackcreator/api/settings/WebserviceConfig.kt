@@ -24,8 +24,8 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 
 /**
  * Settings-group for the web-service side of ServerPackCreator: the MongoDB database-URI with legacy-value
- * migration and scheme-normalization, plus the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs.
- * ApiProperties remains the facade through which consumers access these values.
+ * migration and scheme-normalization, the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs, and
+ * the per-address upload limit. ApiProperties remains the facade through which consumers access these values.
  */
 class WebserviceConfig(private val store: PropertyStore) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
@@ -88,6 +88,17 @@ class WebserviceConfig(private val store: PropertyStore) {
          * is `true`.
          */
         const val RESET_SCHEDULE_KEY = "de.griefed.serverpackcreator.spring.schedules.reset"
+
+        /**
+         * Property-key switching the webservice's per-address upload limit off. Only `false` does; see
+         * [uploadLimitEnabled].
+         */
+        const val UPLOAD_LIMIT_ENABLED_KEY = "de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled"
+
+        /**
+         * Property-key holding how many uploads one client address may make in any trailing hour.
+         */
+        const val UPLOAD_LIMIT_HOURLY_KEY = "de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit"
     }
 
     /**
@@ -114,6 +125,16 @@ class WebserviceConfig(private val store: PropertyStore) {
      * Fallback cron-schedule for the webservice's reset: midnight.
      */
     val fallbackResetSchedule = "0 0 0 * * *"
+
+    /**
+     * Fallback for whether the webservice limits uploads per client address: on.
+     */
+    val fallbackUploadLimitEnabled = true
+
+    /**
+     * Fallback number of uploads one client address may make in any trailing hour.
+     */
+    val fallbackUploadLimitHourly = 5
 
     /**
      * URI of the MongoDB-database used by the webservice. Reading migrates legacy SQLite- or
@@ -207,6 +228,46 @@ class WebserviceConfig(private val store: PropertyStore) {
         get() = store.acquire(RESET_SCHEDULE_KEY, fallbackResetSchedule)
         set(value) {
             store.define(RESET_SCHEDULE_KEY, value)
+        }
+
+    /**
+     * Whether the webservice limits uploads per client address, stored under [UPLOAD_LIMIT_ENABLED_KEY]. Only `false`
+     * switches it off: a typo must leave a security control on, so any other value keeps it on and is logged.
+     */
+    var uploadLimitEnabled: Boolean
+        get() {
+            val value = store.acquire(UPLOAD_LIMIT_ENABLED_KEY, fallbackUploadLimitEnabled.toString()).trim()
+            if (value.equals("false", ignoreCase = true)) {
+                return false
+            }
+            if (!value.equals("true", ignoreCase = true)) {
+                log.warn("$UPLOAD_LIMIT_ENABLED_KEY is neither true nor false: '$value'. Uploads stay limited.")
+            }
+            return true
+        }
+        set(value) {
+            store.setBool(UPLOAD_LIMIT_ENABLED_KEY, value)
+        }
+
+    /**
+     * How many uploads one client address may make in any trailing hour, stored under [UPLOAD_LIMIT_HOURLY_KEY]. A value
+     * that is not a whole number of at least 1 falls back to [fallbackUploadLimitHourly] and is logged.
+     */
+    var uploadLimitHourly: Int
+        get() {
+            val value = store.acquire(UPLOAD_LIMIT_HOURLY_KEY, fallbackUploadLimitHourly.toString()).trim()
+            val limit = value.toIntOrNull()
+            if (limit == null || limit < 1) {
+                log.warn(
+                    "$UPLOAD_LIMIT_HOURLY_KEY must be a whole number of at least 1, not '$value'. " +
+                            "Allowing $fallbackUploadLimitHourly uploads per hour."
+                )
+                return fallbackUploadLimitHourly
+            }
+            return limit
+        }
+        set(value) {
+            store.setInt(UPLOAD_LIMIT_HOURLY_KEY, value)
         }
 
     /**

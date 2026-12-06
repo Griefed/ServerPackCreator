@@ -156,6 +156,16 @@ out="$(run_init SPC_LOG_LEVEL=INFO)"
 assert_no_match "neither reset key is written without its variable" \
   'spring\.reset\.enabled|spring\.schedules\.reset' "${out}"
 
+echo "=== Case 7: the upload limit's two variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_UPLOAD_IP_RESTRICTION_ENABLED=false SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT=12)"
+assert_line "SPC_UPLOAD_IP_RESTRICTION_ENABLED switches the limit" \
+  'de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=false' "${out}"
+assert_line "SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT carries the limit" \
+  'de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=12' "${out}"
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "neither upload-limit key is written without its variable" \
+  'upload-ip-restriction' "${out}"
+
 echo
 echo "===================================="
 echo " passed: ${passed}   failed: ${failed}"

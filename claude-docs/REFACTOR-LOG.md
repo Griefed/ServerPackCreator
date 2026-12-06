@@ -5662,3 +5662,77 @@ Stage 3 of the brief. Base: `develop` after the stage 2 merge.
   running (the cancellation path is unit-tested), and a reset of a real deployment with bind-mounted storage.
 - **Open:** B61 (the description's `required` lists). For the maintainer to decide: whether the GUI's webservice
   settings should expose the reset's two properties beside the three schedules it already shows.
+
+## 2026-12-06 — a per-address upload limit, and the allowance the upload page reads (`claude-upload-limit`)
+
+Stage 4 of the brief. Base: `develop` after the stage 3 merge.
+
+- **The limit** (`upload-ip-restriction.enabled`, default `true`; `upload-ip-restriction.hourly-limit`, default `5`):
+  at most that many admitted uploads per client address in any trailing hour, each counting from its admission until
+  it is exactly an hour old. A slot is never handed back, not even when the controller then turns the upload down.
+  Default 7 taken. Only `false` disables, and anything unrecognised keeps the limit on with a WARN, the mirror of the
+  reset's "only `true` enables": a typo must not switch a security control off. An invalid hourly limit falls back to
+  5 with a WARN. `WebserviceConfig` decides both, and the limiter reads Spring's resolved values through it, so the
+  accessors and the limiter cannot disagree.
+- **Enforcement point.** `UploadLimitFilter`, a plain servlet filter right behind the maintenance filter, refuses
+  before multipart parsing: 429, `Retry-After`, and a `ZipResponse` with the new `rejection` (`HOURLY_LIMIT`) and
+  `retryAfterSeconds`, both left out of the JSON when null, which a characterization of the three existing upload
+  answers holds. It writes through `EarlyRefusal`, the maintenance filter's routing and writer moved out by a
+  behaviour-preserving refactor first. An unreachable database refuses with 503 rather than admitting unchecked: the
+  upload would fail on the same database a moment later, and admitting unchecked is the one outcome that defeats the
+  limit.
+- **Identity.** The container's resolved remote address, never `X-Forwarded-For` read by hand. An IPv4-mapped IPv6
+  address counts as IPv4, any other IPv6 address as its /64 in RFC 5952 form, and nothing is resolved. Default 8
+  taken (the raw address with a TTL, a privacy note in HELP.md) and default 9 (no trusted-proxies property; HELP.md
+  names `server.request.header.forwarded.strategy` and Tomcat's `server.tomcat.remoteip.internal-proxies`, the Boot 4.2
+  names, read from the metadata). The one-time WARN fires on the first upload the enabled limiter counts from a
+  loopback or private peer while forwarded-header handling is off; "a limited request" was read as one the limiter
+  counts, which includes every refused one. Whether the handling is off is decided as Boot 4.2 decides it (the
+  strategy, the deprecated strategy, the cloud platform), read out of `ForwardedHeaderStrategy` and
+  `ServerPropertyAdapters` with `javap`.
+- **Store.** One `UploadAdmission` per admission with `@Indexed(expireAfter = "1h")`, created by
+  `DeclaredIndexCreator`; every count filters by time itself, strictly after `now - 1h`, and admission times are
+  truncated to the millisecond so that boundary survives a round trip. One in-process lock per key over 64 stripes,
+  enough for the single instance, and the constraint a second instance would break is written down. The collection is
+  on the reset's `KEEP` list.
+- **Preflight.** `GET /api/v2/modpacks/upload/allowance` answers `enabled`, `limit`, `remaining`, `resetsAt` and, while
+  nothing is left, `retryAfterSeconds`, so the page needs no clock offset. The page asks when it opens, after every
+  upload and after every failure (a 429's own `retryAfterSeconds` is taken from its body), disables the file field
+  and the button while nothing is left, says when in minutes and then seconds, and asks again only once that time has
+  come; a failed request offers the upload. The scanner's ban state extends the same response.
+- **Found on the way, fixed in its own commit:** the maintenance filter's 503 from stage 3 and the new 429 and 503 were
+  unreadable to a browser on another origin, because a filter's response never reaches Spring's CORS handling while
+  the routes declare `@CrossOrigin("*")`. `EarlyRefusal` now sets the header, held to the controller's annotation. The
+  Modpacks help topic, which lacked the reset's 503, now shows it beside the 429.
+- **Pin-first:** the characterization first (green, its teeth shown by a mutation), then two goals as red `test(web)`
+  commits with their seams stubbed (36 and 17 red, each read for why, the vacuous ones named), each followed by its
+  `feat(web)`; the CORS fix as one `fix(web)` commit whose pin was observed red first (8 cases). Mutations that turn
+  the limiter's guards red again: the lock removed (32 of 32 concurrent uploads admitted in memory, 14 of 16 against
+  the embedded `mongod`), the millisecond truncation removed, and the check moved into a `HandlerInterceptor` (still
+  429, but `resolveMultipart` had already run).
+- **Measurements:** tests 2547 → 2601 (28 skipped as before), Mongo-backed 18 → 22, all executed; Dokka without a warning; Vitest 71 → 85 in 20 files; compiler warnings 32 on `develop` and 32 here, the
+  identical set (`--rerun-tasks`, diffed; `develop`'s tree is byte-identical to the stage 3 branch the base list was
+  taken on); the s6 script test 14 → 17 (case 7 observed red first, 15 passed and 2 failed).
+- **Real runtime**, the boot jar in web mode on JDK 25 against a local `mongod`, limit 2: started in 1.1 s; an
+  accepted upload (200) and a duplicate (400) both admitted, the third refused with 429, `Retry-After: 3600` and the
+  JSON body; a 50 MiB upload refused after curl had sent 0.8 MiB of it, with and without `Expect: 100-continue`;
+  `X-Forwarded-For` from 127.0.0.1 ignored while the handling is off; still refused after a restart; with
+  `server.request.header.forwarded.strategy=web-server`, `X-Forwarded-For: 203.0.113.9` admitted twice and then
+  refused, an IPv6 /64 admitted on its own key, and 127.0.0.1 still refused; the WARN once per process while the
+  handling is off and never while it is on; no ERROR in the log.
+- **Real browser** (Chrome, the same backend): through the Quasar dev server a 50 MiB upload the page still believed
+  allowed was refused with 429 after Chrome had sent 1.65 MB of it, in 24 ms, and the page showed the reason and the
+  banner and disabled the upload. Same-origin against Tomcat itself, Chrome received the 429 for every size tried,
+  1 MiB to 200 MiB, after at most 4.1 MB; on loopback Tomcat's close after swallowing 2 MiB still lets the answer
+  through. The dev server's proxy reached the backend through `localhost`, which resolved to `::1`, so the browser
+  counted as `::/64` and curl to 127.0.0.1 separately; one machine on both protocols is counted once per protocol
+  (documented). Cross-origin, the refusal read as status 0 before the CORS fix and as 429 with its body after it.
+- **Release replay:** `develop..claude-upload-limit`, 9 commits → **minor** (two `feat(web)`, one `fix(web)`);
+  cumulative from 9.5.1 → **major**, 10.0.0.
+- **Could not run here:** a browser over a real network link, where the answer to an early refusal may be lost to
+  the connection reset (on loopback it never was; the response-less path is covered by Vitest only); the Docker image
+  with the new s6 lines (the script itself ran in the production base image); a real reverse proxy in front (the
+  forwarded handling was exercised with `X-Forwarded-For` from 127.0.0.1 and `strategy=web-server`); and cloud
+  platform detection beyond `spring.main.cloud-platform`.
+- **Open, for the maintainer:** whether the GUI's webservice settings should expose the limit's two properties beside
+  the reset's, the question stage 3 already left open.

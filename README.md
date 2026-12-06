@@ -631,6 +631,8 @@ You may edit the following properties inside the `serverpackcreator.properties` 
 | `de.griefed.serverpackcreator.spring.schedules.versions.refresh`       | Time when the version-refresh operation runs.                                                                                        |
 | `de.griefed.serverpackcreator.spring.reset.enabled`                    | `true` deletes every modpack, server pack and record on the reset schedule. Off by default; see HELP.md, *Resetting the Webservice*. |
 | `de.griefed.serverpackcreator.spring.schedules.reset`                  | Time when the reset runs, while it is enabled.                                                                                       |
+| `de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled`    | Whether uploads are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Uploads*.              |
+| `de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit` | How many uploads one address may make in any hour, `5` by default.                                                                 |
 | `spring.servlet.multipart.max-file-size`                               | In combination with the property below, this sets the maximum upload size of modpacks.                                               |
 | `spring.servlet.multipart.max-request-size`                            | See above.                                                                                                                           |
 | `de.griefed.serverpackcreator.configuration.directories.mustinclude`   | Directories which must be included in a server pack, if they are present in a modpack.                                               |
@@ -751,6 +753,8 @@ You may edit the following container-properties if you wish to change some parts
 | `SPC_SCHEDULE_VERSIONS_REFRESH`               | Time when the version-refresh operation runs.                                                                                        |
 | `SPC_RESET_ENABLED`                           | `true` deletes every modpack, server pack and record on `SPC_SCHEDULE_RESET`. Off by default; see HELP.md, *Resetting the Webservice*. |
 | `SPC_SCHEDULE_RESET`                          | Time when the reset runs, while it is enabled.                                                                                       |
+| `SPC_UPLOAD_IP_RESTRICTION_ENABLED`           | Whether uploads are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Uploads*.              |
+| `SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT`      | How many uploads one address may make in any hour, `5` by default.                                                                   |
 | `SPC_MAX_UPLOAD_SIZE`                         | This sets the maximum upload size of modpacks.                                                                                       |
 | `SPC_CONFIGURATION_DIRECTORIES_MUSTINCLUDE`   | Directories which must be included in a server pack, if they are present in a modpack.                                               |
 | `SPC_CONFIGURATION_DIRECTORIES_SHOULDEXCLUDE` | Directories which should be excluded from a server pack.                                                                             |
