@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web.upload
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.api.settings.WebserviceConfig
 import de.griefed.serverpackcreator.app.web.WebService
+import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
 import de.griefed.serverpackcreator.app.web.shippedProperties
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -54,6 +55,9 @@ class UploadLimitWiringTest {
     class LimitOnly {
         @Bean
         fun uploadAdmissionStore(): UploadAdmissionStore = InMemoryAdmissionStore()
+
+        @Bean
+        fun uploadBanStore(): UploadBanStore = InMemoryBanStore()
 
         @Bean
         fun objectMapper(): ObjectMapper = ObjectMapper()

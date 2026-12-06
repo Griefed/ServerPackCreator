@@ -23,10 +23,12 @@ import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
+import de.griefed.serverpackcreator.app.web.scan.UploadScreening
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
 import de.griefed.serverpackcreator.app.web.storage.StorageException
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
+import jakarta.servlet.http.HttpServletRequest
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.io.FileSystemResource
@@ -52,7 +54,8 @@ class ModPackController @Autowired constructor(
     private val modpackService: ModPackService,
     private val runConfigurationService: RunConfigurationService,
     private val taskExecutionServiceImpl: TaskExecutionServiceImpl,
-    private val maintenanceGate: MaintenanceGate
+    private val maintenanceGate: MaintenanceGate,
+    private val uploadScreening: UploadScreening
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
 
@@ -108,7 +111,8 @@ class ModPackController @Autowired constructor(
         @RequestParam("modloaderVersion") modloaderVersion: String,
         @RequestParam("startArgs") startArgs: String,
         @RequestParam("clientMods") clientMods: String,
-        @RequestParam("whiteListMods") whiteListMods: String
+        @RequestParam("whiteListMods") whiteListMods: String,
+        request: HttpServletRequest
     ): ResponseEntity<ZipResponse> = maintenanceGate.runUnlessClosed {
         storeUpload(file, minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods)
     } ?: MaintenanceRefusal.entity()

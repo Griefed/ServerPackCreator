@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @CrossOrigin(origins = ["*"])
 @RequestMapping("/api/v2/modpacks/upload")
-class UploadAllowanceController(private val limiter: UploadLimiter) {
+class UploadAllowanceController(private val limiter: UploadLimiter, private val bans: UploadBans) {
 
     /** The asking address's allowance, counted under the same key an upload from it would count against. */
     @GetMapping("/allowance", produces = [MediaType.APPLICATION_JSON_VALUE])

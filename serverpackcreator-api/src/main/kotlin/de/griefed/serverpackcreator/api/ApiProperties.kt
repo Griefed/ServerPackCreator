@@ -182,6 +182,20 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     val fallbackWebserviceUploadLimitEnabled: Boolean get() = webserviceConfig.fallbackUploadLimitEnabled
     /** How many uploads one client address may make in any trailing hour. */
     val fallbackWebserviceUploadLimitHourly: Int get() = webserviceConfig.fallbackUploadLimitHourly
+    /** Whether the web backend scans uploads with ClamAV. */
+    val fallbackWebserviceScanEnabled: Boolean get() = webserviceConfig.fallbackScanEnabled
+    /** The host clamd listens on. */
+    val fallbackWebserviceScanHost: String get() = webserviceConfig.fallbackScanHost
+    /** The TCP port clamd listens on. */
+    val fallbackWebserviceScanPort: Int get() = webserviceConfig.fallbackScanPort
+    /** How many seconds one scan may take in total. */
+    val fallbackWebserviceScanTimeoutSeconds: Int get() = webserviceConfig.fallbackScanTimeoutSeconds
+    /** Whether an upload proceeds unscanned while clamd cannot be reached. */
+    val fallbackWebserviceScanFailOpen: Boolean get() = webserviceConfig.fallbackScanFailOpen
+    /** How many uploads are scanned at once. */
+    val fallbackWebserviceScanMaxConcurrent: Int get() = webserviceConfig.fallbackScanMaxConcurrent
+    /** Whether an address that uploaded a threat is barred for a day. */
+    val fallbackWebserviceBanUploaderIp: Boolean get() = webserviceConfig.fallbackBanUploaderIp
     /** Whether regenerating a pack updates the existing directory instead of creating a new one. */
     val fallbackUpdateServerPack: Boolean get() = generationConfig.fallbackUpdateServerPack
     private val trueFalseRegex = "^(true|false)$".toRegex()
@@ -736,6 +750,55 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         get() = webserviceConfig.uploadLimitHourly
         set(value) {
             webserviceConfig.uploadLimitHourly = value
+        }
+
+    /** Whether the webservice scans every upload with ClamAV. Facade for [WebserviceConfig.scanEnabled]. */
+    var webserviceScanEnabled: Boolean
+        get() = webserviceConfig.scanEnabled
+        set(value) {
+            webserviceConfig.scanEnabled = value
+        }
+
+    /** The host clamd listens on. Facade for [WebserviceConfig.scanHost]. */
+    var webserviceScanHost: String
+        get() = webserviceConfig.scanHost
+        set(value) {
+            webserviceConfig.scanHost = value
+        }
+
+    /** The TCP port clamd listens on. Facade for [WebserviceConfig.scanPort]. */
+    var webserviceScanPort: Int
+        get() = webserviceConfig.scanPort
+        set(value) {
+            webserviceConfig.scanPort = value
+        }
+
+    /** How many seconds one scan may take in total. Facade for [WebserviceConfig.scanTimeoutSeconds]. */
+    var webserviceScanTimeoutSeconds: Int
+        get() = webserviceConfig.scanTimeoutSeconds
+        set(value) {
+            webserviceConfig.scanTimeoutSeconds = value
+        }
+
+    /** Whether an upload proceeds unscanned while clamd cannot be reached. Facade for [WebserviceConfig.scanFailOpen]. */
+    var webserviceScanFailOpen: Boolean
+        get() = webserviceConfig.scanFailOpen
+        set(value) {
+            webserviceConfig.scanFailOpen = value
+        }
+
+    /** How many uploads are scanned at once. Facade for [WebserviceConfig.scanMaxConcurrent]. */
+    var webserviceScanMaxConcurrent: Int
+        get() = webserviceConfig.scanMaxConcurrent
+        set(value) {
+            webserviceConfig.scanMaxConcurrent = value
+        }
+
+    /** Whether an address that uploaded a threat is barred for a day. Facade for [WebserviceConfig.banUploaderIp]. */
+    var webserviceBanUploaderIp: Boolean
+        get() = webserviceConfig.banUploaderIp
+        set(value) {
+            webserviceConfig.banUploaderIp = value
         }
 
     /**

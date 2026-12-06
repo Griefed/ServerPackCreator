@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class UploadLimitFilter(
     private val limiter: UploadLimiter,
+    private val bans: UploadBans,
     private val forwardedHeadersHandled: Boolean,
     private val objectMapper: ObjectMapper
 ) : Filter {

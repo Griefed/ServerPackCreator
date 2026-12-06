@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.MockMvc
@@ -33,8 +34,10 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 class UploadAllowanceControllerTest {
     private val clock = MutableClock(on27th("12:00:00"))
     private val store = InMemoryAdmissionStore()
-    private val mockMvc: MockMvc =
-        MockMvcBuilders.standaloneSetup(UploadAllowanceController(UploadLimiter(true, 5, store, clock))).build()
+    private val banStore = InMemoryBanStore()
+    private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(
+        UploadAllowanceController(UploadLimiter(true, 5, store, clock), UploadBans(true, banStore, clock))
+    ).build()
 
     private fun askFrom(remoteAddress: String): Map<*, *> {
         val response = mockMvc.perform(
@@ -56,10 +59,21 @@ class UploadAllowanceControllerTest {
         assertEquals(
             mapOf(
                 "enabled" to true, "limit" to 5, "remaining" to 3,
-                "resetsAt" to "2027-03-27T12:30:00Z", "retryAfterSeconds" to null
+                "resetsAt" to "2027-03-27T12:30:00Z", "retryAfterSeconds" to null,
+                "banned" to false, "bannedUntil" to null
             ),
             allowance
         )
         assertEquals(2, store.records.size, "asking for the allowance used some of it")
+    }
+
+    @Test
+    fun aBannedAddressIsToldUntilWhen() {
+        banStore.ban("2001:db8:1:2::/64", on27th("18:00:00"))
+
+        val allowance = askFrom("2001:db8:1:2::9")
+
+        assertEquals(true, allowance["banned"])
+        assertEquals("2027-03-27T18:00:00Z", allowance["bannedUntil"])
     }
 }
