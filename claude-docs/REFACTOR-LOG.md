@@ -5802,6 +5802,10 @@ Stage 5 of the brief. Base: `develop` after the stage 4 merge.
   tells operators to raise the proxy's read timeout meanwhile.
 - **Release replay:** `develop..claude-clamav`, 7 commits → **minor** (two `feat(web)`); cumulative from 9.5.1,
   82 commits → **major**, 10.0.0.
+- **After the merge:** the gate's build with `--rerun-tasks` listed two compiler warnings in tests this stage added (an
+  unused return value in `ClamdClientTest`'s timing helper, a redundant `else` in `FakeClamd`), which the main-source
+  measurement cannot see. They were fixed in `test(web): drop the two compiler warnings the scan's tests added` and
+  merged again.
 - **Could not run here:**
   - a clamd on a production-like host, since the scan times are one core's;
   - a real CurseForge or Modrinth modpack (the stand-in is real jars, repeated past 907 MiB);
