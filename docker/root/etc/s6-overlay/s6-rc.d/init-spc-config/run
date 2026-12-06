@@ -47,6 +47,16 @@ if [[ -n ${SPC_SCHEDULE_RESET} ]];then
   echo "de.griefed.serverpackcreator.spring.schedules.reset=${SPC_SCHEDULE_RESET}" >> ${OVERRIDES}
 fi
 
+if [[ -n ${SPC_UPLOAD_IP_RESTRICTION_ENABLED} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled..."
+  echo "de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=${SPC_UPLOAD_IP_RESTRICTION_ENABLED}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit..."
+  echo "de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=${SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT}" >> ${OVERRIDES}
+fi
+
 # Host, port and database are the required trio; username and password are optional, because an
 # auth-less MongoDB is a legitimate setup. Spring Boot hands any non-null spring.mongodb.uri
 # straight to com.mongodb.ConnectionString, which rejects anything not prefixed mongodb:// - so a

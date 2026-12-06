@@ -158,7 +158,7 @@
         <q-item>
           <q-item-section>
             <q-file label-color="accent" filled bottom-slots v-model="file" label="Modpack ZIP" counter
-                    @rejected="onRejected" accept=".zip"
+                    @rejected="onRejected" accept=".zip" :disable="allowance.exhausted"
                     style="margin-right: 10px;" name="file">
               <template v-slot:file="{ file }">
                 <q-chip
@@ -199,7 +199,14 @@
 
         <q-item>
           <q-item-section>
-            <q-btn label="Upload & Submit" type="submit" color="primary" :disable="uploading" :loading="uploading"/>
+            <UploadAllowanceNotice/>
+          </q-item-section>
+        </q-item>
+
+        <q-item>
+          <q-item-section>
+            <q-btn label="Upload & Submit" type="submit" color="primary" :disable="uploading || allowance.exhausted"
+                   :loading="uploading"/>
           </q-item-section>
         </q-item>
       </q-form>
@@ -548,11 +555,14 @@
 import {defineComponent, ref} from 'vue';
 import {modpacks, runConfigs, versions} from '@/boot/axios';
 import {settingsStore} from '@/stores/setting-store';
+import {uploadAllowanceStore} from '@/stores/upload-allowance-store';
+import UploadAllowanceNotice from '@/components/UploadAllowanceNotice.vue';
 import {date, useQuasar, type QRejectedEntry} from 'quasar';
 import type {ModPack, RunConfiguration} from '@/types/api';
 
 export default defineComponent({
   name: 'SubmitModPackForm',
+  components: {UploadAllowanceNotice},
   computed: {
     date() {
       return date
@@ -561,6 +571,9 @@ export default defineComponent({
   setup() {
     const $q = useQuasar();
     const store = settingsStore();
+    // Asked before the upload control is offered; the store never rejects, a failure simply offers it.
+    const allowance = uploadAllowanceStore();
+    void allowance.refresh();
     store.refresh().catch(error => {
       $q.notify({
         timeout: 5000,
@@ -605,6 +618,7 @@ export default defineComponent({
     const zipSlideInfo = ['Not accepted: Only minecraft', 'Not accepted: Only overrides', 'Accepted.', 'Accepted.'];
     return {
       store,
+      allowance,
       file,
       minecraftVersion,
       modloader,
@@ -740,10 +754,18 @@ export default defineComponent({
         this.progress = 0;
         this.resetForm();
         this.delayedRegenPrep(response.data.modPackId, response.data.runConfigId);
+        void this.allowance.refresh();
       }).catch(error => {
         // A failure without a response (a network error, or a connection the server closed before
         // answering) has no `response`, so every read of the body goes through it optionally.
         const body = error.response?.data;
+        if (body?.rejection === 'HOURLY_LIMIT' && typeof body.retryAfterSeconds === 'number') {
+          this.allowance.refusedFor(body.retryAfterSeconds);
+        } else {
+          // Tomcat reads at most 2 MiB of a body it refused early and then closes the connection, so the browser
+          // may never see the answer: only the allowance says whether the limit was the reason.
+          void this.allowance.refresh();
+        }
         const message = body?.message ?? error.message;
         const suffix = body?.modPackId == null ? '' : ' See Modpack ID: ' + body.modPackId;
         this.$q.notify({

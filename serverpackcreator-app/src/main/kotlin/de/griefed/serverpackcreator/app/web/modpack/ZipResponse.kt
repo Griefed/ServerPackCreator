@@ -19,7 +19,12 @@
  */
 package de.griefed.serverpackcreator.app.web.modpack
 
-/** What an upload is answered with: whether it was accepted, why, and the ids of whatever it produced or matched. */
+import com.fasterxml.jackson.annotation.JsonInclude
+
+/**
+ * What an upload is answered with: whether it was accepted, why, and the ids of whatever it produced or matched. The
+ * last two fields appear only on a refusal that carries them, so every other answer keeps its shape.
+ */
 class ZipResponse(
     /** What to tell the user, whether or not the upload was accepted. */
     val message: String,
@@ -32,7 +37,13 @@ class ZipResponse(
     /** An already-generated server pack's id, when the upload turned out to be a duplicate. */
     val serverPackId: String?,
     /** The queue status the modpack starts in, or `null` when nothing was queued. */
-    val status: ModPackStatus?
+    val status: ModPackStatus?,
+    /** Why the upload was refused before it was read, or `null` when it was not. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val rejection: UploadRejection? = null,
+    /** Seconds until a refused upload may be retried, for a refusal that says so. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val retryAfterSeconds: Long? = null
 ) {
     /** Compares every field; this is a response body, so two responses are equal exactly when they say the same thing. */
     override fun equals(other: Any?): Boolean {
@@ -47,6 +58,8 @@ class ZipResponse(
         if (runConfigId != other.runConfigId) return false
         if (serverPackId != other.serverPackId) return false
         if (status != other.status) return false
+        if (rejection != other.rejection) return false
+        if (retryAfterSeconds != other.retryAfterSeconds) return false
 
         return true
     }
@@ -59,11 +72,13 @@ class ZipResponse(
         result = 31 * result + runConfigId.hashCode()
         result = 31 * result + serverPackId.hashCode()
         result = 31 * result + status.hashCode()
+        result = 31 * result + rejection.hashCode()
+        result = 31 * result + retryAfterSeconds.hashCode()
         return result
     }
 
     /** Every field, for a log line. */
     override fun toString(): String {
-        return "ZipResponse(message='$message', success=$success, modPackId=$modPackId, configId=$runConfigId, serverPackId=$serverPackId, status=$status)"
+        return "ZipResponse(message='$message', success=$success, modPackId=$modPackId, configId=$runConfigId, serverPackId=$serverPackId, status=$status, rejection=$rejection, retryAfterSeconds=$retryAfterSeconds)"
     }
 }
