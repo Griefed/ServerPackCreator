@@ -148,6 +148,58 @@ class UploadLimiterTest {
         assertEquals(emptyList<Pair<String, Instant>>(), store.records)
     }
 
+    /** Vacuous against a limiter that reports the whole allowance; it pins what a fresh address is told. */
+    @Test
+    fun aFreshAddressHasItsWholeAllowanceAndNothingThatResets() {
+        assertEquals(UploadAllowance(true, 5, 5, null, null), limiter().allowance(client))
+    }
+
+    @Test
+    fun theAllowanceCountsWhatIsUsedAndSaysWhenTheOldestStopsCounting() {
+        val limiter = limiter()
+        repeat(2) { limiter.admit(client) }
+        at("12:10:00")
+
+        assertEquals(UploadAllowance(true, 5, 3, "2027-03-27T12:55:00Z", null), limiter.allowance(client))
+    }
+
+    @Test
+    fun anExhaustedAllowanceSaysWhenTheNextUploadIsAdmitted() {
+        val limiter = limiter()
+        repeat(5) { limiter.admit(client) }
+        at("12:00:00")
+
+        assertEquals(UploadAllowance(true, 5, 0, "2027-03-27T12:55:00Z", 55 * 60), limiter.allowance(client))
+    }
+
+    @Test
+    fun anExhaustedAllowanceUnderALoweredLimitWaitsForEnoughToAgeOut() {
+        val generous = limiter(limit = 7)
+        for (minute in listOf("00", "05", "10", "15", "20", "25", "30")) {
+            at("12:$minute:00")
+            generous.admit(client)
+        }
+        at("12:40:00")
+
+        assertEquals(UploadAllowance(true, 5, 0, "2027-03-27T13:10:00Z", 30 * 60), limiter(limit = 5).allowance(client))
+    }
+
+    /** Vacuous against a limiter that never records; it pins that asking is free. */
+    @Test
+    fun askingForTheAllowanceUsesNoneOfIt() {
+        val limiter = limiter(limit = 1)
+
+        repeat(10) { limiter.allowance(client) }
+
+        assertEquals(emptyList<Pair<String, Instant>>(), store.records)
+        assertAdmitted(limiter.admit(client), "11:55:00, after asking ten times")
+    }
+
+    @Test
+    fun aDisabledLimitHasNoAllowanceToReport() {
+        assertEquals(UploadAllowance(false, null, null, null, null), limiter(enabled = false).allowance(client))
+    }
+
     @Test
     fun concurrentUploadsFromOneAddressAdmitExactlyTheLimit() {
         val slowStore = InMemoryAdmissionStore(readDelay = Duration.ofMillis(20))

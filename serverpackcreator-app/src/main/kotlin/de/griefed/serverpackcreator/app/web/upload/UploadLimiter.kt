@@ -64,6 +64,10 @@ class UploadLimiter(
         }
     }
 
+    /** [clientKey]'s allowance right now, without using any of it. */
+    fun allowance(clientKey: String): UploadAllowance =
+        UploadAllowance(enabled, hourlyLimit, hourlyLimit, null, null)
+
     /** What [admit] decided. */
     sealed interface Admission {
         /** The upload was admitted and counts against its client key from now on. */
