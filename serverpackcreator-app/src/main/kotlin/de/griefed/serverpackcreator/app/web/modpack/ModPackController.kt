@@ -28,6 +28,8 @@ import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfi
 import de.griefed.serverpackcreator.app.web.storage.StorageException
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
+import de.griefed.serverpackcreator.app.web.upload.ClientKey
+import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
 import jakarta.servlet.http.HttpServletRequest
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.beans.factory.annotation.Autowired
@@ -95,8 +97,10 @@ class ModPackController @Autowired constructor(
 
     /**
      * Accept an uploaded archive. A hash-identical upload is recognised and answered with the existing modpack
-     * rather than stored twice — the response says which case it was. Refused with 503 while maintenance runs: the
-     * body has been read by the time this runs, so an upload still arriving when maintenance began ends here.
+     * rather than stored twice — the response says which case it was. A valid upload is screened by the virus scan
+     * first, outside the maintenance gate because a scan can take minutes, under the client key the upload limit filter
+     * left on the request. Refused with 503 while maintenance runs: the body has been read by the time this runs, so an
+     * upload still arriving when maintenance began ends here.
      */
     @PostMapping(
         "/upload",
@@ -113,9 +117,33 @@ class ModPackController @Autowired constructor(
         @RequestParam("clientMods") clientMods: String,
         @RequestParam("whiteListMods") whiteListMods: String,
         request: HttpServletRequest
-    ): ResponseEntity<ZipResponse> = maintenanceGate.runUnlessClosed {
-        storeUpload(file, minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods)
-    } ?: MaintenanceRefusal.entity()
+    ): ResponseEntity<ZipResponse> {
+        // Deliberately NOT file.bytes.isEmpty(): size == 0L already answers that, and getBytes()
+        // materialises the whole upload as a ByteArray -- with max-file-size at 5000MB that is an
+        // OutOfMemoryError on every large upload, since a Java array cannot exceed about 2 GB.
+        if (file.size == 0L ||
+            minecraftVersion.isEmpty() ||
+            modloader.isEmpty() ||
+            modloaderVersion.isEmpty()
+        ) {
+            val zipResponse = ZipResponse(
+                message = "Invalid ZIP-file, Minecraft version, Modloader or Modloader version configuration.",
+                success = false,
+                modPackId = null,
+                runConfigId = null,
+                serverPackId = null,
+                status = ModPackStatus.ERROR
+            )
+            return ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+                .body(zipResponse)
+        }
+        val clientKey = request.getAttribute(UploadLimitFilter.CLIENT_KEY_ATTRIBUTE) as? String
+            ?: ClientKey.of(request.remoteAddr)
+        uploadScreening.screen(file, clientKey)?.let { refusal -> return refusal }
+        return maintenanceGate.runUnlessClosed {
+            storeUpload(file, minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods)
+        } ?: MaintenanceRefusal.entity()
+    }
 
     private fun storeUpload(
         file: MultipartFile,
@@ -127,25 +155,6 @@ class ModPackController @Autowired constructor(
         whiteListMods: String
     ): ResponseEntity<ZipResponse> {
         var zipResponse: ZipResponse
-        // Deliberately NOT file.bytes.isEmpty(): size == 0L already answers that, and getBytes()
-        // materialises the whole upload as a ByteArray -- with max-file-size at 5000MB that is an
-        // OutOfMemoryError on every large upload, since a Java array cannot exceed about 2 GB.
-        if (file.size == 0L ||
-            minecraftVersion.isEmpty() ||
-            modloader.isEmpty() ||
-            modloaderVersion.isEmpty()
-        ) {
-            zipResponse = ZipResponse(
-                message = "Invalid ZIP-file, Minecraft version, Modloader or Modloader version configuration.",
-                success = false,
-                modPackId = null,
-                runConfigId = null,
-                serverPackId = null,
-                status = ModPackStatus.ERROR
-            )
-            return ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
-                .body(zipResponse)
-        }
         val runConfig = runConfigurationService.createRunConfig(
             minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods
         )

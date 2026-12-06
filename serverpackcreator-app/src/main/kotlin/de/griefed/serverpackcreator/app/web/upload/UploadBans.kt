@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web.upload
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /**
  * Upload bans: an address that uploaded a threat may not upload again for [DURATION]. Switched off, nothing creates or
@@ -35,10 +36,23 @@ class UploadBans(
 ) {
 
     /** When [clientKey]'s ban ends, while it is banned; `null` otherwise, and always while bans are off. */
-    fun bannedUntil(clientKey: String): Instant? = null
+    fun bannedUntil(clientKey: String): Instant? = if (enabled) store.bannedUntil(clientKey, now()) else null
 
     /** Bans [clientKey] for [DURATION] and returns when the ban ends; `null`, and nothing stored, while bans are off. */
-    fun ban(clientKey: String): Instant? = null
+    fun ban(clientKey: String): Instant? {
+        if (!enabled) {
+            return null
+        }
+        val until = now().plus(DURATION)
+        store.ban(clientKey, until)
+        return until
+    }
+
+    /** Whole seconds from now until [instant], rounded up so a client never retries early, and never less than one. */
+    fun secondsUntil(instant: Instant): Long = wholeSecondsRoundedUp(Duration.between(now(), instant))
+
+    /** The current instant to the millisecond, the precision MongoDB keeps. */
+    private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
     /** How long a ban lasts. */
     companion object {

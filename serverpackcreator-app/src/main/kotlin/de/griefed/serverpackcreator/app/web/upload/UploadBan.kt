@@ -19,17 +19,23 @@
  */
 package de.griefed.serverpackcreator.app.web.upload
 
+import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 import org.springframework.data.mongodb.core.mapping.FieldType
 import org.springframework.data.mongodb.core.mapping.MongoId
 import java.time.Instant
 
-/** A ban on uploads from one client key, which ends at [until]. */
+/**
+ * A ban on uploads from one client key, which ends at [until]. MongoDB's TTL monitor removes it then; that is
+ * housekeeping only, since every check compares [until] with the time itself.
+ */
 @Document
 class UploadBan(
-    /** The banned key, from [ClientKey]. */
+    /** The banned key, from [ClientKey]; one ban per key. */
+    @Indexed(unique = true)
     val clientKey: String,
-    /** When the ban ends. */
+    /** When the ban ends, and so when its document expires. */
+    @Indexed(expireAfter = "0s")
     val until: Instant
 ) {
     /** The document id, assigned by MongoDB. */

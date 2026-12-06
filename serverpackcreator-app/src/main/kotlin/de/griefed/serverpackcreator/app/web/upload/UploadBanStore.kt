@@ -20,6 +20,9 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
 import org.springframework.stereotype.Component
 import java.time.Instant
 
@@ -37,8 +40,17 @@ interface UploadBanStore {
 @Component
 class MongoUploadBanStore(private val mongoTemplate: MongoTemplate) : UploadBanStore {
 
-    override fun bannedUntil(clientKey: String, now: Instant): Instant? = null
+    override fun bannedUntil(clientKey: String, now: Instant): Instant? =
+        mongoTemplate.findOne(
+            Query(Criteria.where("clientKey").`is`(clientKey).and("until").gt(now)),
+            UploadBan::class.java
+        )?.until
 
     override fun ban(clientKey: String, until: Instant) {
+        mongoTemplate.upsert(
+            Query(Criteria.where("clientKey").`is`(clientKey)),
+            Update().set("until", until),
+            UploadBan::class.java
+        )
     }
 }

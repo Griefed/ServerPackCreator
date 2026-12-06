@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.scan
 
 import de.griefed.serverpackcreator.app.web.modpack.ZipResponse
 import de.griefed.serverpackcreator.app.web.upload.UploadBans
+import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.http.ResponseEntity
 import org.springframework.web.multipart.MultipartFile
 
@@ -35,6 +36,37 @@ class UploadScreening(
     private val failOpen: Boolean
 ) {
 
-    /** `null` when [file], uploaded from [clientKey], may be stored; otherwise the answer refusing it. */
-    fun screen(file: MultipartFile, clientKey: String): ResponseEntity<ZipResponse>? = null
+    /**
+     * `null` when [file], uploaded from [clientKey], may be stored; otherwise the answer refusing it. The signature a
+     * threat matched is logged with the client key and never put in the answer.
+     */
+    fun screen(file: MultipartFile, clientKey: String): ResponseEntity<ZipResponse>? =
+        when (val outcome = scanner.scan(file)) {
+            ScanOutcome.Clean -> null
+            is ScanOutcome.Threat -> {
+                val bannedUntil = bans.ban(clientKey)
+                val ban = if (bannedUntil == null) "" else " Uploads from it are barred until $bannedUntil."
+                log.warn("Discarded an upload from $clientKey: ClamAV found ${outcome.signature}.$ban")
+                ScanRefusal.threat(bannedUntil)
+            }
+            is ScanOutcome.NotScannable -> {
+                log.warn("ClamAV could not scan an upload from $clientKey in full (${outcome.reason}). It was refused.")
+                ScanRefusal.notScannable()
+            }
+            is ScanOutcome.Unavailable -> if (failOpen) {
+                log.warn(
+                    "ClamAV gave no answer (${outcome.reason}). The upload from $clientKey is stored unscanned, " +
+                            "as the scan's fail-open setting allows."
+                )
+                null
+            } else {
+                log.warn("ClamAV gave no answer (${outcome.reason}). The upload from $clientKey was refused.")
+                ScanRefusal.unavailable()
+            }
+        }
+
+    /** The screening's logger, where every refusal and every unscanned upload is reported. */
+    companion object {
+        private val log by lazy { cachedLoggerOf(UploadScreening::class.java) }
+    }
 }

@@ -36,7 +36,25 @@ sealed interface ScanOutcome {
 
     /** Reading clamd's replies. */
     companion object {
-        /** The outcome clamd's [reply] to an `INSTREAM` means. */
-        fun of(reply: String): ScanOutcome = Unavailable("not read: $reply")
+        private val MATCH = Regex("^stream: (\\S.*) FOUND$")
+
+        /**
+         * The outcome clamd's [reply] to an `INSTREAM` means. A `Heuristics.*` name is clamd reporting what it could not
+         * scan in full (with `AlertExceedsMax` and `AlertEncrypted` on), never a signature.
+         */
+        fun of(reply: String): ScanOutcome {
+            if (reply == "stream: OK") {
+                return Clean
+            }
+            val match = MATCH.matchEntire(reply)
+            if (match != null) {
+                val name = match.groupValues[1]
+                return if (name.startsWith("Heuristics.")) NotScannable(name) else Threat(name)
+            }
+            if (reply.endsWith(" ERROR") && reply.contains("size limit exceeded")) {
+                return NotScannable(reply)
+            }
+            return Unavailable("unexpected reply: '$reply'")
+        }
     }
 }

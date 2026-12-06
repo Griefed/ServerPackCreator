@@ -298,49 +298,59 @@ class WebserviceConfig(private val store: PropertyStore) {
 
     /** Whether every upload is scanned by ClamAV before it is stored, stored under [SCAN_ENABLED_KEY]. */
     var scanEnabled: Boolean
-        get() = fallbackScanEnabled
+        get() = exactBoolean(SCAN_ENABLED_KEY, fallbackScanEnabled, "Uploads stay unscanned.")
         set(value) {
             store.setBool(SCAN_ENABLED_KEY, value)
         }
 
     /** The host clamd listens on, stored under [SCAN_HOST_KEY]. */
     var scanHost: String
-        get() = fallbackScanHost
+        get() = store.acquire(SCAN_HOST_KEY, fallbackScanHost).trim()
         set(value) {
             store.define(SCAN_HOST_KEY, value)
         }
 
     /** The TCP port clamd listens on, stored under [SCAN_PORT_KEY]. */
     var scanPort: Int
-        get() = fallbackScanPort
+        get() = wholeNumber(SCAN_PORT_KEY, fallbackScanPort, 1..65535, "Using port $fallbackScanPort.")
         set(value) {
             store.setInt(SCAN_PORT_KEY, value)
         }
 
     /** How many seconds one scan may take in total, the transfer included, stored under [SCAN_TIMEOUT_KEY]. */
     var scanTimeoutSeconds: Int
-        get() = fallbackScanTimeoutSeconds
+        get() = wholeNumber(
+            SCAN_TIMEOUT_KEY, fallbackScanTimeoutSeconds, 1..Int.MAX_VALUE,
+            "Allowing $fallbackScanTimeoutSeconds seconds per scan."
+        )
         set(value) {
             store.setInt(SCAN_TIMEOUT_KEY, value)
         }
 
     /** Whether an upload proceeds unscanned while clamd cannot be reached, stored under [SCAN_FAIL_OPEN_KEY]. */
     var scanFailOpen: Boolean
-        get() = fallbackScanFailOpen
+        get() = exactBoolean(
+            SCAN_FAIL_OPEN_KEY, fallbackScanFailOpen, "Uploads are refused while clamd cannot be reached."
+        )
         set(value) {
             store.setBool(SCAN_FAIL_OPEN_KEY, value)
         }
 
     /** How many uploads are scanned at once, stored under [SCAN_CONCURRENCY_KEY]. */
     var scanMaxConcurrent: Int
-        get() = fallbackScanMaxConcurrent
+        get() = wholeNumber(
+            SCAN_CONCURRENCY_KEY, fallbackScanMaxConcurrent, 1..Int.MAX_VALUE,
+            "Scanning $fallbackScanMaxConcurrent uploads at once."
+        )
         set(value) {
             store.setInt(SCAN_CONCURRENCY_KEY, value)
         }
 
     /** Whether an address that uploaded a threat is barred for a day, stored under [BAN_UPLOADER_KEY]. */
     var banUploaderIp: Boolean
-        get() = fallbackBanUploaderIp
+        get() = exactBoolean(
+            BAN_UPLOADER_KEY, fallbackBanUploaderIp, "An address that uploads a threat is barred for a day."
+        )
         set(value) {
             store.setBool(BAN_UPLOADER_KEY, value)
         }

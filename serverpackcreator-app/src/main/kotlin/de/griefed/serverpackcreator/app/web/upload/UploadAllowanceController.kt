@@ -26,13 +26,17 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-/** The read-only side of the upload limit: how many more uploads the asking address may make. */
+/** The read-only side of the upload limit: how many more uploads the asking address may make, and whether it is banned. */
 @RestController
 @CrossOrigin(origins = ["*"])
 @RequestMapping("/api/v2/modpacks/upload")
 class UploadAllowanceController(private val limiter: UploadLimiter, private val bans: UploadBans) {
 
-    /** The asking address's allowance, counted under the same key an upload from it would count against. */
+    /** The asking address's allowance and ban, under the same key an upload from it would count against. */
     @GetMapping("/allowance", produces = [MediaType.APPLICATION_JSON_VALUE])
-    fun allowance(request: HttpServletRequest): UploadAllowance = limiter.allowance(ClientKey.of(request.remoteAddr))
+    fun allowance(request: HttpServletRequest): UploadAllowance {
+        val clientKey = ClientKey.of(request.remoteAddr)
+        val bannedUntil = bans.bannedUntil(clientKey)
+        return limiter.allowance(clientKey).copy(banned = bannedUntil != null, bannedUntil = bannedUntil?.toString())
+    }
 }

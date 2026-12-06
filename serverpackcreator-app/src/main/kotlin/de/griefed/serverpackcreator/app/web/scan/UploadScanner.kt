@@ -20,7 +20,10 @@
 package de.griefed.serverpackcreator.app.web.scan
 
 import org.springframework.web.multipart.MultipartFile
+import java.io.IOException
 import java.time.Duration
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 
 /** Scans one uploaded file. */
 fun interface FileScanner {
@@ -36,9 +39,30 @@ class UploadScanner(
     /** Whether uploads are scanned at all; a disabled scanner reports every upload clean without contacting clamd. */
     val enabled: Boolean,
     private val client: ClamdClient,
-    maxConcurrent: Int,
+    private val maxConcurrent: Int,
     private val slotWait: Duration
 ) : FileScanner {
+    private val slots = Semaphore(maxConcurrent, true)
 
-    override fun scan(file: MultipartFile): ScanOutcome = ScanOutcome.Clean
+    override fun scan(file: MultipartFile): ScanOutcome {
+        if (!enabled) {
+            return ScanOutcome.Clean
+        }
+        val started = try {
+            slots.tryAcquire(slotWait.toMillis(), TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return ScanOutcome.Unavailable("interrupted while waiting for a free scan")
+        }
+        if (!started) {
+            return ScanOutcome.Unavailable("all $maxConcurrent scans are busy")
+        }
+        try {
+            return file.inputStream.use { stream -> ScanOutcome.of(client.scan(stream)) }
+        } catch (ex: IOException) {
+            return ScanOutcome.Unavailable(ex.message ?: ex.javaClass.simpleName)
+        } finally {
+            slots.release()
+        }
+    }
 }

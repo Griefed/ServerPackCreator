@@ -19,8 +19,18 @@
  */
 package de.griefed.serverpackcreator.app.web.scan
 
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.io.IOException
 import java.io.InputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
 import java.time.Duration
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * clamd's `INSTREAM` command over TCP: `zINSTREAM\0`, the stream in chunks each prefixed by its length as four
@@ -34,14 +44,110 @@ class ClamdClient(
 ) {
 
     /** clamd's reply to [input], without the NUL that ends it, for example `stream: OK`. */
-    fun scan(input: InputStream): String = ""
+    fun scan(input: InputStream): String = exchange("zINSTREAM") { socket, output ->
+        val buffer = ByteArray(CHUNK_BYTES)
+        var interrupted: IOException? = null
+        while (true) {
+            // clamd answers at once when a stream exceeds its StreamMaxLength, then closes: stop sending once it has.
+            if (socket.getInputStream().available() > 0) {
+                break
+            }
+            val read = input.read(buffer)
+            try {
+                if (read < 0) {
+                    output.writeInt(0)
+                    output.flush()
+                    break
+                }
+                output.writeInt(read)
+                output.write(buffer, 0, read)
+                output.flush()
+            } catch (ex: IOException) {
+                interrupted = ex
+                break
+            }
+        }
+        val reply = if (interrupted == null) {
+            readReply(socket)
+        } else {
+            // A refused stream ends in a broken pipe, with clamd's reason already waiting to be read.
+            try {
+                readReply(socket)
+            } catch (_: IOException) {
+                null
+            }
+        }
+        reply ?: throw (interrupted ?: IOException("clamd closed the connection without a reply"))
+    }
 
     /** Whether clamd answers `PING` with `PONG` within [timeout]. */
-    fun ping(): Boolean = false
+    fun ping(): Boolean = try {
+        exchange("zPING") { socket, output ->
+            output.flush()
+            readReply(socket) == "PONG"
+        }
+    } catch (_: IOException) {
+        // Unreachable, refused or silent: not answering is the answer.
+        false
+    }
 
-    /** How the stream is cut up. */
+    /** Opens a connection, sends [command] and hands both to [conversation], closing the socket once [timeout] runs out. */
+    private fun <T> exchange(command: String, conversation: (Socket, DataOutputStream) -> T): T {
+        val socket = Socket()
+        val deadline = DEADLINES.schedule({ socket.close() }, timeout.toMillis(), TimeUnit.MILLISECONDS)
+        try {
+            socket.soTimeout = timeout.toMillis().coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+            socket.connect(
+                InetSocketAddress(host, port),
+                timeout.toMillis().coerceIn(1, CONNECT_TIMEOUT.toMillis()).toInt()
+            )
+            val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), CHUNK_BYTES + Int.SIZE_BYTES))
+            output.write("$command\u0000".toByteArray(Charsets.US_ASCII))
+            return conversation(socket, output)
+        } catch (ex: IOException) {
+            if (deadline.isDone) {
+                throw SocketTimeoutException("clamd did not finish within $timeout").apply { initCause(ex) }
+            }
+            throw ex
+        } finally {
+            deadline.cancel(false)
+            socket.close()
+        }
+    }
+
+    /** The reply up to its NUL; `null` when clamd closed without sending anything. */
+    private fun readReply(socket: Socket): String? {
+        val input = BufferedInputStream(socket.getInputStream())
+        val reply = ByteArrayOutputStream()
+        while (true) {
+            val next = input.read()
+            if (next < 0) {
+                return if (reply.size() == 0) null else reply.toString(Charsets.US_ASCII)
+            }
+            if (next == 0) {
+                return reply.toString(Charsets.US_ASCII)
+            }
+            reply.write(next)
+            if (reply.size() > MAX_REPLY_BYTES) {
+                throw IOException("clamd's reply has no end")
+            }
+        }
+    }
+
+    /** How the stream is cut up, and the clocks every exchange runs against. */
     companion object {
         /** The most bytes one chunk carries, and so the most the client holds of an upload at once. */
         const val CHUNK_BYTES = 64 * 1024
+
+        /** clamd's replies are a line; anything longer is not one. */
+        private const val MAX_REPLY_BYTES = 4096
+
+        /** The longest a connection may take to open, whatever the scan's own timeout. */
+        private val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(10)
+
+        /** Closes the sockets of exchanges that ran out of time; cancelled deadlines leave its queue at once. */
+        private val DEADLINES = ScheduledThreadPoolExecutor(1) { task ->
+            Thread(task, "clamd-deadline").apply { isDaemon = true }
+        }.apply { removeOnCancelPolicy = true }
     }
 }

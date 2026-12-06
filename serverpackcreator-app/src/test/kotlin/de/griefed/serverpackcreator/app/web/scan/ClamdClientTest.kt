@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -126,6 +127,7 @@ class ClamdClientTest {
     }
 
     @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     fun aReplyLaterThanTheTimeoutEndsTheScanWithAnError() {
         clamd.behaviour = Behaviour.Reply("stream: OK", delay = Duration.ofSeconds(5))
 
@@ -135,6 +137,7 @@ class ClamdClientTest {
     }
 
     @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     fun aClamdThatStopsReadingCannotHoldTheScanPastTheTimeout() {
         clamd.behaviour = Behaviour.StopReading
 
