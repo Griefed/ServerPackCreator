@@ -131,10 +131,13 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   Do not replace it with the scheduler's single thread: the exclusion has to hold whatever the pool size.
 - **`MaintenanceFilter` refuses an arriving upload or generation request before multipart parsing**, registered for
   `/*` at `MaintenanceFilter.ORDER`, ahead of Spring's own filters. It decides on the container's normalised servlet
-  path, reads neither the body nor a parameter, writes 503 + `Retry-After` + a `ZipResponse` itself and never calls
-  `sendError` (whose `/error` forward `ErrorRedirect` would answer with a `ProblemDetail`), and passes everything else
-  through unwrapped. `MaintenanceFilterTest`'s request fails on any body or parameter read. A filter added after it
-  (the upload limiter) must keep all of those properties.
+  path, reads neither the body nor a parameter, writes 503 + `Retry-After` + a `ZipResponse` itself through
+  `EarlyRefusal` and never calls `sendError` (whose `/error` forward `ErrorRedirect` would answer with a
+  `ProblemDetail`), and passes everything else through unwrapped. `MaintenanceFilterTest`'s request fails on any body
+  or parameter read. `UploadLimitFilter` runs right behind it and keeps all of those properties.
+- **A refusal written by a filter never reaches Spring's CORS handling**, so `EarlyRefusal` sets the
+  `Access-Control-Allow-Origin` that `ModPackController`'s `@CrossOrigin` declares; `EarlyRefusalTest` reads the
+  annotation. Without it a browser on another origin sees status 0 instead of the refusal.
 - **The reset (`web/reset`, triggered by `web/scheduling/ResetSchedule`) wipes an allow-list, never "everything".**
   `ResetCollections.WIPE` and `.KEEP` must between them name every `@Document` class exactly once:
   `ResetCollectionsTest` scans the classpath and fails on an undecided one. Records that must survive a reset (the
@@ -162,6 +165,34 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
 - **`ResetScheduleWiringTest` boots a minimal application over `WebService.configLocationArgument`**, which is how
   it shows that the `@ConditionalOnProperty` sees the shipped default and a user-home override exactly as the
   `@Scheduled` placeholder does. Copy it for any new conditional schedule.
+
+## The upload limit (`web/upload`)
+
+- **`UploadLimitFilter` refuses an upload over the hourly limit before multipart parsing**, registered for `/*` at
+  `MaintenanceFilter.ORDER + 1`, so an upload refused for maintenance never uses a slot. `UploadLimitMultipartTest` is
+  the guard that the check sits before `resolveMultipart`: a counting resolver in a plain MVC context with the real
+  controller, and raw multipart requests, because **MockMvc's `multipart()` arrives already resolved and skips the
+  resolver**, which would let the guard pass whatever the order. An upload the controller then turns down keeps its
+  slot.
+- **The key is the container's resolved remote address, never `X-Forwarded-For` read by hand**, which anyone can send.
+  `ClientKey` reads an IPv4-mapped address as IPv4 and any other IPv6 address as its /64, and never resolves a name.
+  Behind a reverse proxy the container's forwarded-header handling has to be on
+  (`server.request.header.forwarded.strategy`). `ForwardedHeaderHandling` decides whether it is, as Boot 4.2 does
+  (strategy, deprecated strategy, cloud platform), and only to warn once about a loopback or private peer. **Never
+  exempt loopback**: behind a misconfigured proxy that switches the limit off for everyone.
+- **One `UploadAdmission` document per admitted upload, with a one-hour TTL from `@Indexed(expireAfter = "1h")`**, which
+  `UploadAdmissionIndexTest` holds equal to `UploadLimiter.WINDOW`. The TTL is housekeeping only: every count filters
+  by time itself, strictly after `now - WINDOW`, so an upload exactly an hour old no longer counts. Admission times are
+  truncated to the millisecond, the precision MongoDB keeps, or that boundary moves after a round trip.
+- **Check and record run under one in-process lock per key (64 stripes).** Enough for one instance; a second instance
+  sharing the database would need the check made atomic in MongoDB. Pinned with 32 concurrent uploads in memory and 16
+  against the embedded `mongod`.
+- **The settings are Spring's resolved values read through `WebserviceConfig`** (`UploadLimitConfiguration`), so the
+  accessors and the limiter cannot disagree: only `false` disables, and an invalid hourly limit falls back to 5 with a
+  WARN. The test properties carry `hourly-limit=1000`, high rather than off.
+- **An unreachable database refuses the upload with 503** rather than admitting it unchecked. The collection is on the
+  reset's `KEEP` list. `GET /api/v2/modpacks/upload/allowance` is read-only, feeds the upload page, and is where the
+  scanner's ban state is added.
 
 ## Indexes are created after startup, never during it
 

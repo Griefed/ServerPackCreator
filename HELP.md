@@ -924,6 +924,8 @@ de.griefed.serverpackcreator.spring.schedules.database.cleanup=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.files.cleanup=0 30 0 * * *
 de.griefed.serverpackcreator.spring.schedules.reset=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.versions.refresh=0 0 0 * * *
+de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=true
+de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=5
 de.griefed.serverpackcreator.versioncheck.prerelease=false
 de.griefed.serverpackcreator.serverpack.script.template.bat=
 de.griefed.serverpackcreator.serverpack.script.template.ps1=
@@ -974,6 +976,8 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.spring.schedules.files.cleanup          | Web-only. Cron-schedule at which checks are run and files from server pack generations are cleaned up.                                                                                 |
 | de.griefed.serverpackcreator.spring.schedules.reset                  | Web-only. Cron-schedule of the reset, default `0 0 0 * * *`. Read only while `spring.reset.enabled` is `true`; `-` means it never runs.                                                |
 | de.griefed.serverpackcreator.spring.schedules.versions.refresh       | Web-only. Cron-schedule at which the available Minecraft, Forge and Fabric versions are refreshed.                                                                                     |
+| de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled    | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many modpacks one address may upload in any hour. Only `false` switches it off. See [Limiting Uploads](#limiting-uploads). |
+| de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit | Web-only. How many uploads one address may make in any hour, default `5`. A value that is not a whole number of at least 1 falls back to `5`. |
 | de.griefed.serverpackcreator.versioncheck.prerelease                 | `true` or `false`. Whether to check for available pre-releases, too, when checking for updates.                                                                                        |
 | de.griefed.serverpackcreator.serverpack.script.template.bat          | Path to the default Batch-template used for start-script generation.                                                                                                                   |
 | de.griefed.serverpackcreator.serverpack.script.template.ps1          | Path to the default PowerShell-template used for start-script generation.                                                                                                              |
@@ -1118,6 +1122,66 @@ While the reset is enabled, an invalid schedule stops ServerPackCreator at start
 A schedule of `-` means the reset never runs.
 
 In the Docker image, the variables `SPC_RESET_ENABLED` and `SPC_SCHEDULE_RESET` set the two properties.
+
+## Limiting Uploads
+
+A webservice open to everyone can be flooded with uploads, so ServerPackCreator limits how many modpacks one address
+may upload: by default **five in any hour**. The limit is **on** by default, also on an installation upgraded from a
+version without it; set `de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=false` to switch it off.
+
+Each upload counts from the moment it is accepted until it is an hour old, so five uploads at 11:55 allow the next one
+at 12:55, not at 12:00. An upload counts even when it then fails, for example because it is not a valid modpack or is
+already stored.
+
+| Property                                                                 | Default | Meaning                                                                                                                              |
+|--------------------------------------------------------------------------|---------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled`      | `true`  | `false` switches the limit off. Any other value keeps it on and logs a warning.                                                      |
+| `de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit` | `5`     | How many uploads one address may make in any hour. A value that is not a whole number of at least 1 falls back to `5` and logs a warning. |
+
+Changes take effect on the next start. In the Docker image, the variables `SPC_UPLOAD_IP_RESTRICTION_ENABLED` and
+`SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT` set the two properties.
+
+An upload over the limit is refused before it is read, with `429 Too Many Requests`, a `Retry-After` header and a JSON
+body whose `rejection` is `HOURLY_LIMIT` and whose `retryAfterSeconds` says when the next upload is accepted. The web UI
+asks `GET /api/v2/modpacks/upload/allowance` for the remaining allowance before it offers an upload and shows how many
+uploads are left; while none are, it disables the upload and says when the next one is possible. If ServerPackCreator
+cannot reach its database, it refuses uploads with `503 Service Unavailable` rather than accepting them unchecked.
+
+### Addresses, and running behind a reverse proxy
+
+The limit counts the address the connection comes from, as the servlet container reports it. An IPv6 address counts as
+its /64, the block one subscriber is usually given, so changing the second half of the address does not get around the
+limit. An IPv4 address written as IPv6, such as `::ffff:203.0.113.7`, counts as the IPv4 address. A machine that reaches
+ServerPackCreator over both IPv4 and IPv6 is counted once per protocol.
+
+**Behind a reverse proxy, every connection comes from the proxy, so all users share one limit** unless the servlet
+container is told to read the client's address from the proxy's headers. ServerPackCreator never reads
+`X-Forwarded-For` itself, because anyone can send that header. Turn on the container's forwarded-header handling, which
+reads it only from proxies it trusts:
+
+```properties
+server.request.header.forwarded.strategy=web-server
+```
+
+Tomcat then trusts proxies on loopback and private addresses: `server.tomcat.remoteip.internal-proxies`, by default
+`10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`, `169.254.0.0/16`, `100.64.0.0/10`, `127.0.0.0/8`, `::1/128`,
+`fc00::/7` and `fe80::/10`. A proxy on any other address has to be added there. On a cloud platform Spring Boot
+detects, such as Kubernetes, the handling is already on.
+
+While the handling is off, the first upload that arrives from a loopback or private address logs a warning that all
+users may share one limit. The Docker compose files in this repository run without a proxy. Docker usually passes each
+client's own address through to the container, but its userland proxy and Docker Desktop connect from an internal
+address instead; that warning says when this happens.
+
+### Privacy
+
+To enforce the limit, ServerPackCreator stores one record per accepted upload in the `uploadAdmission` collection: the
+address it counted against (the full IPv4 address, or the IPv6 /64) and when the upload was accepted. Nothing else about
+the upload is in it. A record is deleted an hour after the upload; MongoDB removes expired records about once a minute.
+The records survive a restart and a reset, so neither hands out a fresh hour. While the limit is switched off, nothing
+is recorded.
+
+To lift someone's limit early, delete their records from the `uploadAdmission` collection, matching on `clientKey`.
 
 ## Keeping Data
 

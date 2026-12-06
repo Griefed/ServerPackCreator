@@ -20,6 +20,8 @@ settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved
 
 **Maintenance gate (web):** one `MaintenanceGate` serialises maintenance against the work it must not overlap, since `feat(web): a maintenance gate refuses uploads and generation requests with 503 and makes the cleanups wait`. The scheduled reset closes it; the cleanups and the upload and generation write sections run inside it; `MaintenanceFilter` refuses arriving uploads and generation requests before multipart parsing. The upload limiter and the scanner's ban build on the same filter chain. Detail in `serverpackcreator-app/CLAUDE.md`, *Maintenance*.
 
+**Upload limit (web):** at most `hourly-limit` uploads per client address in any trailing hour, on by default, since `feat(web): limit uploads per client address, five an hour by default`. `UploadLimitFilter` runs right behind the maintenance filter and refuses before multipart parsing; the key is the container's resolved address (IPv6 as its /64), one MongoDB document per admission with a one-hour TTL, every count filtered by time, one in-process lock per key. `GET /api/v2/modpacks/upload/allowance` feeds the upload page and is where the scanner's ban state goes. Both filters write refusals through `EarlyRefusal`, which carries the routes' CORS header. Detail in `serverpackcreator-app/CLAUDE.md`, *The upload limit*.
+
 **Current phase — 4 (frontend) complete; GUI structured-concurrency done.** Frontend 4a–4e: Vitest,
 settings-store `$q` decoupling, full TypeScript migration (all `src/` is TS, verified by
 `quasar build`), a Quasar component test harness (Vue Test Utils), and broadened component coverage
@@ -208,3 +210,15 @@ GUI-verified. **Next (optional):** broaden component-test coverage further.
   so the stub never matched: the call threw `MockKException` instead of returning the stubbed failure, and an existing
   test asserting only that the queue survived stayed green. Match every parameter (`any()` for the defaulted ones),
   and make the test observe that the stub was reached (a latch, a `verify`) before trusting what follows it.
+- **A response a servlet filter writes never reaches Spring's CORS handling.** The maintenance filter's 503 and the
+  upload limit's 429 carried no `Access-Control-Allow-Origin` although their route allows any origin, so a browser on
+  another origin saw status 0 where a same-origin page saw the reason. No unit test or `curl` could show it; a real
+  browser on a second origin did at once. A filter that answers a cross-origin route itself carries that route's CORS
+  header, held to the controller's annotation by a test that reads it.
+- **MockMvc's `multipart()` hands `DispatcherServlet` a request that is already resolved, so it skips the
+  `MultipartResolver` entirely.** A guard about what happens before multipart resolution has to send raw multipart
+  (`post` with a multipart content type and parts) and prove its spy was reached on the admitted path, or it passes
+  whatever the order is.
+- **Know which address a proxy connects from before reading a per-address result.** Through the Quasar dev server,
+  `localhost` resolved to `::1`, so the browser counted as `::/64` while `curl` to `127.0.0.1` counted separately,
+  and the first browser upload was admitted against a limit the shell had just used up.

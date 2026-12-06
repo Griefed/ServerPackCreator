@@ -178,6 +178,10 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     val fallbackWebserviceResetEnabled: Boolean get() = webserviceConfig.fallbackResetEnabled
     /** Cron expression for the web backend's reset. */
     val fallbackWebserviceResetSchedule: String get() = webserviceConfig.fallbackResetSchedule
+    /** Whether the web backend limits uploads per client address. */
+    val fallbackWebserviceUploadLimitEnabled: Boolean get() = webserviceConfig.fallbackUploadLimitEnabled
+    /** How many uploads one client address may make in any trailing hour. */
+    val fallbackWebserviceUploadLimitHourly: Int get() = webserviceConfig.fallbackUploadLimitHourly
     /** Whether regenerating a pack updates the existing directory instead of creating a new one. */
     val fallbackUpdateServerPack: Boolean get() = generationConfig.fallbackUpdateServerPack
     private val trueFalseRegex = "^(true|false)$".toRegex()
@@ -713,6 +717,25 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         get() = webserviceConfig.resetSchedule
         set(value) {
             webserviceConfig.resetSchedule = value
+        }
+
+    /**
+     * Whether the webservice limits uploads per client address. Facade for [WebserviceConfig.uploadLimitEnabled].
+     */
+    var webserviceUploadLimitEnabled: Boolean
+        get() = webserviceConfig.uploadLimitEnabled
+        set(value) {
+            webserviceConfig.uploadLimitEnabled = value
+        }
+
+    /**
+     * How many uploads one client address may make in any trailing hour. Facade for
+     * [WebserviceConfig.uploadLimitHourly].
+     */
+    var webserviceUploadLimitHourly: Int
+        get() = webserviceConfig.uploadLimitHourly
+        set(value) {
+            webserviceConfig.uploadLimitHourly = value
         }
 
     /**
