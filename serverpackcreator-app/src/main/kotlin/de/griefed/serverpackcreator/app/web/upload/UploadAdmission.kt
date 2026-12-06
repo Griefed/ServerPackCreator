@@ -19,17 +19,23 @@
  */
 package de.griefed.serverpackcreator.app.web.upload
 
+import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 import org.springframework.data.mongodb.core.mapping.FieldType
 import org.springframework.data.mongodb.core.mapping.MongoId
 import java.time.Instant
 
-/** One admitted upload: the client key it counted against and when it was admitted. */
+/**
+ * One admitted upload: the client key it counted against and when it was admitted. MongoDB's TTL monitor removes it an
+ * hour later; that is housekeeping only, since the monitor runs about once a minute and the limiter filters by time.
+ */
 @Document
 class UploadAdmission(
     /** The key the upload counted against, from [ClientKey]. */
+    @Indexed
     val clientKey: String,
-    /** When the upload was admitted. */
+    /** When the upload was admitted. Expires after [UploadLimiter.WINDOW], which `UploadAdmissionIndexTest` holds it to. */
+    @Indexed(expireAfter = "1h")
     val at: Instant
 ) {
     /** The document id, assigned by MongoDB. */

@@ -20,6 +20,8 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Component
 import java.time.Instant
 
@@ -37,8 +39,13 @@ interface UploadAdmissionStore {
 @Component
 class MongoUploadAdmissionStore(private val mongoTemplate: MongoTemplate) : UploadAdmissionStore {
 
-    override fun admittedAfter(clientKey: String, since: Instant): List<Instant> = emptyList()
+    override fun admittedAfter(clientKey: String, since: Instant): List<Instant> =
+        mongoTemplate.find(
+            Query(Criteria.where("clientKey").`is`(clientKey).and("at").gt(since)),
+            UploadAdmission::class.java
+        ).map { it.at }
 
     override fun record(clientKey: String, at: Instant) {
+        mongoTemplate.insert(UploadAdmission(clientKey, at))
     }
 }

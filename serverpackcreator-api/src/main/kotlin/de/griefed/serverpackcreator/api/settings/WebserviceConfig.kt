@@ -231,19 +231,41 @@ class WebserviceConfig(private val store: PropertyStore) {
         }
 
     /**
-     * Whether the webservice limits uploads per client address, stored under [UPLOAD_LIMIT_ENABLED_KEY].
+     * Whether the webservice limits uploads per client address, stored under [UPLOAD_LIMIT_ENABLED_KEY]. Only `false`
+     * switches it off: a typo must leave a security control on, so any other value keeps it on and is logged.
      */
     var uploadLimitEnabled: Boolean
-        get() = fallbackUploadLimitEnabled
+        get() {
+            val value = store.acquire(UPLOAD_LIMIT_ENABLED_KEY, fallbackUploadLimitEnabled.toString()).trim()
+            if (value.equals("false", ignoreCase = true)) {
+                return false
+            }
+            if (!value.equals("true", ignoreCase = true)) {
+                log.warn("$UPLOAD_LIMIT_ENABLED_KEY is neither true nor false: '$value'. Uploads stay limited.")
+            }
+            return true
+        }
         set(value) {
             store.setBool(UPLOAD_LIMIT_ENABLED_KEY, value)
         }
 
     /**
-     * How many uploads one client address may make in any trailing hour, stored under [UPLOAD_LIMIT_HOURLY_KEY].
+     * How many uploads one client address may make in any trailing hour, stored under [UPLOAD_LIMIT_HOURLY_KEY]. A value
+     * that is not a whole number of at least 1 falls back to [fallbackUploadLimitHourly] and is logged.
      */
     var uploadLimitHourly: Int
-        get() = fallbackUploadLimitHourly
+        get() {
+            val value = store.acquire(UPLOAD_LIMIT_HOURLY_KEY, fallbackUploadLimitHourly.toString()).trim()
+            val limit = value.toIntOrNull()
+            if (limit == null || limit < 1) {
+                log.warn(
+                    "$UPLOAD_LIMIT_HOURLY_KEY must be a whole number of at least 1, not '$value'. " +
+                            "Allowing $fallbackUploadLimitHourly uploads per hour."
+                )
+                return fallbackUploadLimitHourly
+            }
+            return limit
+        }
         set(value) {
             store.setInt(UPLOAD_LIMIT_HOURLY_KEY, value)
         }

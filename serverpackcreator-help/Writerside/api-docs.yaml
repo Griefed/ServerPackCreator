@@ -943,6 +943,17 @@ components:
           - GENERATING
           - GENERATED
           - ERROR
+        rejection:
+          type:
+          - string
+          - "null"
+          enum:
+          - HOURLY_LIMIT
+        retryAfterSeconds:
+          type:
+          - integer
+          - "null"
+          format: int64
     VersionMetaResponse:
       type: object
       properties:

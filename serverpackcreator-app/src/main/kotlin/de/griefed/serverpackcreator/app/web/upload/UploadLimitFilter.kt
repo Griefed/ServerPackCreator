@@ -20,27 +20,99 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import de.griefed.serverpackcreator.app.web.DatabaseAvailability
+import de.griefed.serverpackcreator.app.web.EarlyRefusal
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
 import jakarta.servlet.Filter
 import jakarta.servlet.FilterChain
 import jakarta.servlet.ServletRequest
 import jakarta.servlet.ServletResponse
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
+import org.apache.logging.log4j.kotlin.cachedLoggerOf
+import org.springframework.http.HttpMethod
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Refuses an upload whose client key has used up its hourly allowance, before the servlet container reads the body.
+ * Refuses an upload whose client key has used up its hourly allowance, before the servlet container reads the body:
+ * `DispatcherServlet` parses a multipart body before any interceptor or controller runs, and an upload may be gigabytes.
+ *
+ * The key comes from the container's resolved remote address, never from a forwarded header read here, which anyone can
+ * send; behind a reverse proxy the container's forwarded-header handling has to be on. Refusals are written through
+ * [EarlyRefusal], an unreachable database refuses rather than admits, and every other request, like every admitted
+ * upload, passes through unwrapped with the upload's key left in [CLIENT_KEY_ATTRIBUTE].
  */
 class UploadLimitFilter(
     private val limiter: UploadLimiter,
     private val forwardedHeadersHandled: Boolean,
     private val objectMapper: ObjectMapper
 ) : Filter {
+    private val sharedAddressReported = AtomicBoolean(false)
 
     override fun doFilter(request: ServletRequest, response: ServletResponse, chain: FilterChain) {
+        if (request is HttpServletRequest && response is HttpServletResponse && isUpload(request)) {
+            val clientKey = ClientKey.of(request.remoteAddr)
+            request.setAttribute(CLIENT_KEY_ATTRIBUTE, clientKey)
+            if (limiter.enabled) {
+                reportASharedAddress(request.remoteAddr)
+            }
+            val admission = try {
+                limiter.admit(clientKey)
+            } catch (ex: RuntimeException) {
+                reportUncheckedLimit(ex)
+                EarlyRefusal.write(
+                    response,
+                    objectMapper,
+                    UploadLimitRefusal.UNAVAILABLE_STATUS,
+                    UploadLimitRefusal.UNAVAILABLE_RETRY_AFTER_SECONDS,
+                    UploadLimitRefusal.unavailable()
+                )
+                return
+            }
+            if (admission is UploadLimiter.Admission.Rejected) {
+                EarlyRefusal.write(
+                    response,
+                    objectMapper,
+                    UploadLimitRefusal.OVER_LIMIT_STATUS,
+                    admission.retryAfterSeconds,
+                    UploadLimitRefusal.overLimit(limiter.hourlyLimit, admission.retryAfterSeconds)
+                )
+                return
+            }
+        }
         chain.doFilter(request, response)
+    }
+
+    private fun isUpload(request: HttpServletRequest): Boolean =
+        request.method == HttpMethod.POST.name() && EarlyRefusal.pathOf(request) == UPLOAD_PATH
+
+    /**
+     * Warns, once, that a loopback or private peer is counted while forwarded-header handling is off: behind a reverse
+     * proxy every user arrives from the proxy's address, so all of them would share one limit.
+     */
+    private fun reportASharedAddress(remoteAddress: String) {
+        if (!forwardedHeadersHandled && ClientKey.isLocal(remoteAddress) && sharedAddressReported.compareAndSet(false, true)) {
+            log.warn(
+                "Uploads are limited per client address, and $remoteAddress is a loopback or private address while " +
+                        "forwarded-header handling is off. If ServerPackCreator runs behind a reverse proxy, all users " +
+                        "may share one limit: set ${ForwardedHeaderHandling.STRATEGY_KEY} and make sure the container " +
+                        "trusts the proxy. This warning is shown once."
+            )
+        }
+    }
+
+    private fun reportUncheckedLimit(ex: RuntimeException) {
+        if (DatabaseAvailability.isUnreachable(ex)) {
+            log.warn("Database not reachable, so the upload limit could not be checked. The upload was refused.")
+        } else {
+            log.error("Could not check the upload limit. The upload was refused.", ex)
+        }
     }
 
     /** Where the filter sits, what it guards, and what it leaves on the request. */
     companion object {
+        private val log by lazy { cachedLoggerOf(UploadLimitFilter::class.java) }
+
         /** Right behind [MaintenanceFilter]: an upload refused for maintenance must not use up a slot. */
         const val ORDER = MaintenanceFilter.ORDER + 1
 

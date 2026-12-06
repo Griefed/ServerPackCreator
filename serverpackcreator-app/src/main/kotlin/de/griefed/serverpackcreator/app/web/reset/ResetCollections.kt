@@ -26,6 +26,7 @@ import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.task.ErrorEntry
 import de.griefed.serverpackcreator.app.web.task.QueueEvent
+import de.griefed.serverpackcreator.app.web.upload.UploadAdmission
 
 /**
  * Which stored documents a reset deletes and which it keeps. An explicit allow-list rather than "everything": every
@@ -44,6 +45,8 @@ object ResetCollections {
         QueueEvent::class.java
     )
 
-    /** Documents a reset must survive. */
-    val KEEP: List<Class<*>> = emptyList()
+    /** Documents a reset must survive: the upload limit's records, so a reset does not hand every address a new hour. */
+    val KEEP: List<Class<*>> = listOf(
+        UploadAdmission::class.java
+    )
 }

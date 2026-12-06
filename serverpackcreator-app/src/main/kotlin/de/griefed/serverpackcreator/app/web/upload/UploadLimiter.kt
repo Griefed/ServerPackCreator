@@ -21,10 +21,17 @@ package de.griefed.serverpackcreator.app.web.upload
 
 import java.time.Clock
 import java.time.Duration
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Admits at most [hourlyLimit] uploads per client key in any trailing hour: each upload counts from the moment it is
  * admitted until it is an hour old, and a slot is never handed back.
+ *
+ * Checking the count and recording the admission happen under one lock per key, so two uploads cannot both take the
+ * last slot. The lock is in-process, which is enough for the single instance ServerPackCreator runs as; a second
+ * instance sharing the database would need the check made atomic in the database instead.
  */
 class UploadLimiter(
     /** Whether uploads are limited at all; a disabled limiter admits everything and records nothing. */
@@ -35,8 +42,27 @@ class UploadLimiter(
     private val clock: Clock
 ) {
 
+    /** A fixed set of locks, picked by the key's hash, so memory stays bounded however many addresses upload. */
+    private val locks = Array(LOCK_STRIPES) { ReentrantLock() }
+
     /** Admits an upload counting against [clientKey], or says how long until one would be. */
-    fun admit(clientKey: String): Admission = Admission.Admitted
+    fun admit(clientKey: String): Admission {
+        if (!enabled) {
+            return Admission.Admitted
+        }
+        return locks[Math.floorMod(clientKey.hashCode(), LOCK_STRIPES)].withLock {
+            // MongoDB keeps milliseconds, so an admission is compared as it will read back.
+            val now = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+            val counted = store.admittedAfter(clientKey, now.minus(WINDOW)).sorted()
+            if (counted.size >= hourlyLimit) {
+                // The next slot frees when enough of the counted uploads have aged out to drop below the limit.
+                Admission.Rejected(Duration.between(now, counted[counted.size - hourlyLimit].plus(WINDOW)))
+            } else {
+                store.record(clientKey, now)
+                Admission.Admitted
+            }
+        }
+    }
 
     /** What [admit] decided. */
     sealed interface Admission {
@@ -50,9 +76,11 @@ class UploadLimiter(
         }
     }
 
-    /** The window uploads are counted in. */
+    /** The window uploads are counted in, and how the locks are spread. */
     companion object {
         /** How long an admitted upload counts against its client key. */
         val WINDOW: Duration = Duration.ofHours(1)
+
+        private const val LOCK_STRIPES = 64
     }
 }
