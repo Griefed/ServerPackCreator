@@ -716,6 +716,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ModPack"
+  /api/v2/modpacks/upload/allowance:
+    get:
+      tags:
+      - upload-allowance-controller
+      operationId: allowance
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadAllowance"
   /api/v2/modpacks/download/{id}:
     get:
       tags:
@@ -1233,6 +1245,30 @@ components:
           - "null"
         serverTime:
           type: string
+    UploadAllowance:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        limit:
+          type:
+          - integer
+          - "null"
+          format: int32
+        remaining:
+          type:
+          - integer
+          - "null"
+          format: int32
+        resetsAt:
+          type:
+          - string
+          - "null"
+        retryAfterSeconds:
+          type:
+          - integer
+          - "null"
+          format: int64
     ErrorEntry:
       type: object
       properties:

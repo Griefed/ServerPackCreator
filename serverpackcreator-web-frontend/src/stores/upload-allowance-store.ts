@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { modpacks } from '@/boot/axios'
 import type { UploadAllowance } from '@/types/api'
 
 interface UploadAllowanceState {
@@ -26,19 +27,34 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
   },
 
   actions: {
-    /** Asks the server for the allowance. */
+    /**
+     * Asks the server for the allowance. Never rejects: a failure offers uploads again, because the server enforces
+     * the limit whatever this says and must not be second-guessed into locking anybody out.
+     */
     async refresh(): Promise<void> {
-      return Promise.resolve()
+      try {
+        const response = await modpacks.get('upload/allowance')
+        this.apply(response.data)
+      } catch {
+        this.availableAt = null
+      }
     },
 
     /** Takes in an allowance the server reported. */
     apply(allowance: UploadAllowance) {
-      void allowance
+      this.enabled = allowance.enabled
+      this.limit = allowance.limit
+      this.remaining = allowance.remaining
+      this.availableAt = allowance.enabled && allowance.remaining === 0 && allowance.retryAfterSeconds !== null
+        ? Date.now() + allowance.retryAfterSeconds * 1000
+        : null
     },
 
     /** Records an upload refused for the limit, which may be retried after [retryAfterSeconds]. */
     refusedFor(retryAfterSeconds: number) {
-      void retryAfterSeconds
+      this.enabled = true
+      this.remaining = 0
+      this.availableAt = Date.now() + retryAfterSeconds * 1000
     }
   }
 })

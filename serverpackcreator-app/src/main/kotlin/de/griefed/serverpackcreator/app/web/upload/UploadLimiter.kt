@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.upload
 
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -51,12 +52,10 @@ class UploadLimiter(
             return Admission.Admitted
         }
         return locks[Math.floorMod(clientKey.hashCode(), LOCK_STRIPES)].withLock {
-            // MongoDB keeps milliseconds, so an admission is compared as it will read back.
-            val now = clock.instant().truncatedTo(ChronoUnit.MILLIS)
-            val counted = store.admittedAfter(clientKey, now.minus(WINDOW)).sorted()
+            val now = now()
+            val counted = counted(clientKey, now)
             if (counted.size >= hourlyLimit) {
-                // The next slot frees when enough of the counted uploads have aged out to drop below the limit.
-                Admission.Rejected(Duration.between(now, counted[counted.size - hourlyLimit].plus(WINDOW)))
+                Admission.Rejected(Duration.between(now, nextRelease(counted)))
             } else {
                 store.record(clientKey, now)
                 Admission.Admitted
@@ -65,8 +64,35 @@ class UploadLimiter(
     }
 
     /** [clientKey]'s allowance right now, without using any of it. */
-    fun allowance(clientKey: String): UploadAllowance =
-        UploadAllowance(enabled, hourlyLimit, hourlyLimit, null, null)
+    fun allowance(clientKey: String): UploadAllowance {
+        if (!enabled) {
+            return UploadAllowance(false, null, null, null, null)
+        }
+        val now = now()
+        val counted = counted(clientKey, now)
+        val remaining = maxOf(0, hourlyLimit - counted.size)
+        val release = if (counted.isEmpty()) null else nextRelease(counted)
+        val retryAfterSeconds = if (remaining == 0 && release != null) {
+            wholeSecondsRoundedUp(Duration.between(now, release))
+        } else {
+            null
+        }
+        return UploadAllowance(true, hourlyLimit, remaining, release?.toString(), retryAfterSeconds)
+    }
+
+    /** The current instant to the millisecond, the precision MongoDB keeps, so an admission compares as it reads back. */
+    private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+
+    /** When each of [clientKey]'s uploads that still count at [now] was admitted, oldest first. */
+    private fun counted(clientKey: String, now: Instant): List<Instant> =
+        store.admittedAfter(clientKey, now.minus(WINDOW)).sorted()
+
+    /**
+     * When one more upload becomes possible: while fewer than the limit count, when the oldest stops counting; otherwise
+     * when enough have stopped to drop below the limit.
+     */
+    private fun nextRelease(counted: List<Instant>): Instant =
+        counted[maxOf(0, counted.size - hourlyLimit)].plus(WINDOW)
 
     /** What [admit] decided. */
     sealed interface Admission {
@@ -76,7 +102,7 @@ class UploadLimiter(
         /** The upload was refused; another is admitted once [retryAfter] has passed. */
         data class Rejected(val retryAfter: Duration) : Admission {
             /** [retryAfter] in whole seconds, rounded up, and never less than one. */
-            val retryAfterSeconds: Long get() = maxOf(1L, (retryAfter.toMillis() + 999) / 1000)
+            val retryAfterSeconds: Long get() = wholeSecondsRoundedUp(retryAfter)
         }
     }
 
@@ -86,5 +112,8 @@ class UploadLimiter(
         val WINDOW: Duration = Duration.ofHours(1)
 
         private const val LOCK_STRIPES = 64
+
+        /** [duration] in whole seconds, rounded up so a client never retries early, and never less than one. */
+        private fun wholeSecondsRoundedUp(duration: Duration): Long = maxOf(1L, (duration.toMillis() + 999) / 1000)
     }
 }
