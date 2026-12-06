@@ -60,7 +60,7 @@ class UploadResponsesTest {
             .param("modloaderVersion", "47.2.0")
             .param("startArgs", "")
             .param("clientMods", "")
-            .param("whiteListMods", "") as MockMultipartHttpServletRequestBuilder
+            .param("whiteListMods", "")
 
     private fun runConfig(id: String) = RunConfiguration().apply { assignEntityId(this, id) }
 
