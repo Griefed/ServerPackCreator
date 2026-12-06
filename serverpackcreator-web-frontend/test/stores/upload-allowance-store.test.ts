@@ -12,7 +12,9 @@ vi.mock('@/boot/axios', () => ({
 const NOW = new Date('2027-03-27T12:00:00Z')
 
 /** An allowance as the server reports it, limited to five an hour unless a test says otherwise. */
-function allowance(fields: { enabled?: boolean, remaining?: number | null, retryAfterSeconds?: number | null } = {}) {
+function allowance(fields: {
+  enabled?: boolean, remaining?: number | null, retryAfterSeconds?: number | null, bannedUntil?: string
+} = {}) {
   const enabled = fields.enabled ?? true
   return {
     data: {
@@ -20,7 +22,9 @@ function allowance(fields: { enabled?: boolean, remaining?: number | null, retry
       limit: enabled ? 5 : null,
       remaining: fields.remaining ?? (enabled ? 5 : null),
       resetsAt: enabled ? '2027-03-27T12:30:00Z' : null,
-      retryAfterSeconds: fields.retryAfterSeconds ?? null
+      retryAfterSeconds: fields.retryAfterSeconds ?? null,
+      banned: fields.bannedUntil !== undefined,
+      bannedUntil: fields.bannedUntil ?? null
     }
   }
 }
@@ -94,6 +98,29 @@ describe('uploadAllowanceStore', () => {
     await store.refresh()
 
     expect(store.enabled).toBe(false)
+    expect(store.exhausted).toBe(false)
+  })
+
+  it('a banned address may upload again only once its ban ends', async () => {
+    vi.mocked(modpacks.get).mockResolvedValueOnce(allowance({ bannedUntil: '2027-03-28T12:00:00Z' }))
+    const store = uploadAllowanceStore()
+
+    await store.refresh()
+
+    expect(store.banned).toBe(true)
+    expect(store.exhausted).toBe(true)
+    expect(store.availableAt).toBe(Date.parse('2027-03-28T12:00:00Z'))
+  })
+
+  it('a ban the server no longer reports is lifted', async () => {
+    const store = uploadAllowanceStore()
+    store.bannedUntilAt('2027-03-28T12:00:00Z')
+    expect(store.banned, 'precondition: the ban was recorded').toBe(true)
+    vi.mocked(modpacks.get).mockResolvedValueOnce(allowance({ remaining: 3 }))
+
+    await store.refresh()
+
+    expect(store.banned).toBe(false)
     expect(store.exhausted).toBe(false)
   })
 })

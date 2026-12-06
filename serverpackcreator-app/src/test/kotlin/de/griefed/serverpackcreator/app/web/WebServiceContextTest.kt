@@ -22,6 +22,9 @@ package de.griefed.serverpackcreator.app.web
 import de.griefed.serverpackcreator.app.web.index.DeclaredIndexCreator
 import de.griefed.serverpackcreator.app.web.index.IndexStore
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
+import de.griefed.serverpackcreator.app.web.scan.UploadScanner
+import de.griefed.serverpackcreator.app.web.scan.UploadScreening
+import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
 import de.griefed.serverpackcreator.app.web.migration.MigrationStore
 import de.griefed.serverpackcreator.app.web.migration.RunConfigurationListMigration
@@ -214,5 +217,13 @@ internal class WebServiceContextTest {
         Assertions.assertNotNull(context.getBean(ResetService::class.java))
         Assertions.assertNotNull(context.getBean(ResetStore::class.java))
         Assertions.assertEquals(0, context.getBeanNamesForType(ResetSchedule::class.java).size)
+    }
+
+    /** The scan is wired whether or not it is on: the test configuration, like the shipped one, leaves it off. */
+    @Test
+    fun theScanIsWiredAndOffWhileBansAreOn() {
+        Assertions.assertNotNull(context.getBean(UploadScreening::class.java))
+        Assertions.assertFalse(context.getBean(UploadScanner::class.java).enabled)
+        Assertions.assertTrue(context.getBean(UploadBans::class.java).enabled)
     }
 }

@@ -10,7 +10,7 @@ When an item lands, delete it here and record it in `REFACTOR-LOG.md`.
 > repoints someone else's citation at the wrong item. `git log -S'B<n> —' -- claude-docs/BACKLOG.md` recovers
 > what any past ID meant, and is also how to find the highest one rather than trusting a number written here.
 
-Add the next item under a dated section, starting at **B62**.
+Add the next item under a dated section, starting at **B63**.
 
 > **FOUR IDS WERE REUSED, and they have been repaired — 2026-10-24.** The 2026-10-20 section issued B49, B50
 > and B51, all three of which the 2026-10-16 and 2026-10-17 sections already held, and B38 named two unrelated
@@ -35,6 +35,33 @@ per-line axis made the shim cost a whole Minecraft line and the placeholder was 
 see `REFACTOR-LOG.md`. **B39 and B40 are issued and gone** — the Qodana work, closed
 2026-09-21; B40 deliberately *not* by the baseline it proposed, see `REFACTOR-LOG.md`. (That pass closed a
 B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated item under the same number.)
+
+## 2026-12-06 — from the virus scan (`claude-clamav`)
+
+### B62 — scan uploads asynchronously, with a status the upload page follows
+
+**What:** take an upload into quarantine, answer at once with `202` and an id, scan it in the background, and only
+then store it, or refuse it, discard it and ban its address. The upload page follows the status, as it already follows
+a generation through the queue's events, instead of holding one request open for the whole scan.
+
+**Why it waited:** the brief made the scan synchronous by default and asked for a proposal with numbers, not a build.
+The numbers, against ClamAV 1.5.5 with its full signature set on one virtualised Apple Silicon core (Docker Desktop,
+1.9 GiB; clamd held 1015 MiB):
+- a 214 MiB stand-in modpack of 238 real jars streamed in 1.3 s and scanned clean in 323 s;
+- with clamd's `MaxFiles` at 100,000 it stopped at that limit instead, because every class in every jar counts as a
+  file;
+- a 2346 MiB archive was cut off at the 2000M stream limit after 11.7 s.
+So a typical modpack of a few hundred MiB holds its upload's request for five to fifteen minutes. nginx's default
+`proxy_read_timeout` is 60 s: behind it the browser sees an error while ServerPackCreator scans on, then stores the
+upload the user believes failed, and a retry uses another of the hour's slots (the duplicate is recognised by its
+hash, but the slot is not handed back).
+
+**To pick it up cold:** `scan/UploadScreening.screen` is the seam; `ModPackController.uploadModPack` calls it after
+the cheap validation and before the maintenance gate's write section. A quarantine is a file outside `modpacks/` that
+the reset and `FileCleanupSchedule` must know about; the scan's concurrency bound (`UploadScanner`'s semaphore, sized
+to clamd's `MaxThreads`) becomes the worker pool's size; the four outcomes and their rejection codes stay as they are,
+reported through the status rather than the upload's answer. Measure again on a production-like host first: the
+numbers above are one core, and a scan does not use a second one.
 
 ## 2026-12-05 — from the dependency update (`claude-deps`)
 

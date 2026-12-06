@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import UploadAllowanceNotice from '@/components/UploadAllowanceNotice.vue'
 import { uploadAllowanceStore } from '@/stores/upload-allowance-store'
 import { modpacks } from '@/boot/axios'
+import { formatInstant } from '@/utils/format'
 
 vi.mock('@/boot/axios', () => ({
   modpacks: { get: vi.fn() }
@@ -28,7 +29,9 @@ describe('UploadAllowanceNotice', () => {
     vi.useRealTimers()
   })
 
-  async function mountWith(state: { enabled: boolean, limit: number | null, remaining: number | null, availableAt: number | null }) {
+  async function mountWith(state: {
+    enabled: boolean, limit: number | null, remaining: number | null, availableAt: number | null, bannedUntil?: string | null
+  }) {
     uploadAllowanceStore().$patch(state)
     const wrapper = mount(UploadAllowanceNotice)
     await flushPromises()
@@ -80,5 +83,15 @@ describe('UploadAllowanceNotice', () => {
     expect(modpacks.get).toHaveBeenCalledTimes(1)
     expect(modpacks.get).toHaveBeenCalledWith('upload/allowance')
     expect(notice(wrapper).text()).toContain('1 of 5 uploads left this hour')
+  })
+
+  it('a banned address is told until when its uploads are paused, not how many are left', async () => {
+    const until = '2027-03-28T12:00:00Z'
+    const wrapper = await mountWith({
+      enabled: true, limit: 5, remaining: 5, availableAt: Date.parse(until), bannedUntil: until
+    })
+
+    expect(notice(wrapper).text()).toContain(`Uploads from this address are paused until ${formatInstant(until)}.`)
+    expect(notice(wrapper).text()).not.toContain('uploads left')
   })
 })

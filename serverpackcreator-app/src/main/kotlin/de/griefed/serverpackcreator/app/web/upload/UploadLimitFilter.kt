@@ -34,8 +34,9 @@ import org.springframework.http.HttpMethod
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Refuses an upload whose client key has used up its hourly allowance, before the servlet container reads the body:
- * `DispatcherServlet` parses a multipart body before any interceptor or controller runs, and an upload may be gigabytes.
+ * Refuses an upload from a banned address, and then one whose client key has used up its hourly allowance, before the
+ * servlet container reads the body: `DispatcherServlet` parses a multipart body before any interceptor or controller
+ * runs, and an upload may be gigabytes. A banned upload is refused before the limiter, so it uses no slot.
  *
  * The key comes from the container's resolved remote address, never from a forwarded header read here, which anyone can
  * send; behind a reverse proxy the container's forwarded-header handling has to be on. Refusals are written through
@@ -44,6 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class UploadLimitFilter(
     private val limiter: UploadLimiter,
+    private val bans: UploadBans,
     private val forwardedHeadersHandled: Boolean,
     private val objectMapper: ObjectMapper
 ) : Filter {
@@ -56,8 +58,8 @@ class UploadLimitFilter(
             if (limiter.enabled) {
                 reportASharedAddress(request.remoteAddr)
             }
-            val admission = try {
-                limiter.admit(clientKey)
+            val refused = try {
+                refuseIfBanned(clientKey, response) || refuseIfOverTheLimit(clientKey, response)
             } catch (ex: RuntimeException) {
                 reportUncheckedLimit(ex)
                 EarlyRefusal.write(
@@ -69,18 +71,38 @@ class UploadLimitFilter(
                 )
                 return
             }
-            if (admission is UploadLimiter.Admission.Rejected) {
-                EarlyRefusal.write(
-                    response,
-                    objectMapper,
-                    UploadLimitRefusal.OVER_LIMIT_STATUS,
-                    admission.retryAfterSeconds,
-                    UploadLimitRefusal.overLimit(limiter.hourlyLimit, admission.retryAfterSeconds)
-                )
+            if (refused) {
                 return
             }
         }
         chain.doFilter(request, response)
+    }
+
+    /** Writes the ban's refusal when [clientKey] is banned, and says whether it did. */
+    private fun refuseIfBanned(clientKey: String, response: HttpServletResponse): Boolean {
+        val until = bans.bannedUntil(clientKey) ?: return false
+        val retryAfterSeconds = bans.secondsUntil(until)
+        EarlyRefusal.write(
+            response,
+            objectMapper,
+            UploadLimitRefusal.BANNED_STATUS,
+            retryAfterSeconds,
+            UploadLimitRefusal.banned(until, retryAfterSeconds)
+        )
+        return true
+    }
+
+    /** Admits an upload counting against [clientKey], or writes the limit's refusal and says it did. */
+    private fun refuseIfOverTheLimit(clientKey: String, response: HttpServletResponse): Boolean {
+        val admission = limiter.admit(clientKey) as? UploadLimiter.Admission.Rejected ?: return false
+        EarlyRefusal.write(
+            response,
+            objectMapper,
+            UploadLimitRefusal.OVER_LIMIT_STATUS,
+            admission.retryAfterSeconds,
+            UploadLimitRefusal.overLimit(limiter.hourlyLimit, admission.retryAfterSeconds)
+        )
+        return true
     }
 
     private fun isUpload(request: HttpServletRequest): Boolean =
@@ -103,9 +125,9 @@ class UploadLimitFilter(
 
     private fun reportUncheckedLimit(ex: RuntimeException) {
         if (DatabaseAvailability.isUnreachable(ex)) {
-            log.warn("Database not reachable, so the upload limit could not be checked. The upload was refused.")
+            log.warn("Database not reachable, so the upload's ban and limit could not be checked. The upload was refused.")
         } else {
-            log.error("Could not check the upload limit. The upload was refused.", ex)
+            log.error("Could not check the upload's ban and limit. The upload was refused.", ex)
         }
     }
 

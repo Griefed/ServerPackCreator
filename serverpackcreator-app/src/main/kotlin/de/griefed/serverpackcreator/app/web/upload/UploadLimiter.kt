@@ -112,8 +112,8 @@ class UploadLimiter(
         val WINDOW: Duration = Duration.ofHours(1)
 
         private const val LOCK_STRIPES = 64
-
-        /** [duration] in whole seconds, rounded up so a client never retries early, and never less than one. */
-        private fun wholeSecondsRoundedUp(duration: Duration): Long = maxOf(1L, (duration.toMillis() + 999) / 1000)
     }
 }
+
+/** [duration] in whole seconds, rounded up so a client never retries early, and never less than one. */
+internal fun wholeSecondsRoundedUp(duration: Duration): Long = maxOf(1L, (duration.toMillis() + 999) / 1000)

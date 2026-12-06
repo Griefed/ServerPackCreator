@@ -322,4 +322,110 @@ internal class WebserviceConfigTest {
         }
         Assertions.assertTrue(warnings.isEmpty(), "valid values were reported: ${warnings.map { it.message.formattedMessage }}")
     }
+
+    /**
+     * Pins the virus scan's settings: off, against clamd on localhost:3310, fifteen minutes per scan, refusing uploads
+     * while clamd is down, ten scans at once and a ban on a threat, until configured; and each read and written
+     * through the property-store under the keys Spring resolves.
+     */
+    @Test
+    fun theScanIsOffUntilConfiguredAndItsSettingsPassThroughToTheStore() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        Assertions.assertFalse(webserviceConfig.scanEnabled)
+        Assertions.assertEquals("localhost", webserviceConfig.scanHost)
+        Assertions.assertEquals(3310, webserviceConfig.scanPort)
+        Assertions.assertEquals(900, webserviceConfig.scanTimeoutSeconds)
+        Assertions.assertFalse(webserviceConfig.scanFailOpen)
+        Assertions.assertEquals(10, webserviceConfig.scanMaxConcurrent)
+        Assertions.assertTrue(webserviceConfig.banUploaderIp)
+
+        webserviceConfig.scanEnabled = true
+        webserviceConfig.scanHost = "clamav"
+        webserviceConfig.scanPort = 13310
+        webserviceConfig.scanTimeoutSeconds = 120
+        webserviceConfig.scanFailOpen = true
+        webserviceConfig.scanMaxConcurrent = 4
+        webserviceConfig.banUploaderIp = false
+
+        Assertions.assertTrue(webserviceConfig.scanEnabled)
+        Assertions.assertEquals("clamav", webserviceConfig.scanHost)
+        Assertions.assertEquals(13310, webserviceConfig.scanPort)
+        Assertions.assertEquals(120, webserviceConfig.scanTimeoutSeconds)
+        Assertions.assertTrue(webserviceConfig.scanFailOpen)
+        Assertions.assertEquals(4, webserviceConfig.scanMaxConcurrent)
+        Assertions.assertFalse(webserviceConfig.banUploaderIp)
+        val prefix = "de.griefed.serverpackcreator.spring.security."
+        for ((key, value) in listOf(
+            "clamav.enabled" to "true", "clamav.host" to "clamav", "clamav.port" to "13310",
+            "clamav.timeout-seconds" to "120", "clamav.fail-open" to "true", "clamav.max-concurrent-scans" to "4",
+            "ban-uploader-ip" to "false"
+        )) {
+            Assertions.assertEquals(value, store.properties.getProperty(prefix + key), key)
+        }
+        Assertions.assertTrue(warnings.isEmpty(), "valid values were reported: ${warnings.map { it.message.formattedMessage }}")
+    }
+
+    /**
+     * A switch of the virus scan that is neither `true` nor `false` keeps its shipped value and is reported: the scan
+     * stays off, a down clamd still refuses uploads, and a threat still bans its address.
+     */
+    @Test
+    fun anUnrecognisedScanSwitchKeepsItsShippedValueAndIsReported() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        val cases = listOf(
+            Triple(WebserviceConfig.SCAN_ENABLED_KEY, { webserviceConfig.scanEnabled }, false),
+            Triple(WebserviceConfig.SCAN_FAIL_OPEN_KEY, { webserviceConfig.scanFailOpen }, false),
+            Triple(WebserviceConfig.BAN_UPLOADER_KEY, { webserviceConfig.banUploaderIp }, true)
+        )
+        for ((key, read, shipped) in cases) {
+            for (value in listOf("yes", "1", "on")) {
+                warnings.clear()
+                store.define(key, value)
+                Assertions.assertEquals(shipped, read(), "'$value' for $key")
+                assertOneWarningNaming(key, value)
+            }
+            store.define(key, (!shipped).toString())
+            Assertions.assertEquals(!shipped, read(), "'${!shipped}' for $key was not read")
+        }
+    }
+
+    /** A port, timeout or scan count outside its range falls back to its default and is reported. */
+    @Test
+    fun aScanNumberOutsideItsRangeFallsBackAndIsReported() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        val cases = listOf(
+            Triple(WebserviceConfig.SCAN_PORT_KEY, { webserviceConfig.scanPort }, listOf("0", "65536", "-1", "abc")) to 3310,
+            Triple(WebserviceConfig.SCAN_TIMEOUT_KEY, { webserviceConfig.scanTimeoutSeconds }, listOf("0", "-5", "1.5", "x")) to 900,
+            Triple(WebserviceConfig.SCAN_CONCURRENCY_KEY, { webserviceConfig.scanMaxConcurrent }, listOf("0", "-1", "ten")) to 10
+        )
+        for ((case, fallback) in cases) {
+            val (key, read, invalid) = case
+            for (value in invalid) {
+                warnings.clear()
+                store.define(key, value)
+                Assertions.assertEquals(fallback, read(), "'$value' for $key")
+                assertOneWarningNaming(key, value)
+            }
+        }
+        warnings.clear()
+        store.define(WebserviceConfig.SCAN_PORT_KEY, "65535")
+        Assertions.assertEquals(65535, webserviceConfig.scanPort)
+        Assertions.assertTrue(warnings.isEmpty(), "a valid port was reported")
+    }
+
+    /** A blank host means the default one, not an empty name nothing can connect to. */
+    @Test
+    fun aBlankScanHostIsTheDefaultHost() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        store.define(WebserviceConfig.SCAN_HOST_KEY, "  ")
+
+        Assertions.assertEquals("localhost", webserviceConfig.scanHost)
+
+        store.define(WebserviceConfig.SCAN_HOST_KEY, " clamav ")
+        Assertions.assertEquals("clamav", webserviceConfig.scanHost)
+    }
 }
