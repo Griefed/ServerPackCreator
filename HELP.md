@@ -924,6 +924,13 @@ de.griefed.serverpackcreator.spring.schedules.database.cleanup=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.files.cleanup=0 30 0 * * *
 de.griefed.serverpackcreator.spring.schedules.reset=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.versions.refresh=0 0 0 * * *
+de.griefed.serverpackcreator.spring.security.ban-uploader-ip=true
+de.griefed.serverpackcreator.spring.security.clamav.enabled=false
+de.griefed.serverpackcreator.spring.security.clamav.fail-open=false
+de.griefed.serverpackcreator.spring.security.clamav.host=localhost
+de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans=10
+de.griefed.serverpackcreator.spring.security.clamav.port=3310
+de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds=900
 de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=true
 de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=5
 de.griefed.serverpackcreator.versioncheck.prerelease=false
@@ -976,6 +983,13 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.spring.schedules.files.cleanup          | Web-only. Cron-schedule at which checks are run and files from server pack generations are cleaned up.                                                                                 |
 | de.griefed.serverpackcreator.spring.schedules.reset                  | Web-only. Cron-schedule of the reset, default `0 0 0 * * *`. Read only while `spring.reset.enabled` is `true`; `-` means it never runs.                                                |
 | de.griefed.serverpackcreator.spring.schedules.versions.refresh       | Web-only. Cron-schedule at which the available Minecraft, Forge and Fabric versions are refreshed.                                                                                     |
+| de.griefed.serverpackcreator.spring.security.ban-uploader-ip         | Web-only. `true` or `false`, default `true`. Whether an address that uploaded a threat may not upload for 24 hours. See [Scanning Uploads](#scanning-uploads). |
+| de.griefed.serverpackcreator.spring.security.clamav.enabled          | Web-only. `true` or `false`, default `false`. Whether ClamAV scans every upload before it is stored. See [Scanning Uploads](#scanning-uploads). |
+| de.griefed.serverpackcreator.spring.security.clamav.fail-open        | Web-only. `true` or `false`, default `false`. Whether an upload is stored unscanned while clamd cannot be reached, instead of being refused. |
+| de.griefed.serverpackcreator.spring.security.clamav.host             | Web-only. The host clamd listens on, default `localhost`.                                                                              |
+| de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans | Web-only. How many uploads are scanned at once, default `10`. Must not exceed clamd's `MaxThreads`.                              |
+| de.griefed.serverpackcreator.spring.security.clamav.port             | Web-only. The TCP port clamd listens on, default `3310`.                                                                               |
+| de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds  | Web-only. How many seconds one scan may take in total, the transfer included, default `900`.                                         |
 | de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled    | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many modpacks one address may upload in any hour. Only `false` switches it off. See [Limiting Uploads](#limiting-uploads). |
 | de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit | Web-only. How many uploads one address may make in any hour, default `5`. A value that is not a whole number of at least 1 falls back to `5`. |
 | de.griefed.serverpackcreator.versioncheck.prerelease                 | `true` or `false`. Whether to check for available pre-releases, too, when checking for updates.                                                                                        |
@@ -1182,6 +1196,94 @@ The records survive a restart and a reset, so neither hands out a fresh hour. Wh
 is recorded.
 
 To lift someone's limit early, delete their records from the `uploadAdmission` collection, matching on `clientKey`.
+
+## Scanning Uploads
+
+ServerPackCreator can have [ClamAV](https://www.clamav.net) scan every uploaded modpack before it stores anything of
+it. The scan is **off** by default; set `de.griefed.serverpackcreator.spring.security.clamav.enabled=true` and point it
+at a clamd that listens on TCP.
+
+| Property                                                                     | Default     | Meaning                                                                                                     |
+|------------------------------------------------------------------------------|-------------|-------------------------------------------------------------------------------------------------------------|
+| `de.griefed.serverpackcreator.spring.security.clamav.enabled`                | `false`     | `true` scans every upload.                                                                                  |
+| `de.griefed.serverpackcreator.spring.security.clamav.host`                   | `localhost` | The host clamd listens on.                                                                                  |
+| `de.griefed.serverpackcreator.spring.security.clamav.port`                   | `3310`      | The TCP port clamd listens on.                                                                              |
+| `de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds`        | `900`       | How long one scan may take in total, the transfer included. Keep it above clamd's `MaxScanTime`.           |
+| `de.griefed.serverpackcreator.spring.security.clamav.fail-open`              | `false`     | `true` stores uploads unscanned while clamd cannot be reached, instead of refusing them.                   |
+| `de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans`   | `10`        | How many uploads are scanned at once. Must not exceed clamd's `MaxThreads`.                                 |
+| `de.griefed.serverpackcreator.spring.security.ban-uploader-ip`               | `true`      | `true` bars an address that uploaded a threat from uploading for 24 hours.                                  |
+
+A switch that is neither `true` nor `false`, and a number outside its range, keep their default and log a warning.
+Changes take effect on the next start. In the Docker image, the variables `SPC_SECURITY_CLAMAV_ENABLED`,
+`SPC_SECURITY_CLAMAV_HOST`, `SPC_SECURITY_CLAMAV_PORT`, `SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS`,
+`SPC_SECURITY_CLAMAV_FAIL_OPEN`, `SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS` and `SPC_SECURITY_BAN_UPLOADER_IP` set
+them.
+
+Every upload ends in one of four ways:
+
+| Outcome                                                                      | Answer                                               | Ban                       |
+|------------------------------------------------------------------------------|------------------------------------------------------|---------------------------|
+| Clean                                                                        | Stored and queued as before                          | No                        |
+| A signature matched                                                          | Discarded, `422`, `rejection` `THREAT`                | Yes, unless switched off  |
+| Not scannable in full: too large, too deep, encrypted, any `Heuristics.*` name | Refused, `422`, `rejection` `NOT_SCANNABLE`           | No                        |
+| clamd gave no answer: refused, timed out, anything else                      | Refused, `503`, `rejection` `SCANNER_UNAVAILABLE`     | No                        |
+
+A threat's answer carries `bannedUntil` only when the address was banned, and never names the signature, which is
+logged with the address at WARN instead. An upload that clamd could not be asked about is never reported as malicious.
+With `fail-open` it is stored unscanned and a warning is logged. The scan runs after the cheap checks of the upload's
+form and before a run configuration or the archive is stored, so a refused upload leaves nothing behind.
+
+### Bans
+
+While an address is banned, its uploads are refused before they are read, with `403`, a `Retry-After` header and
+`bannedUntil`, and use none of the hourly allowance. The web UI says until when uploads are paused. A ban lasts 24
+hours from the threat; a second threat starts a new 24 hours. Bans are stored one per address in the `uploadBan`
+collection and survive a restart and a reset. There is no admin page: **to lift a ban, delete its document from the
+`uploadBan` collection**, matching on `clientKey`, which is the address as described under
+[Limiting Uploads](#limiting-uploads). With `ban-uploader-ip=false`, no ban is created and none is enforced.
+
+To keep a ban, ServerPackCreator stores the address (the full IPv4 address, or the IPv6 /64) and when the ban ends, for
+those 24 hours; MongoDB removes the document then.
+
+### Running clamd
+
+The Docker compose files in this repository carry an optional `clamav` service, started with the `clamav` profile:
+
+```shell
+docker compose --profile clamav up -d
+```
+
+Set `SPC_SECURITY_CLAMAV_ENABLED: true` for the `serverpackcreator` service; `SPC_SECURITY_CLAMAV_HOST` already names
+the `clamav` service. The image is `clamav/clamav-debian`, pinned by digest, because the Alpine-based `clamav/clamav`
+publishes no ARM64 image. clamd needs about 1 GB of memory with the full signature set, and on its first start a
+little while to download the signatures into the `clamav-db` volume, which keeps them across restarts. Its health check
+waits up to 15 minutes for that. Until clamd answers, uploads are refused as unavailable.
+
+The service's `clamd.conf` is written into the compose file, beside the database's init script. Its limits decide what
+an upload meets:
+
+- **ClamAV cannot scan a file larger than 2 GB.** `StreamMaxLength` and `MaxFileSize` are `2000M`, so a larger upload,
+  which the webservice otherwise accepts up to 5000 MB, is refused as not scannable.
+- **A modpack is a great many files to ClamAV**, because it unpacks every jar and counts every class. One modpack of
+  238 jars came to more than 100,000 files, so `MaxFiles` is raised to a million and `MaxScanSize` to `4000M`.
+- **`MaxScanTime` is ten minutes**, and a scan that runs out of it is refused as not scannable.
+- **`AlertExceedsMax` and `AlertEncrypted` are on**, so an upload that cannot be scanned in full, or is encrypted, is
+  reported and refused rather than half-scanned.
+- **`MaxThreads` is 10**; `max-concurrent-scans` must not exceed it.
+
+When you run your own clamd instead, it has to listen on TCP, and the same limits apply: clamd's defaults
+(`StreamMaxLength` and `MaxFileSize` of 100M, `MaxFiles` of 10,000, `MaxScanTime` of two minutes) refuse most
+modpacks.
+
+### Scans take minutes
+
+The scan runs while the upload's request waits, and scanning a modpack is slow: one of 214 MiB, 238 jars, took about
+five and a half minutes on one processor core. Larger modpacks take proportionally longer and may run out of
+`MaxScanTime`. While the request waits, the web UI shows the upload as done and being checked.
+
+**Behind a reverse proxy, the proxy's read timeout has to outlast the scan**, or it gives up and answers the browser
+with an error while ServerPackCreator is still scanning: for nginx, a `proxy_read_timeout` of at least
+`timeout-seconds`, `900s` by default.
 
 ## Keeping Data
 

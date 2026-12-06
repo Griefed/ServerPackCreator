@@ -57,6 +57,41 @@ if [[ -n ${SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT} ]];then
   echo "de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=${SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT}" >> ${OVERRIDES}
 fi
 
+if [[ -n ${SPC_SECURITY_CLAMAV_ENABLED} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.clamav.enabled..."
+  echo "de.griefed.serverpackcreator.spring.security.clamav.enabled=${SPC_SECURITY_CLAMAV_ENABLED}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_SECURITY_CLAMAV_HOST} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.clamav.host..."
+  echo "de.griefed.serverpackcreator.spring.security.clamav.host=${SPC_SECURITY_CLAMAV_HOST}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_SECURITY_CLAMAV_PORT} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.clamav.port..."
+  echo "de.griefed.serverpackcreator.spring.security.clamav.port=${SPC_SECURITY_CLAMAV_PORT}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds..."
+  echo "de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds=${SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_SECURITY_CLAMAV_FAIL_OPEN} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.clamav.fail-open..."
+  echo "de.griefed.serverpackcreator.spring.security.clamav.fail-open=${SPC_SECURITY_CLAMAV_FAIL_OPEN}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans..."
+  echo "de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans=${SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_SECURITY_BAN_UPLOADER_IP} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.ban-uploader-ip..."
+  echo "de.griefed.serverpackcreator.spring.security.ban-uploader-ip=${SPC_SECURITY_BAN_UPLOADER_IP}" >> ${OVERRIDES}
+fi
+
 # Host, port and database are the required trio; username and password are optional, because an
 # auth-less MongoDB is a legitimate setup. Spring Boot hands any non-null spring.mongodb.uri
 # straight to com.mongodb.ConnectionString, which rejects anything not prefixed mongodb:// - so a

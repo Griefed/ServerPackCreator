@@ -8,7 +8,12 @@ interface UploadAllowanceState {
   remaining: number | null
   /** When, by this browser's clock, an upload would be admitted again; `null` while one would be now. */
   availableAt: number | null
+  /** When the address's ban ends, as the server wrote it; `null` while it is not banned. */
+  bannedUntil: string | null
 }
+
+/** How long a ban whose end cannot be read is believed before the server is asked again. */
+const UNREADABLE_BAN_RETRY_MS = 60_000
 
 /**
  * This address's upload allowance: what the server reports, and what a refused upload says. The server enforces the
@@ -19,11 +24,13 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
     enabled: false,
     limit: null,
     remaining: null,
-    availableAt: null
+    availableAt: null,
+    bannedUntil: null
   }),
 
   getters: {
-    exhausted: (state): boolean => state.availableAt !== null
+    exhausted: (state): boolean => state.availableAt !== null,
+    banned: (state): boolean => state.bannedUntil !== null
   },
 
   actions: {
@@ -37,17 +44,33 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
         this.apply(response.data)
       } catch {
         this.availableAt = null
+        this.bannedUntil = null
       }
     },
 
-    /** Takes in an allowance the server reported. */
+    /** Takes in an allowance the server reported; a ban outlasts the hour's limit, so it decides when it says so. */
     apply(allowance: UploadAllowance) {
       this.enabled = allowance.enabled
       this.limit = allowance.limit
       this.remaining = allowance.remaining
+      if (allowance.banned && allowance.bannedUntil) {
+        this.bannedUntilAt(allowance.bannedUntil)
+        return
+      }
+      this.bannedUntil = null
       this.availableAt = allowance.enabled && allowance.remaining === 0 && allowance.retryAfterSeconds !== null
         ? Date.now() + allowance.retryAfterSeconds * 1000
         : null
+    },
+
+    /**
+     * Records that the address is banned until [until], an instant the server wrote. An instant that cannot be read
+     * is asked about again after a pause, since no time that never comes would ever refresh the ban.
+     */
+    bannedUntilAt(until: string) {
+      this.bannedUntil = until
+      const end = Date.parse(until)
+      this.availableAt = Number.isNaN(end) ? Date.now() + UNREADABLE_BAN_RETRY_MS : end
     },
 
     /** Records an upload refused for the limit, which may be retried after [retryAfterSeconds]. */

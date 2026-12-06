@@ -5729,6 +5729,10 @@ Stage 4 of the brief. Base: `develop` after the stage 3 merge.
   (documented). Cross-origin, the refusal read as status 0 before the CORS fix and as 429 with its body after it.
 - **Release replay:** `develop..claude-upload-limit`, 9 commits → **minor** (two `feat(web)`, one `fix(web)`);
   cumulative from 9.5.1 → **major**, 10.0.0.
+- **After the merge:** the gate's build with `--rerun-tasks` listed one compiler warning in a test this stage added,
+  a redundant cast in `UploadResponsesTest`, which the main-source measurement above cannot see. It was fixed in
+  `test(web): drop the redundant cast in UploadResponsesTest` and merged again; the build's warning lines went 65 → 64,
+  none of them in a file this stage touched, and the second gate was green as the first.
 - **Could not run here:** a browser over a real network link, where the answer to an early refusal may be lost to
   the connection reset (on loopback it never was; the response-less path is covered by Vitest only); the Docker image
   with the new s6 lines (the script itself ran in the production base image); a real reverse proxy in front (the
@@ -5736,3 +5740,82 @@ Stage 4 of the brief. Base: `develop` after the stage 3 merge.
   platform detection beyond `spring.main.cloud-platform`.
 - **Open, for the maintainer:** whether the GUI's webservice settings should expose the limit's two properties beside
   the reset's, the question stage 3 already left open.
+
+## 2026-12-06 — a ClamAV scan of every upload, and a ban on a threat (`claude-clamav`)
+
+Stage 5 of the brief. Base: `develop` after the stage 4 merge.
+
+- **The scan** is off by default, with seven properties under `de.griefed.serverpackcreator.spring.security.` read
+  through `WebserviceConfig` like the limit's, its strict reads moved into shared helpers by a behaviour-preserving
+  refactor first. Every upload that passes the cheap validation is streamed to clamd before a run configuration or the
+  archive is stored, outside the maintenance gate, under the client key the filter left on the request. Default 10
+  taken: an own client and no new dependency, fail closed, a ban only on a signature, synchronous, the sidecar as an
+  optional compose profile.
+- **Four outcomes.** A signature is a 422 `THREAT`: discarded, a 24-hour ban (a named constant), and a WARN with the
+  signature and the client key, which the answer never carries. Any `Heuristics.*` name or clamd's size limit is a 422
+  `NOT_SCANNABLE` without a ban. No usable answer is a 503 `SCANNER_UNAVAILABLE` without a ban; with fail-open the
+  upload is stored unscanned with a WARN.
+- **The ban** is one MongoDB document per key, a TTL at its own `until`, checked by time, by the upload limit filter
+  before the limiter: 403, `Retry-After`, `bannedUntil`, no slot used. Switched off it neither creates nor enforces. The
+  allowance gains `banned` and `bannedUntil`; the reset keeps the bans.
+- **The client** sends chunks of at most 64 KiB as it reads them, checks for clamd's early answer before every chunk,
+  and closes the socket at its deadline, since `SO_TIMEOUT` does not cover a write clamd stopped reading. The scans
+  share a semaphore sized to clamd's `MaxThreads`, with a five-second wait.
+- **One behaviour moved with the scan:** the upload's cheap validation now runs before the maintenance gate, so an
+  invalid upload that slips past the maintenance filter is answered 400 rather than 503. No test pinned the old order.
+- **Judged and left alone:** an existing rejection leaves its run configuration behind. A duplicate's answer returns
+  that id and the upload page uses it to regenerate the existing modpack; `createRunConfig` reuses an identical
+  configuration; the limit and the reset bound the rest. A threat leaves nothing, since the scan runs first.
+- **The sidecar** is `clamav/clamav-debian:1.5.5_base`, pinned by digest, because the Alpine image publishes no ARM64.
+  Its `clamd.conf` is inline in both compose files, as the init-mongo script is. ClamAV 1.5.5's own sample states the
+  ceiling as 2 GB, not the "about 4 GB" the brief guessed, so the stream and file limits are 2000M. `MaxFiles` is a
+  million, because 238 jars already exceeded 100,000. `MaxScanTime` is ten minutes, `AlertExceedsMax` and
+  `AlertEncrypted` are on, `MaxThreads` is 10 and `ConcurrentDatabaseReload` is off.
+- **The upload page** answers each outcome in its own en-US words, claims a pause only when the answer names its end,
+  and disables the upload until a ban ends.
+- **Pin-first:** the refactor; then two goals as red `test(web)` commits with their seams stubbed (45 and 9 red, each
+  read for why, the vacuous ones named), each followed by its `feat(web)`. Mutations that turn the guards red again:
+  `Heuristics.*` read as a threat, the scan moved inside the gate, the limit checked before the ban, the client's
+  deadline removed, and the page claiming a pause after every threat. The deadline mutation first hung the whole run,
+  because JUnit's default `@Timeout` interrupts and a blocked socket write ignores interrupts; the two timeout tests
+  now preempt from a separate thread.
+- **Measurements:** tests 2601 → 2657, skipped 28 → 32 (the four real-daemon cases with no clamd named),
+  Mongo-backed 22 → 26, all executed; Vitest 85 → 95 in 20 files; compiler warnings 32 on `develop` and 32 here, the
+  identical set; Dokka without a warning; the s6 script test 17 → 25 (case 8 observed red first, 18 passed and 7
+  failed).
+- **A real clamd** (1.5.5, Docker Desktop with one CPU and 1.9 GiB; it held 1015 MiB):
+  - `ClamdIT` passed 4 of 4: PING, a harmless archive, and the EICAR file plain and zipped.
+  - The dev compose profile answered after 24 s on a fresh volume, reported healthy, and applied every limit as written.
+  - A 2346 MiB archive sent through this client came back "INSTREAM size limit exceeded. ERROR" after 11.7 s, which
+    reads as not scannable.
+  - A 214 MiB stand-in modpack of 238 real jars scanned clean in 323 s.
+  - Two earlier runs reported `MaxScanTime` after one to three minutes. The Mac had slept during them: clamd's limits
+    run on the VM's wall clock, which jumps forward on wake.
+- **A real browser with that clamd**, using the page the jar serves:
+  - An EICAR upload showed "The upload was discarded on security grounds. Uploads from this address are paused
+    until …", put up the banner and disabled the upload.
+  - The allowance said banned, with 4 of 5 left, so the slot was used.
+  - The server logged the signature with the key, and stored no run configuration, modpack or file.
+  - The next upload from that address was refused with 403.
+- **Synchronous versus asynchronous:** at five-plus minutes for an ordinary modpack on one core, a synchronous scan
+  outlasts nginx's default 60-second read timeout. The proposal, with these numbers, is B62. It is not built. HELP.md
+  tells operators to raise the proxy's read timeout meanwhile.
+- **Release replay:** `develop..claude-clamav`, 7 commits → **minor** (two `feat(web)`); cumulative from 9.5.1,
+  82 commits → **major**, 10.0.0.
+- **After the merge:** the gate's build with `--rerun-tasks` listed two compiler warnings in tests this stage added (an
+  unused return value in `ClamdClientTest`'s timing helper, a redundant `else` in `FakeClamd`), which the main-source
+  measurement cannot see. They were fixed in `test(web): drop the two compiler warnings the scan's tests added` and
+  merged again.
+- **Could not run here:**
+  - a clamd on a production-like host, since the scan times are one core's;
+  - a real CurseForge or Modrinth modpack (the stand-in is real jars, repeated past 907 MiB);
+  - the Docker image with the new s6 lines, although the script itself ran in the production base image;
+  - the compose `serverpackcreator` service against the sidecar: the sidecar ran from the dev profile beside a locally
+    run jar.
+- **Open, for the maintainer:**
+  - B62, the asynchronous scan;
+  - whether the GUI's webservice settings should expose the nine new properties, beside the reset's;
+  - whether 24 hours is the right ban.
+- **Left on this machine** (removal not done: a safety check refused the command):
+  - the stopped container `spc-clamd` and its volume `spc-clamav-db`, a scratch clamd;
+  - the stopped compose container `spc-dev-clamav-1` and its volume `spc-dev_clamav-db`.

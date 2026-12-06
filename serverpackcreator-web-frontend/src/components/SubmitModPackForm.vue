@@ -556,6 +556,7 @@ import {defineComponent, ref} from 'vue';
 import {modpacks, runConfigs, versions} from '@/boot/axios';
 import {settingsStore} from '@/stores/setting-store';
 import {uploadAllowanceStore} from '@/stores/upload-allowance-store';
+import {formatInstant} from '@/utils/format';
 import UploadAllowanceNotice from '@/components/UploadAllowanceNotice.vue';
 import {date, useQuasar, type QRejectedEntry} from 'quasar';
 import type {ModPack, RunConfiguration} from '@/types/api';
@@ -759,14 +760,6 @@ export default defineComponent({
         // A failure without a response (a network error, or a connection the server closed before
         // answering) has no `response`, so every read of the body goes through it optionally.
         const body = error.response?.data;
-        if (body?.rejection === 'HOURLY_LIMIT' && typeof body.retryAfterSeconds === 'number') {
-          this.allowance.refusedFor(body.retryAfterSeconds);
-        } else {
-          // Tomcat reads at most 2 MiB of a body it refused early and then closes the connection, so the browser
-          // may never see the answer: only the allowance says whether the limit was the reason.
-          void this.allowance.refresh();
-        }
-        const message = body?.message ?? error.message;
         const suffix = body?.modPackId == null ? '' : ' See Modpack ID: ' + body.modPackId;
         this.$q.notify({
           timeout: 10000,
@@ -774,7 +767,7 @@ export default defineComponent({
           position: 'center',
           icon: 'error',
           color: 'negative',
-          message: 'Upload failed: ' + message + suffix
+          message: this.answerRefusal(body) ?? 'Upload failed: ' + (body?.message ?? error.message) + suffix
         });
         this.progress = 0;
         this.resetForm();
@@ -783,6 +776,47 @@ export default defineComponent({
           this.tab = 'regeneration';
         }
       })
+    },
+    /**
+     * Takes in what a refused upload's answer says about the allowance, and returns the page's own words for a refusal
+     * by the virus scan or a ban: a pause is claimed only when the answer names its end. `null` for any other failure,
+     * whose message is shown as the server wrote it.
+     */
+    answerRefusal(body?: {rejection?: string, retryAfterSeconds?: number, bannedUntil?: string | null}): string | null {
+      switch (body?.rejection) {
+        case 'HOURLY_LIMIT':
+          if (typeof body.retryAfterSeconds === 'number') {
+            this.allowance.refusedFor(body.retryAfterSeconds);
+          } else {
+            void this.allowance.refresh();
+          }
+          return null;
+        case 'BANNED':
+          if (body.bannedUntil) {
+            this.allowance.bannedUntilAt(body.bannedUntil);
+            return this.$t('upload.banned', {time: formatInstant(body.bannedUntil)});
+          }
+          void this.allowance.refresh();
+          return null;
+        case 'THREAT':
+          if (body.bannedUntil) {
+            this.allowance.bannedUntilAt(body.bannedUntil);
+            return this.$t('upload.threatBanned', {time: formatInstant(body.bannedUntil)});
+          }
+          void this.allowance.refresh();
+          return this.$t('upload.threat');
+        case 'NOT_SCANNABLE':
+          void this.allowance.refresh();
+          return this.$t('upload.notScannable');
+        case 'SCANNER_UNAVAILABLE':
+          void this.allowance.refresh();
+          return this.$t('upload.scannerUnavailable');
+        default:
+          // Tomcat reads at most 2 MiB of a body it refused early and then closes the connection, so the browser
+          // may never see the answer: only the allowance says whether the limit or a ban was the reason.
+          void this.allowance.refresh();
+          return null;
+      }
     },
     delayedRegenPrep(modPackId: string | number, runConfigId: string | number) {
       this.refreshModPackIDs();

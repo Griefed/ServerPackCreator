@@ -20,8 +20,8 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 /**
- * How many more uploads an address may make right now, as [UploadLimiter] counts them. Reading it uses none of them;
- * the upload page asks for it before it enables its upload control.
+ * How many more uploads an address may make right now, as [UploadLimiter] counts them, and whether a ban stops it
+ * altogether. Reading it uses none of them; the upload page asks for it before it enables its upload control.
  */
 data class UploadAllowance(
     /** Whether uploads are limited at all; every other field is `null` while they are not. */
@@ -33,5 +33,9 @@ data class UploadAllowance(
     /** When the next of the address's counted uploads stops counting, as an ISO-8601 instant; `null` while none counts. */
     val resetsAt: String?,
     /** Seconds until the address's next upload would be admitted, while none would be now. */
-    val retryAfterSeconds: Long?
+    val retryAfterSeconds: Long?,
+    /** Whether the address is banned after an earlier threat. */
+    val banned: Boolean = false,
+    /** When the address's ban ends, as an ISO-8601 instant, while it is banned. */
+    val bannedUntil: String? = null
 )

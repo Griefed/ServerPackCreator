@@ -19,6 +19,8 @@
  */
 package de.griefed.serverpackcreator.app.web.upload
 
+import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
+import de.griefed.serverpackcreator.app.web.scan.admittingScreening
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
@@ -90,11 +92,15 @@ class UploadLimitMultipartTest {
         AnnotatedBeanDefinitionReader(context).register(MvcOnly::class.java)
         context.registerBean(DispatcherServlet.MULTIPART_RESOLVER_BEAN_NAME, MultipartResolver::class.java, Supplier { resolver })
         context.registerBean(ModPackController::class.java, Supplier {
-            ModPackController(modpackService, runConfigurationService, taskExecutionService, MaintenanceGate())
+            ModPackController(
+                modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), admittingScreening()
+            )
         })
         context.refresh()
         MockMvcBuilders.webAppContextSetup(context)
-            .addFilters<DefaultMockMvcBuilder>(UploadLimitFilter(UploadLimiter(true, 1, store, clock), true, ObjectMapper()))
+            .addFilters<DefaultMockMvcBuilder>(UploadLimitFilter(
+                    UploadLimiter(true, 1, store, clock), UploadBans(false, InMemoryBanStore(), clock), true, ObjectMapper()
+                ))
             .build()
     }
 

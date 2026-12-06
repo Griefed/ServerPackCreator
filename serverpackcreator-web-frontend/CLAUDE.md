@@ -72,6 +72,10 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   `UploadAllowanceNotice` asks again only once `availableAt` has come. A failure to ask offers the upload, because the
   server enforces the limit whatever the page believes. `SubmitModPackForm.test.ts`'s axios mock routes `get` by URL so
   the allowance route answers.
+- **A ban outlasts the hour, and the page claims one only when an answer names its end.**
+  `SubmitModPackForm.answerRefusal` turns each scan outcome and a 403 into the page's own en-US words and records a ban
+  from `bannedUntil`; a threat without one says nothing about a pause. Pinned by "a threat that paused nothing claims
+  no pause", which fails when the page claims one anyway.
 
 ## OPEN ISSUES — flagged, NOT yet fixed
 

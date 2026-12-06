@@ -25,5 +25,17 @@ package de.griefed.serverpackcreator.app.web.modpack
  */
 enum class UploadRejection {
     /** The client's address used up its hourly allowance; [ZipResponse.retryAfterSeconds] says when the next upload is admitted. */
-    HOURLY_LIMIT
+    HOURLY_LIMIT,
+
+    /** The client's address is banned after an earlier threat; [ZipResponse.bannedUntil] says until when. */
+    BANNED,
+
+    /** The virus scan found a threat and the upload was discarded; [ZipResponse.bannedUntil] is set when that banned the address. */
+    THREAT,
+
+    /** The virus scan could not check the upload in full (too large, too deep or encrypted), so it was refused. */
+    NOT_SCANNABLE,
+
+    /** The virus scanner gave no answer, so the upload was refused unscanned. */
+    SCANNER_UNAVAILABLE
 }

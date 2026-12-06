@@ -22,6 +22,8 @@ settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved
 
 **Upload limit (web):** at most `hourly-limit` uploads per client address in any trailing hour, on by default, since `feat(web): limit uploads per client address, five an hour by default`. `UploadLimitFilter` runs right behind the maintenance filter and refuses before multipart parsing; the key is the container's resolved address (IPv6 as its /64), one MongoDB document per admission with a one-hour TTL, every count filtered by time, one in-process lock per key. `GET /api/v2/modpacks/upload/allowance` feeds the upload page and is where the scanner's ban state goes. Both filters write refusals through `EarlyRefusal`, which carries the routes' CORS header. Detail in `serverpackcreator-app/CLAUDE.md`, *The upload limit*.
 
+**Virus scan (web):** off by default, since `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`. `UploadScreening` is the seam the controller calls after the cheap validation and outside the maintenance gate; `ClamdClient` speaks `INSTREAM` itself; four outcomes, a ban only on a signature, checked by the upload limit filter before the limiter. The scan is synchronous; B62 holds the asynchronous proposal with its numbers. Detail in `serverpackcreator-app/CLAUDE.md`, *The virus scan*.
+
 **Current phase — 4 (frontend) complete; GUI structured-concurrency done.** Frontend 4a–4e: Vitest,
 settings-store `$q` decoupling, full TypeScript migration (all `src/` is TS, verified by
 `quasar build`), a Quasar component test harness (Vue Test Utils), and broadened component coverage
@@ -222,3 +224,11 @@ GUI-verified. **Next (optional):** broaden component-test coverage further.
 - **Know which address a proxy connects from before reading a per-address result.** Through the Quasar dev server,
   `localhost` resolved to `::1`, so the browser counted as `::/64` while `curl` to `127.0.0.1` counted separately,
   and the first browser upload was admitted against a limit the shell had just used up.
+- **A timeout that guards against a hang must preempt from another thread.** JUnit's `@Timeout` interrupts the test
+  thread by default, and a socket write blocked on a peer that stopped reading ignores interrupts; the mutation that
+  removed the clamd client's deadline hung the run until it was stopped by hand. `threadMode = SEPARATE_THREAD` makes
+  the same guard fail in 30 s.
+- **A measurement taken across a sleep measures the sleep.** clamd's time limits run on the Docker VM's wall clock,
+  which jumps forward when the host wakes, so scans looked as if they hit a ten-minute limit after one to three minutes.
+  The tell was a log whose timestamps jumped by hours; the fix was a monotonic clock on the measuring side and
+  `caffeinate` around the run.
