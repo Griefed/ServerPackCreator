@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonInclude
 
 /**
  * What an upload is answered with: whether it was accepted, why, and the ids of whatever it produced or matched. The
- * last two fields appear only on a refusal that carries them, so every other answer keeps its shape.
+ * last three fields appear only on a refusal that carries them, so every other answer keeps its shape.
  */
 class ZipResponse(
     /** What to tell the user, whether or not the upload was accepted. */
@@ -43,7 +43,10 @@ class ZipResponse(
     val rejection: UploadRejection? = null,
     /** Seconds until a refused upload may be retried, for a refusal that says so. */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
-    val retryAfterSeconds: Long? = null
+    val retryAfterSeconds: Long? = null,
+    /** When the uploading address's ban ends, as an ISO-8601 instant, for a refusal that comes with one. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val bannedUntil: String? = null
 ) {
     /** Compares every field; this is a response body, so two responses are equal exactly when they say the same thing. */
     override fun equals(other: Any?): Boolean {
@@ -60,6 +63,7 @@ class ZipResponse(
         if (status != other.status) return false
         if (rejection != other.rejection) return false
         if (retryAfterSeconds != other.retryAfterSeconds) return false
+        if (bannedUntil != other.bannedUntil) return false
 
         return true
     }
@@ -74,11 +78,12 @@ class ZipResponse(
         result = 31 * result + status.hashCode()
         result = 31 * result + rejection.hashCode()
         result = 31 * result + retryAfterSeconds.hashCode()
+        result = 31 * result + bannedUntil.hashCode()
         return result
     }
 
     /** Every field, for a log line. */
     override fun toString(): String {
-        return "ZipResponse(message='$message', success=$success, modPackId=$modPackId, configId=$runConfigId, serverPackId=$serverPackId, status=$status, rejection=$rejection, retryAfterSeconds=$retryAfterSeconds)"
+        return "ZipResponse(message='$message', success=$success, modPackId=$modPackId, configId=$runConfigId, serverPackId=$serverPackId, status=$status, rejection=$rejection, retryAfterSeconds=$retryAfterSeconds, bannedUntil=$bannedUntil)"
     }
 }

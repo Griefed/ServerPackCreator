@@ -1,5 +1,6 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
+import de.griefed.serverpackcreator.app.web.scan.admittingScreening
 import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
@@ -32,7 +33,9 @@ internal class ModPackControllerTest {
     private val taskExecutionService: TaskExecutionServiceImpl = mockk()
     private val maintenanceGate = MaintenanceGate()
     private val mockMvc: MockMvc = MockMvcBuilders
-        .standaloneSetup(ModPackController(modpackService, runConfigurationService, taskExecutionService, maintenanceGate))
+        .standaloneSetup(ModPackController(
+            modpackService, runConfigurationService, taskExecutionService, maintenanceGate, admittingScreening()
+        ))
         .build()
 
     /**

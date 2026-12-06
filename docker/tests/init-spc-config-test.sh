@@ -166,6 +166,19 @@ out="$(run_init SPC_LOG_LEVEL=INFO)"
 assert_no_match "neither upload-limit key is written without its variable" \
   'upload-ip-restriction' "${out}"
 
+echo "=== Case 8: the scan's and the ban's seven variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_SECURITY_CLAMAV_ENABLED=true SPC_SECURITY_CLAMAV_HOST=clamav SPC_SECURITY_CLAMAV_PORT=3310 \
+  SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS=600 SPC_SECURITY_CLAMAV_FAIL_OPEN=false \
+  SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS=4 SPC_SECURITY_BAN_UPLOADER_IP=false)"
+for line in 'clamav.enabled=true' 'clamav.host=clamav' 'clamav.port=3310' 'clamav.timeout-seconds=600' \
+  'clamav.fail-open=false' 'clamav.max-concurrent-scans=4' 'ban-uploader-ip=false'; do
+  assert_line "the ${line%%=*} variable reaches the overrides" \
+    "de.griefed.serverpackcreator.spring.security.${line}" "${out}"
+done
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "no scan or ban key is written without its variable" \
+  'spring\.security\.' "${out}"
+
 echo
 echo "===================================="
 echo " passed: ${passed}   failed: ${failed}"

@@ -35,11 +35,16 @@ export interface RunConfiguration {
   whitelistedMods: string[]
 }
 
-/** An address's upload allowance, from `GET modpacks/upload/allowance`. Every field but `enabled` is null while uploads are not limited. */
+/**
+ * An address's upload allowance, from `GET modpacks/upload/allowance`. Every limit field is null while uploads are not
+ * limited; `banned` and `bannedUntil` say whether an earlier threat paused the address.
+ */
 export interface UploadAllowance {
   enabled: boolean
   limit: number | null
   remaining: number | null
   resetsAt: string | null
   retryAfterSeconds: number | null
+  banned?: boolean
+  bannedUntil?: string | null
 }

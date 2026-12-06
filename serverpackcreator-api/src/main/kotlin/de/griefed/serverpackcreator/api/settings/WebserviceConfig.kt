@@ -25,7 +25,8 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 /**
  * Settings-group for the web-service side of ServerPackCreator: the MongoDB database-URI with legacy-value
  * migration and scheme-normalization, the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs, and
- * the per-address upload limit. ApiProperties remains the facade through which consumers access these values.
+ * the per-address upload limit and the virus scan of uploads. ApiProperties remains the facade through which consumers
+ * access these values.
  */
 class WebserviceConfig(private val store: PropertyStore) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
@@ -99,6 +100,27 @@ class WebserviceConfig(private val store: PropertyStore) {
          * Property-key holding how many uploads one client address may make in any trailing hour.
          */
         const val UPLOAD_LIMIT_HOURLY_KEY = "de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit"
+
+        /** Property-key switching the ClamAV scan of every upload on. */
+        const val SCAN_ENABLED_KEY = "de.griefed.serverpackcreator.spring.security.clamav.enabled"
+
+        /** Property-key holding the host clamd listens on. */
+        const val SCAN_HOST_KEY = "de.griefed.serverpackcreator.spring.security.clamav.host"
+
+        /** Property-key holding the TCP port clamd listens on. */
+        const val SCAN_PORT_KEY = "de.griefed.serverpackcreator.spring.security.clamav.port"
+
+        /** Property-key holding how many seconds one scan may take in total, the transfer included. */
+        const val SCAN_TIMEOUT_KEY = "de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds"
+
+        /** Property-key deciding whether an upload proceeds unscanned while clamd cannot be reached. */
+        const val SCAN_FAIL_OPEN_KEY = "de.griefed.serverpackcreator.spring.security.clamav.fail-open"
+
+        /** Property-key holding how many uploads are scanned at once, which must not exceed clamd's `MaxThreads`. */
+        const val SCAN_CONCURRENCY_KEY = "de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans"
+
+        /** Property-key deciding whether an address that uploaded a threat is barred from uploading for a day. */
+        const val BAN_UPLOADER_KEY = "de.griefed.serverpackcreator.spring.security.ban-uploader-ip"
     }
 
     /**
@@ -135,6 +157,27 @@ class WebserviceConfig(private val store: PropertyStore) {
      * Fallback number of uploads one client address may make in any trailing hour.
      */
     val fallbackUploadLimitHourly = 5
+
+    /** Fallback for whether uploads are scanned: off. */
+    val fallbackScanEnabled = false
+
+    /** Fallback host clamd listens on. */
+    val fallbackScanHost = "localhost"
+
+    /** Fallback TCP port clamd listens on, clamd's own default. */
+    val fallbackScanPort = 3310
+
+    /** Fallback seconds one scan may take in total; more than the shipped clamd's ten-minute `MaxScanTime`. */
+    val fallbackScanTimeoutSeconds = 900
+
+    /** Fallback for whether an upload proceeds unscanned while clamd cannot be reached: no, it is refused. */
+    val fallbackScanFailOpen = false
+
+    /** Fallback number of uploads scanned at once, clamd's own default `MaxThreads`. */
+    val fallbackScanMaxConcurrent = 10
+
+    /** Fallback for whether an address that uploaded a threat is barred for a day: yes. */
+    val fallbackBanUploaderIp = true
 
     /**
      * URI of the MongoDB-database used by the webservice. Reading migrates legacy SQLite- or
@@ -235,16 +278,7 @@ class WebserviceConfig(private val store: PropertyStore) {
      * switches it off: a typo must leave a security control on, so any other value keeps it on and is logged.
      */
     var uploadLimitEnabled: Boolean
-        get() {
-            val value = store.acquire(UPLOAD_LIMIT_ENABLED_KEY, fallbackUploadLimitEnabled.toString()).trim()
-            if (value.equals("false", ignoreCase = true)) {
-                return false
-            }
-            if (!value.equals("true", ignoreCase = true)) {
-                log.warn("$UPLOAD_LIMIT_ENABLED_KEY is neither true nor false: '$value'. Uploads stay limited.")
-            }
-            return true
-        }
+        get() = exactBoolean(UPLOAD_LIMIT_ENABLED_KEY, fallbackUploadLimitEnabled, "Uploads stay limited.")
         set(value) {
             store.setBool(UPLOAD_LIMIT_ENABLED_KEY, value)
         }
@@ -254,24 +288,107 @@ class WebserviceConfig(private val store: PropertyStore) {
      * that is not a whole number of at least 1 falls back to [fallbackUploadLimitHourly] and is logged.
      */
     var uploadLimitHourly: Int
-        get() {
-            val value = store.acquire(UPLOAD_LIMIT_HOURLY_KEY, fallbackUploadLimitHourly.toString()).trim()
-            val limit = value.toIntOrNull()
-            if (limit == null || limit < 1) {
-                log.warn(
-                    "$UPLOAD_LIMIT_HOURLY_KEY must be a whole number of at least 1, not '$value'. " +
-                            "Allowing $fallbackUploadLimitHourly uploads per hour."
-                )
-                return fallbackUploadLimitHourly
-            }
-            return limit
-        }
+        get() = wholeNumber(
+            UPLOAD_LIMIT_HOURLY_KEY, fallbackUploadLimitHourly, 1..Int.MAX_VALUE,
+            "Allowing $fallbackUploadLimitHourly uploads per hour."
+        )
         set(value) {
             store.setInt(UPLOAD_LIMIT_HOURLY_KEY, value)
+        }
+
+    /** Whether every upload is scanned by ClamAV before it is stored, stored under [SCAN_ENABLED_KEY]. */
+    var scanEnabled: Boolean
+        get() = exactBoolean(SCAN_ENABLED_KEY, fallbackScanEnabled, "Uploads stay unscanned.")
+        set(value) {
+            store.setBool(SCAN_ENABLED_KEY, value)
+        }
+
+    /** The host clamd listens on, stored under [SCAN_HOST_KEY]. */
+    var scanHost: String
+        get() = store.acquire(SCAN_HOST_KEY, fallbackScanHost).trim()
+        set(value) {
+            store.define(SCAN_HOST_KEY, value)
+        }
+
+    /** The TCP port clamd listens on, stored under [SCAN_PORT_KEY]. */
+    var scanPort: Int
+        get() = wholeNumber(SCAN_PORT_KEY, fallbackScanPort, 1..65535, "Using port $fallbackScanPort.")
+        set(value) {
+            store.setInt(SCAN_PORT_KEY, value)
+        }
+
+    /** How many seconds one scan may take in total, the transfer included, stored under [SCAN_TIMEOUT_KEY]. */
+    var scanTimeoutSeconds: Int
+        get() = wholeNumber(
+            SCAN_TIMEOUT_KEY, fallbackScanTimeoutSeconds, 1..Int.MAX_VALUE,
+            "Allowing $fallbackScanTimeoutSeconds seconds per scan."
+        )
+        set(value) {
+            store.setInt(SCAN_TIMEOUT_KEY, value)
+        }
+
+    /** Whether an upload proceeds unscanned while clamd cannot be reached, stored under [SCAN_FAIL_OPEN_KEY]. */
+    var scanFailOpen: Boolean
+        get() = exactBoolean(
+            SCAN_FAIL_OPEN_KEY, fallbackScanFailOpen, "Uploads are refused while clamd cannot be reached."
+        )
+        set(value) {
+            store.setBool(SCAN_FAIL_OPEN_KEY, value)
+        }
+
+    /** How many uploads are scanned at once, stored under [SCAN_CONCURRENCY_KEY]. */
+    var scanMaxConcurrent: Int
+        get() = wholeNumber(
+            SCAN_CONCURRENCY_KEY, fallbackScanMaxConcurrent, 1..Int.MAX_VALUE,
+            "Scanning $fallbackScanMaxConcurrent uploads at once."
+        )
+        set(value) {
+            store.setInt(SCAN_CONCURRENCY_KEY, value)
+        }
+
+    /** Whether an address that uploaded a threat is barred for a day, stored under [BAN_UPLOADER_KEY]. */
+    var banUploaderIp: Boolean
+        get() = exactBoolean(
+            BAN_UPLOADER_KEY, fallbackBanUploaderIp, "An address that uploads a threat is barred for a day."
+        )
+        set(value) {
+            store.setBool(BAN_UPLOADER_KEY, value)
         }
 
     /**
      * The default database-URI, for resetting the configuration to factory-state.
      */
     fun defaultDatabase(): String = FALLBACK_DATABASE_URI
+
+    /**
+     * [key] read as `true` or `false`, ignoring case and surrounding whitespace. Anything else is logged with
+     * [consequence] and read as [fallback], so a typo in a security setting leaves it as shipped instead of flipping it.
+     */
+    private fun exactBoolean(key: String, fallback: Boolean, consequence: String): Boolean {
+        val value = store.acquire(key, fallback.toString()).trim()
+        return when {
+            value.equals("true", ignoreCase = true) -> true
+            value.equals("false", ignoreCase = true) -> false
+            else -> {
+                log.warn("$key is neither true nor false: '$value'. $consequence")
+                fallback
+            }
+        }
+    }
+
+    /** [key] read as a whole number within [range]. Anything else is logged with [consequence] and read as [fallback]. */
+    private fun wholeNumber(key: String, fallback: Int, range: IntRange, consequence: String): Int {
+        val value = store.acquire(key, fallback.toString()).trim()
+        val number = value.toIntOrNull()
+        if (number == null || number !in range) {
+            val expected = if (range.last == Int.MAX_VALUE) {
+                "of at least ${range.first}"
+            } else {
+                "from ${range.first} to ${range.last}"
+            }
+            log.warn("$key must be a whole number $expected, not '$value'. $consequence")
+            return fallback
+        }
+        return number
+    }
 }

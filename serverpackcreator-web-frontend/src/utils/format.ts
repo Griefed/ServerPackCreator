@@ -25,3 +25,8 @@ export function formatBytes(bytes: number | null | undefined): string {
   const rendered = unitIndex === 0 ? String(value) : value.toFixed(1).replace(/\.0$/, '')
   return `${rendered} ${BINARY_UNITS[unitIndex]}`
 }
+
+/** An instant as a person reads it, in en-US and [timeZone], the reader's own unless a test names one. */
+export function formatInstant(iso: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))
+}
