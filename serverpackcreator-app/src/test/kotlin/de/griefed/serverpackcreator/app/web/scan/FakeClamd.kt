@@ -144,7 +144,6 @@ internal class FakeClamd : AutoCloseable {
                 output.answer(script.text)
             }
             is Behaviour.SizeLimit -> output.answer("stream: OK")
-            else -> Unit
         }
     }
 

@@ -53,7 +53,7 @@ class ClamdClientTest {
 
     private fun zeros(size: Int): InputStream = ByteArrayInputStream(ByteArray(size))
 
-    private fun <T> elapsedMillis(block: () -> T): Long {
+    private fun elapsedMillis(block: () -> Unit): Long {
         val started = System.nanoTime()
         block()
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
