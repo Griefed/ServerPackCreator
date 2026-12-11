@@ -38,7 +38,7 @@
     "typescript-eslint": "8.73.0",
     "vite-plugin-checker": "0.14.5",
     "vitest": "5.1.0",
-    "vue-tsc": "3.3.14"
+    "vue-tsc": "3.4.1"
   },
   "browserslist": [
     "last 10 Chrome versions",
