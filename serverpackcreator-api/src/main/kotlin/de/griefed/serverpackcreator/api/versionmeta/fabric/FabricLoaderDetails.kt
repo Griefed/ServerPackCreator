@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.api.versionmeta.fabric
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import de.griefed.serverpackcreator.api.utilities.common.WebUtilities
 import de.griefed.serverpackcreator.api.versionmeta.VersionMetaConfig
 import java.io.IOException
 import java.net.URI
@@ -32,8 +33,11 @@ import java.util.*
  *
  * @author Griefed
  */
-internal class FabricLoaderDetails(private val objectMapper: ObjectMapper) {
-    private val urlPrefix = VersionMetaConfig.FABRIC_LOADER_DETAILS_URL_PREFIX
+internal class FabricLoaderDetails(
+    private val objectMapper: ObjectMapper,
+    @Suppress("unused") private val webUtilities: WebUtilities,
+    private val urlPrefix: String = VersionMetaConfig.FABRIC_LOADER_DETAILS_URL_PREFIX
+) {
     private val json = VersionMetaConfig.FABRIC_LOADER_DETAILS_JSON_SUFFIX
 
     /**

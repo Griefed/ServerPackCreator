@@ -51,7 +51,7 @@ class FabricMeta(
     installerCacheDirectory: File
 ) : Meta {
     private val fabricLoader: FabricLoader = FabricLoader(fabricManifest, utilities)
-    private val fabricLoaderDetails: FabricLoaderDetails = FabricLoaderDetails(objectMapper)
+    private val fabricLoaderDetails: FabricLoaderDetails = FabricLoaderDetails(objectMapper, utilities.webUtilities)
     private val fabricInstaller: FabricInstaller = FabricInstaller(fabricInstallerManifest, utilities)
     private val installerDirectory: File = File(installerCacheDirectory, "fabric")
     private val launchersDirectory: File = File(installerDirectory, "launchers")
