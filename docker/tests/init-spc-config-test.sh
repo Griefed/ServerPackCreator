@@ -179,6 +179,14 @@ out="$(run_init SPC_LOG_LEVEL=INFO)"
 assert_no_match "no scan or ban key is written without its variable" \
   'spring\.security\.' "${out}"
 
+echo "=== Case 9: the two address lists reach the overrides as written, IPv6 ranges included ==="
+out="$(run_init 'SPC_SECURITY_IP_WHITELIST=172.9.0.1,192.168.178.1,10.8.0.0/16' \
+  'SPC_SECURITY_IP_BLACKLIST=80.234.0.0/16,2.95.255.126,2001:db8::/32')"
+assert_line "SPC_SECURITY_IP_WHITELIST carries the whitelist" \
+  'de.griefed.serverpackcreator.spring.security.ip-whitelist=172.9.0.1,192.168.178.1,10.8.0.0/16' "${out}"
+assert_line "SPC_SECURITY_IP_BLACKLIST carries the blacklist" \
+  'de.griefed.serverpackcreator.spring.security.ip-blacklist=80.234.0.0/16,2.95.255.126,2001:db8::/32' "${out}"
+
 echo
 echo "===================================="
 echo " passed: ${passed}   failed: ${failed}"

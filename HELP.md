@@ -931,6 +931,8 @@ de.griefed.serverpackcreator.spring.security.clamav.host=localhost
 de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans=10
 de.griefed.serverpackcreator.spring.security.clamav.port=3310
 de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds=900
+de.griefed.serverpackcreator.spring.security.ip-blacklist=
+de.griefed.serverpackcreator.spring.security.ip-whitelist=
 de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=true
 de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=5
 de.griefed.serverpackcreator.versioncheck.prerelease=false
@@ -990,6 +992,8 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans | Web-only. How many uploads are scanned at once, default `10`. Must not exceed clamd's `MaxThreads`.                              |
 | de.griefed.serverpackcreator.spring.security.clamav.port             | Web-only. The TCP port clamd listens on, default `3310`.                                                                               |
 | de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds  | Web-only. How many seconds one scan may take in total, the transfer included, default `900`.                                         |
+| de.griefed.serverpackcreator.spring.security.ip-blacklist            | Web-only. Comma-separated addresses and CIDR ranges that may never upload, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
+| de.griefed.serverpackcreator.spring.security.ip-whitelist            | Web-only. Comma-separated addresses and CIDR ranges that are never banned, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
 | de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled    | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many modpacks one address may upload in any hour. Only `false` switches it off. See [Limiting Uploads](#limiting-uploads). |
 | de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit | Web-only. How many uploads one address may make in any hour, default `5`. A value that is not a whole number of at least 1 falls back to `5`. |
 | de.griefed.serverpackcreator.versioncheck.prerelease                 | `true` or `false`. Whether to check for available pre-releases, too, when checking for updates.                                                                                        |
@@ -1186,6 +1190,9 @@ To check the setup, upload once, then ask `GET /api/v2/modpacks/upload/allowance
 from the same machine with a made-up `X-Forwarded-For` header, and from a machine on another network. Only the last
 should show the full allowance.
 
+Put the proxy's own address on the whitelist as well, so that a setup in which every upload arrives from the proxy cannot
+get everyone banned at once; see [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses).
+
 While the handling is off, the first upload that arrives from a loopback or private address logs a warning that all
 users may share one limit. The Docker compose files in this repository run without a proxy. Docker usually passes each
 client's own address through to the container, but its userland proxy and Docker Desktop connect from an internal
@@ -1244,7 +1251,9 @@ While an address is banned, its uploads are refused before they are read, with `
 hours from the threat; a second threat starts a new 24 hours. Bans are stored one per address in the `uploadBan`
 collection and survive a restart and a reset. There is no admin page: **to lift a ban, delete its document from the
 `uploadBan` collection**, matching on `clientKey`, which is the address as described under
-[Limiting Uploads](#limiting-uploads). With `ban-uploader-ip=false`, no ban is created and none is enforced.
+[Limiting Uploads](#limiting-uploads). With `ban-uploader-ip=false`, no ban is created and none is enforced. An address
+on the whitelist is never banned, and one on the blacklist may never upload at all: see
+[Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses).
 
 To keep a ban, ServerPackCreator stores the address (the full IPv4 address, or the IPv6 /64) and when the ban ends, for
 those 24 hours; MongoDB removes the document then.
@@ -1307,6 +1316,56 @@ location / {
 
 When you raise `timeout-seconds`, raise `proxy_read_timeout` with it. The `proxy_set_header` line is the one the upload
 limit needs, explained under Limiting Uploads.
+
+## Whitelisting and Blacklisting Addresses
+
+Two lists decide about addresses up front. Both are empty by default.
+
+| Property                                                    | Default | Meaning                                              |
+|-------------------------------------------------------------|---------|------------------------------------------------------|
+| `de.griefed.serverpackcreator.spring.security.ip-whitelist` | empty   | Addresses and ranges that are never banned.          |
+| `de.griefed.serverpackcreator.spring.security.ip-blacklist` | empty   | Addresses and ranges that may never upload.          |
+
+Each is a comma-separated list of IPv4 and IPv6 addresses and CIDR ranges:
+
+```properties
+de.griefed.serverpackcreator.spring.security.ip-whitelist=172.9.0.1,192.168.178.1,10.8.0.0/16
+de.griefed.serverpackcreator.spring.security.ip-blacklist=80.234.0.0/16,2.95.255.126,2001:db8::/32
+```
+
+Changes take effect on the next start, which logs what both lists hold. In the Docker image, the variables
+`SPC_SECURITY_IP_WHITELIST` and `SPC_SECURITY_IP_BLACKLIST` set them.
+
+An address on the **whitelist** is never banned. A threat it uploads is still discarded, but its address is not paused,
+and a ban stored for it earlier no longer holds it. Its uploads are still scanned and still count against the hourly
+limit. **Behind a reverse proxy, put the proxy's own address on it**: whenever forwarded-header handling is off or
+misconfigured, every upload arrives from the proxy, and a single threat would otherwise pause uploads for everyone for
+24 hours.
+
+An address on the **blacklist** may never upload. Its uploads are refused before they are read, with `403`, a
+`rejection` of `BLACKLISTED` and no `Retry-After`, since no wait changes that, and they use none of the hourly
+allowance. The blacklist holds whether or not the upload limit, the virus scan and bans are switched on, and the web UI
+tells the address it may not upload. It covers uploads only; to keep an address away from the whole webservice, block it
+at your reverse proxy or firewall.
+
+How an entry is read:
+
+- An IPv4 address is written in full, such as `10.8.0.1`, and a range adds its prefix length, such as `10.8.0.0/16`. A
+  shortened address such as `10.8` is not read, because Java would take it for `10.0.0.8`.
+- An IPv6 entry is matched against the whole address: `2001:db8::1` is that one address, not the /64 its uploads count
+  under for the limit. Write `2001:db8::/64` for the block.
+- An IPv4 address written as IPv6, such as `::ffff:203.0.113.7`, is the IPv4 address.
+- Host names are not resolved, so they are not entries.
+- An entry that is neither an address nor a range is left out, and the start logs a warning naming it and its property.
+- A range with bits set past its prefix, such as `10.8.1.0/16`, is read without them, as `10.8.0.0/16`, with a warning.
+
+When both lists hold an address, the narrower entry decides. With `10.8.0.0/16` whitelisted and `10.8.5.0/24`
+blacklisted, `10.8.5.1` is blacklisted and `10.8.6.1` whitelisted; with `80.234.0.0/16` blacklisted and `80.234.1.2`
+whitelisted, `80.234.1.2` may upload and the rest of the range may not. An entry that is on both lists counts as
+blacklisted, with a warning.
+
+The lists match the address the servlet container resolved for the connection. Behind a reverse proxy they see your
+users' own addresses only while forwarded-header handling is on; see [Limiting Uploads](#limiting-uploads).
 
 ## Keeping Data
 

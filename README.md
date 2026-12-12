@@ -633,6 +633,8 @@ You may edit the following properties inside the `serverpackcreator.properties` 
 | `de.griefed.serverpackcreator.spring.schedules.reset`                  | Time when the reset runs, while it is enabled.                                                                                       |
 | `de.griefed.serverpackcreator.spring.security.clamav.enabled`          | Whether ClamAV scans every upload, off by default. See HELP.md, *Scanning Uploads*, for the other `security.clamav.*` properties. |
 | `de.griefed.serverpackcreator.spring.security.ban-uploader-ip`         | Whether an address that uploaded a threat may not upload for 24 hours, on by default.                                               |
+| `de.griefed.serverpackcreator.spring.security.ip-whitelist`            | Comma-separated addresses and CIDR ranges that are never banned, such as your reverse proxy's. Empty by default; see HELP.md, *Whitelisting and Blacklisting Addresses*. |
+| `de.griefed.serverpackcreator.spring.security.ip-blacklist`            | Comma-separated addresses and CIDR ranges that may never upload, empty by default.                                                  |
 | `de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled`    | Whether uploads are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Uploads*.              |
 | `de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit` | How many uploads one address may make in any hour, `5` by default.                                                                 |
 | `spring.servlet.multipart.max-file-size`                               | In combination with the property below, this sets the maximum upload size of modpacks.                                               |
@@ -757,6 +759,8 @@ You may edit the following container-properties if you wish to change some parts
 | `SPC_SCHEDULE_RESET`                          | Time when the reset runs, while it is enabled.                                                                                       |
 | `SPC_SECURITY_CLAMAV_ENABLED`                 | Whether ClamAV scans every upload, off by default. See HELP.md, *Scanning Uploads*, for the other `SPC_SECURITY_CLAMAV_*` variables. |
 | `SPC_SECURITY_BAN_UPLOADER_IP`                | Whether an address that uploaded a threat may not upload for 24 hours, on by default.                                               |
+| `SPC_SECURITY_IP_WHITELIST`                   | Comma-separated addresses and CIDR ranges that are never banned, such as your reverse proxy's. Empty by default; see HELP.md, *Whitelisting and Blacklisting Addresses*. |
+| `SPC_SECURITY_IP_BLACKLIST`                   | Comma-separated addresses and CIDR ranges that may never upload, empty by default.                                                  |
 | `SPC_UPLOAD_IP_RESTRICTION_ENABLED`           | Whether uploads are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Uploads*.              |
 | `SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT`      | How many uploads one address may make in any hour, `5` by default.                                                                   |
 | `SPC_MAX_UPLOAD_SIZE`                         | This sets the maximum upload size of modpacks.                                                                                       |

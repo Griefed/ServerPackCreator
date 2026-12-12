@@ -25,7 +25,6 @@ import de.griefed.serverpackcreator.app.web.scan.UploadScreening
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
-import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
@@ -58,8 +57,9 @@ import kotlin.concurrent.thread
 
 /**
  * Where the scan sits in an upload: after the cheap validation, before a run configuration is created or the archive
- * is stored, outside the maintenance gate, and with the client key the upload limit filter left on the request. A
- * refused upload creates, stores and queues nothing, and its part is deleted with the request.
+ * is stored, outside the maintenance gate, and with the client's address as the container resolved it, which the
+ * screening reads as the upload limit does. A refused upload creates, stores and queues nothing, and its part is
+ * deleted with the request.
  */
 class ModPackControllerScanTest {
     private val modpackService: ModPackService = mockk()
@@ -96,12 +96,12 @@ class ModPackControllerScanTest {
         acceptEveryUpload()
         every { screening.screen(any(), any()) } returns null
 
-        val response = mockMvc.perform(upload().requestAttr(UploadLimitFilter.CLIENT_KEY_ATTRIBUTE, "203.0.113.7"))
+        val response = mockMvc.perform(upload().with { request -> request.remoteAddr = "::ffff:203.0.113.7"; request })
             .andReturn().response
 
         assertEquals(200, response.status, response.contentAsString)
         verifyOrder {
-            screening.screen(any(), "203.0.113.7")
+            screening.screen(any(), "::ffff:203.0.113.7")
             runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any())
             modpackService.saveUploadedFile(any())
         }
@@ -119,16 +119,6 @@ class ModPackControllerScanTest {
         verify(exactly = 0) { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) }
         verify(exactly = 0) { modpackService.saveUploadedFile(any()) }
         verify(exactly = 0) { taskExecutionService.submitTaskInQueue(any()) }
-    }
-
-    @Test
-    fun withoutTheFiltersKeyTheContainersAddressStandsIn() {
-        acceptEveryUpload()
-        every { screening.screen(any(), any()) } returns null
-
-        mockMvc.perform(upload().with { request -> request.remoteAddr = "::ffff:203.0.113.7"; request })
-
-        verify { screening.screen(any(), "203.0.113.7") }
     }
 
     @Test

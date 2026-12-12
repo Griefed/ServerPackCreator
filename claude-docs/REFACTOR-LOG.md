@@ -5819,3 +5819,59 @@ Stage 5 of the brief. Base: `develop` after the stage 4 merge.
 - **Left on this machine** (removal not done: a safety check refused the command):
   - the stopped container `spc-clamd` and its volume `spc-clamav-db`, a scratch clamd;
   - the stopped compose container `spc-dev-clamav-1` and its volume `spc-dev_clamav-db`.
+
+## 2026-12-12 — an IP whitelist that is never banned and a blacklist that may never upload (`claude-ip-lists`)
+
+A follow-up to the five-stage brief, on Griefed's request: a whitelist of addresses that are never banned, "paramount
+in setups behind a reverse proxy", and a blacklist of addresses banned for good, both comma-separated and taking CIDR
+ranges. Base: `develop` after the proxy-docs follow-up (`docs(help): an nginx example for the read timeout a scanned
+upload needs`), which documented that the reverse proxy has to replace `X-Forwarded-For`.
+
+- **What changed:** `security.ip-whitelist` and `security.ip-blacklist`, empty by default, read by `WebserviceConfig`
+  entry by entry (with `ApiProperties` facades) and parsed in `-app` by `AddressRange` and `AddressLists`, which
+  `UploadBans` holds. A whitelisted address is never banned and no stored ban holds it; it is still scanned and still
+  limited. A blacklisted one is refused first by `UploadLimitFilter`, with 403 `BLACKLISTED` and no `Retry-After`,
+  whatever the limit's and the bans' switches say; the allowance route answers `blacklisted`, and the upload page says
+  "Uploads from this address are not accepted." and offers no upload. `UploadBans`, the screening and the allowance
+  route take the remote address and derive the key; the client-key request attribute is gone. Docker maps
+  `SPC_SECURITY_IP_WHITELIST` and `SPC_SECURITY_IP_BLACKLIST`; HELP.md has the section and the help site a topic;
+  `api-docs.yaml` was regenerated, adding exactly the enum value and the field.
+- **Decisions taken, for review:**
+  - Between the lists the narrower entry decides, and an identical entry blacklists and is logged. "Blacklist always
+    wins" could not exempt one address inside a blocked range, and "whitelist always wins", the literal reading of
+    "never banned", could not block one inside a trusted range.
+  - The whitelist exempts from bans only, not from the hourly limit: exempting a proxy's address would switch the limit
+    off for everyone behind a misconfigured proxy, the reason loopback is never exempt.
+  - The blacklist refuses uploads only, as a ban does; HELP.md sends blocking the whole webservice to the proxy or the
+    firewall.
+  - An entry that is no address is skipped with a WARN naming its property, as a typo in the other security settings
+    is, rather than stopping the start.
+  - Only a full dotted quad is an IPv4 entry: on JDK 25.0.5.1, `InetAddress.ofLiteral` reads `10.8` as `10.0.0.8`,
+    `10.8.0` as `10.8.0.0` and `10` as `0.0.0.10`, so `10.8/16` would silently be `10.0.0.0/16`.
+  - An entry matches the whole address; a single IPv6 entry is not widened to the /64 the limit counts under.
+- **Pin first:** `test(web): pin the address whitelist and blacklist, red` ran 29 cases red against stubs, two named as
+  vacuous, and the docker test 25 passed, 2 failed; `test(web): pin the upload page's answer to a blacklisted address,
+  red` ran 6 red. Eight backend and four frontend mutations each turned named cases red again; the feat commits list
+  them.
+- **Measurements:** tests 2657 → 2685 (`-api` 589 → 590, `-app` 473 → 500), skipped 32 as before, 0 failures; Vitest
+  95 → 101 in 20 files through `checkFrontend`; Mongo-backed 26 executed, none skipped, unchanged; the docker test 27
+  of 27. Compiler warnings: 32 from `compileKotlin --rerun-tasks` on `-api`, `-app`, `-clientside` and `-grinder`, the
+  count recorded for `develop`, and 64 warning lines in the forced build, as at the stage 5 gate, none in a file this
+  branch touched. Dokka, which fails on a warning, generated all eight publications.
+- **A real runtime:** `bootRun` against a scratch `mongod` 8.3.2 with forwarded-header handling on, asked through
+  `X-Forwarded-For` from loopback. Blacklisted IPv4 and IPv6 uploads: 403, `BLACKLISTED`,
+  `Access-Control-Allow-Origin: *`, no `Retry-After`. The allowance answered `blacklisted` true and false as listed, and
+  an unlisted upload passed the lists. The start logged the WARN for an entry `10.8/16` and the INFO line listing both
+  lists.
+- **Environment:** this machine's network dropped twice. `InteractiveCommandLineTest.feelingLuckyTest` failed once
+  ("Network is unreachable", then a Fabric compatibility error) and passed on a re-run; it is B63. The first forced
+  build failed in `installNode` (`UnknownHostException: nodejs.org`) and passed on a re-run.
+- **Release replay:** not re-run. A scratchpad cleanup had emptied the analyzer's `node_modules`, and reinstalling it
+  means a download. The branch's own commits are two `feat(web)`, which the analyzer scored minor for the earlier
+  stages, and `test(web)`, `docs(help)` and `docs`, which it scored as nothing; `.releaserc.yml` is unchanged.
+  Cumulative from 9.5.1: still a major, 10.0.0.
+- **Could not run here:** a real reverse proxy in front; a whitelisted address held by a stored ban against the real
+  database (unit tests with the in-memory store pin the rule, and `UploadBanStoreIT` the store); the blacklist banner in
+  a real browser.
+- **Open, for the maintainer:** the precedence rule and the limit exemption above; whether the GUI's webservice settings
+  should expose the two lists beside the other new properties.

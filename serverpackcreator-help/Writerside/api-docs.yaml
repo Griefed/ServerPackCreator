@@ -962,6 +962,7 @@ components:
           enum:
           - HOURLY_LIMIT
           - BANNED
+          - BLACKLISTED
           - THREAT
           - NOT_SCANNABLE
           - SCANNER_UNAVAILABLE
@@ -1283,6 +1284,8 @@ components:
           type:
           - string
           - "null"
+        blacklisted:
+          type: boolean
     ErrorEntry:
       type: object
       properties:

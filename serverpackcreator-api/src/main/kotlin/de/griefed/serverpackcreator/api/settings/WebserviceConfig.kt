@@ -25,8 +25,8 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 /**
  * Settings-group for the web-service side of ServerPackCreator: the MongoDB database-URI with legacy-value
  * migration and scheme-normalization, the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs, and
- * the per-address upload limit and the virus scan of uploads. ApiProperties remains the facade through which consumers
- * access these values.
+ * the per-address upload limit, the virus scan of uploads and the lists of addresses never banned or always refused.
+ * ApiProperties remains the facade through which consumers access these values.
  */
 class WebserviceConfig(private val store: PropertyStore) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
@@ -121,6 +121,12 @@ class WebserviceConfig(private val store: PropertyStore) {
 
         /** Property-key deciding whether an address that uploaded a threat is barred from uploading for a day. */
         const val BAN_UPLOADER_KEY = "de.griefed.serverpackcreator.spring.security.ban-uploader-ip"
+
+        /** Property-key holding the addresses and CIDR ranges whose uploads are never banned, comma-separated. */
+        const val IP_WHITELIST_KEY = "de.griefed.serverpackcreator.spring.security.ip-whitelist"
+
+        /** Property-key holding the addresses and CIDR ranges that may never upload, comma-separated. */
+        const val IP_BLACKLIST_KEY = "de.griefed.serverpackcreator.spring.security.ip-blacklist"
     }
 
     /**
@@ -178,6 +184,12 @@ class WebserviceConfig(private val store: PropertyStore) {
 
     /** Fallback for whether an address that uploaded a threat is barred for a day: yes. */
     val fallbackBanUploaderIp = true
+
+    /** Fallback whitelist: no address is exempt from a ban. */
+    val fallbackIpWhitelist: List<String> = emptyList()
+
+    /** Fallback blacklist: no address is barred for good. */
+    val fallbackIpBlacklist: List<String> = emptyList()
 
     /**
      * URI of the MongoDB-database used by the webservice. Reading migrates legacy SQLite- or
@@ -356,6 +368,26 @@ class WebserviceConfig(private val store: PropertyStore) {
         }
 
     /**
+     * The addresses and CIDR ranges whose uploads are never banned, stored comma-separated under [IP_WHITELIST_KEY] and
+     * read entry by entry. Whether an entry is an address is for the webservice to judge, which reads them.
+     */
+    var ipWhitelist: List<String>
+        get() = entries(IP_WHITELIST_KEY)
+        set(value) {
+            store.setList(IP_WHITELIST_KEY, value, ",")
+        }
+
+    /**
+     * The addresses and CIDR ranges that may never upload, stored comma-separated under [IP_BLACKLIST_KEY] and read as
+     * [ipWhitelist] is.
+     */
+    var ipBlacklist: List<String>
+        get() = entries(IP_BLACKLIST_KEY)
+        set(value) {
+            store.setList(IP_BLACKLIST_KEY, value, ",")
+        }
+
+    /**
      * The default database-URI, for resetting the configuration to factory-state.
      */
     fun defaultDatabase(): String = FALLBACK_DATABASE_URI
@@ -375,6 +407,9 @@ class WebserviceConfig(private val store: PropertyStore) {
             }
         }
     }
+
+    /** [key]'s comma-separated entries, each without the whitespace around it; blank ones are left out. */
+    private fun entries(key: String): List<String> = store.getList(key, "").map { it.trim() }
 
     /** [key] read as a whole number within [range]. Anything else is logged with [consequence] and read as [fallback]. */
     private fun wholeNumber(key: String, fallback: Int, range: IntRange, consequence: String): Int {
