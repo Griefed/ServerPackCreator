@@ -30,7 +30,8 @@ describe('UploadAllowanceNotice', () => {
   })
 
   async function mountWith(state: {
-    enabled: boolean, limit: number | null, remaining: number | null, availableAt: number | null, bannedUntil?: string | null
+    enabled: boolean, limit: number | null, remaining: number | null, availableAt: number | null, bannedUntil?: string | null,
+    blacklisted?: boolean
   }) {
     uploadAllowanceStore().$patch(state)
     const wrapper = mount(UploadAllowanceNotice)
@@ -93,5 +94,16 @@ describe('UploadAllowanceNotice', () => {
 
     expect(notice(wrapper).text()).toContain(`Uploads from this address are paused until ${formatInstant(until)}.`)
     expect(notice(wrapper).text()).not.toContain('uploads left')
+  })
+
+  it('a blacklisted address is told it may not upload, even with uploads unlimited, and nothing is asked again', async () => {
+    const wrapper = await mountWith({ enabled: false, limit: null, remaining: null, availableAt: null, blacklisted: true })
+
+    expect(notice(wrapper).exists(), 'the notice is hidden while uploads are unlimited').toBe(true)
+    expect(notice(wrapper).text()).toContain('Uploads from this address are not accepted.')
+    expect(notice(wrapper).text()).not.toContain('paused')
+
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    expect(modpacks.get, 'a permanent refusal was asked about on a timer').not.toHaveBeenCalled()
   })
 })

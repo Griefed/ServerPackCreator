@@ -34,14 +34,14 @@ import org.springframework.http.HttpMethod
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Refuses an upload from a banned address, and then one whose client key has used up its hourly allowance, before the
- * servlet container reads the body: `DispatcherServlet` parses a multipart body before any interceptor or controller
- * runs, and an upload may be gigabytes. A banned upload is refused before the limiter, so it uses no slot.
+ * Refuses an upload from a blacklisted address, then one from a banned address, and then one whose client key has used
+ * up its hourly allowance, before the servlet container reads the body: `DispatcherServlet` parses a multipart body
+ * before any interceptor or controller runs, and an upload may be gigabytes. Only the limiter uses a slot.
  *
- * The key comes from the container's resolved remote address, never from a forwarded header read here, which anyone can
- * send; behind a reverse proxy the container's forwarded-header handling has to be on. Refusals are written through
+ * The address is the container's resolved remote address, never a forwarded header read here, which anyone can send;
+ * behind a reverse proxy the container's forwarded-header handling has to be on. Refusals are written through
  * [EarlyRefusal], an unreachable database refuses rather than admits, and every other request, like every admitted
- * upload, passes through unwrapped with the upload's key left in [CLIENT_KEY_ATTRIBUTE].
+ * upload, passes through unwrapped.
  */
 class UploadLimitFilter(
     private val limiter: UploadLimiter,
@@ -53,13 +53,14 @@ class UploadLimitFilter(
 
     override fun doFilter(request: ServletRequest, response: ServletResponse, chain: FilterChain) {
         if (request is HttpServletRequest && response is HttpServletResponse && isUpload(request)) {
-            val clientKey = ClientKey.of(request.remoteAddr)
-            request.setAttribute(CLIENT_KEY_ATTRIBUTE, clientKey)
+            val remoteAddress = request.remoteAddr
             if (limiter.enabled) {
-                reportASharedAddress(request.remoteAddr)
+                reportASharedAddress(remoteAddress)
             }
             val refused = try {
-                refuseIfBanned(clientKey, response) || refuseIfOverTheLimit(clientKey, response)
+                refuseIfBlacklisted(remoteAddress, response) ||
+                        refuseIfBanned(remoteAddress, response) ||
+                        refuseIfOverTheLimit(ClientKey.of(remoteAddress), response)
             } catch (ex: RuntimeException) {
                 reportUncheckedLimit(ex)
                 EarlyRefusal.write(
@@ -78,9 +79,20 @@ class UploadLimitFilter(
         chain.doFilter(request, response)
     }
 
-    /** Writes the ban's refusal when [clientKey] is banned, and says whether it did. */
-    private fun refuseIfBanned(clientKey: String, response: HttpServletResponse): Boolean {
-        val until = bans.bannedUntil(clientKey) ?: return false
+    /** Writes the blacklist's refusal when the blacklist names [remoteAddress], and says whether it did. */
+    private fun refuseIfBlacklisted(remoteAddress: String, response: HttpServletResponse): Boolean {
+        if (!bans.blacklisted(remoteAddress)) {
+            return false
+        }
+        EarlyRefusal.write(
+            response, objectMapper, UploadLimitRefusal.BLACKLISTED_STATUS, null, UploadLimitRefusal.blacklisted()
+        )
+        return true
+    }
+
+    /** Writes the ban's refusal when a ban holds [remoteAddress], and says whether it did. */
+    private fun refuseIfBanned(remoteAddress: String, response: HttpServletResponse): Boolean {
+        val until = bans.bannedUntil(remoteAddress) ?: return false
         val retryAfterSeconds = bans.secondsUntil(until)
         EarlyRefusal.write(
             response,
@@ -131,7 +143,7 @@ class UploadLimitFilter(
         }
     }
 
-    /** Where the filter sits, what it guards, and what it leaves on the request. */
+    /** Where the filter sits and what it guards. */
     companion object {
         private val log by lazy { cachedLoggerOf(UploadLimitFilter::class.java) }
 
@@ -140,8 +152,5 @@ class UploadLimitFilter(
 
         /** The route whose requests are counted. */
         const val UPLOAD_PATH = "/api/v2/modpacks/upload"
-
-        /** The request attribute holding an upload's client key, for whatever handles the upload after this filter. */
-        const val CLIENT_KEY_ATTRIBUTE = "de.griefed.serverpackcreator.upload.clientKey"
     }
 }

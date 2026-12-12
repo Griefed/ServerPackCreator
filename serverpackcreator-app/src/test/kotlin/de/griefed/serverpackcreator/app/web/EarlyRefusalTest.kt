@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.modpack.ModPackController
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -43,5 +44,17 @@ class EarlyRefusalTest {
         EarlyRefusal.write(response, ObjectMapper(), HttpStatus.TOO_MANY_REQUESTS, 60, mapOf("message" to "refused"))
 
         assertEquals(declared, listOf(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)))
+    }
+
+    /** A refusal for good has no time to retry after, and a `Retry-After` would tell a client to try again anyway. */
+    @Test
+    fun aRefusalWithoutATimeToRetryCarriesNoRetryAfter() {
+        val response = MockHttpServletResponse()
+
+        EarlyRefusal.write(response, ObjectMapper(), HttpStatus.FORBIDDEN, null, mapOf("message" to "refused"))
+
+        assertEquals(403, response.status)
+        assertNull(response.getHeader(HttpHeaders.RETRY_AFTER), "Retry-After: ${response.getHeader(HttpHeaders.RETRY_AFTER)}")
+        assertEquals("*", response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
     }
 }

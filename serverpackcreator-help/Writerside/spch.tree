@@ -54,6 +54,7 @@
         <toc-element topic="Resetting-The-Webservice.md"/>
         <toc-element topic="Limiting-Uploads.md"/>
         <toc-element topic="Scanning-Uploads.md"/>
+        <toc-element topic="Whitelisting-And-Blacklisting-Addresses.md"/>
         <toc-element topic="Exclusions.md"/>
         <toc-element topic="Custom-Themes.md"/>
         <toc-element topic="Minecraft-Versions.md"/>

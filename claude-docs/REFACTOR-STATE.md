@@ -24,6 +24,8 @@ settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved
 
 **Virus scan (web):** off by default, since `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`. `UploadScreening` is the seam the controller calls after the cheap validation and outside the maintenance gate; `ClamdClient` speaks `INSTREAM` itself; four outcomes, a ban only on a signature, checked by the upload limit filter before the limiter. The scan is synchronous; B62 holds the asynchronous proposal with its numbers. Detail in `serverpackcreator-app/CLAUDE.md`, *The virus scan*.
 
+**Address lists (web):** both empty by default, since `feat(web): an IP whitelist that is never banned and a blacklist that may never upload`. `AddressLists` parses `security.ip-whitelist` and `security.ip-blacklist` once at startup and `UploadBans` holds it: a whitelisted address is never banned, a blacklisted one is refused first by the upload limit filter, the narrower entry deciding between the lists. `UploadBans`, the screening and the allowance route take the remote address and derive the key themselves. Detail in `serverpackcreator-app/CLAUDE.md`, *The virus scan and bans*.
+
 **Current phase — 4 (frontend) complete; GUI structured-concurrency done.** Frontend 4a–4e: Vitest,
 settings-store `$q` decoupling, full TypeScript migration (all `src/` is TS, verified by
 `quasar build`), a Quasar component test harness (Vue Test Utils), and broadened component coverage

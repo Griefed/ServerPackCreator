@@ -182,7 +182,7 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   WARN. The test properties carry `hourly-limit=1000`, high rather than off.
 - **An unreachable database refuses the upload with 503** rather than admitting it unchecked. The collection is on the
   reset's `KEEP` list. `GET /api/v2/modpacks/upload/allowance` is read-only, feeds the upload page, and is where the
-  scanner's ban state is added.
+  scanner's ban state and the blacklist are added.
 
 ## The virus scan (`web/scan`) and bans
 
@@ -203,6 +203,13 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
 - **Bans are checked by `UploadLimitFilter` before the limiter**, so a banned upload uses no slot. One `UploadBan` per
   key (unique index), a TTL at its own `until` (`expireAfter = "0s"`), every check by time. `UploadBans` is the switch:
   off, it neither creates nor enforces a ban. On the reset's `KEEP` list.
+- **`UploadBans` also holds the whitelist and the blacklist (`AddressLists`, read once at startup), and takes the
+  client's remote address, deriving the `ClientKey` itself.** A whitelisted address is never banned nor held by a stored
+  ban, but is still scanned and still limited. A blacklisted one is refused by `UploadLimitFilter` before the ban and the
+  limit, with 403 `BLACKLISTED` and no `Retry-After`, whatever the limit's and the bans' switches say. The narrower
+  entry decides between the lists, and a tie blacklists. An entry is matched against the whole address, never widened
+  to the /64, and only a full dotted quad is an IPv4 entry: `InetAddress.ofLiteral` reads `10.8` as `10.0.0.8`. Nothing
+  carries the client key on the request; whatever needs it derives it from `request.remoteAddr`.
 - **`ClamdIT` runs only against a real clamd named by `SPC_TEST_CLAMD=host:port`, and skips otherwise. Nobody supplies
   it in CI.** Start one with the dev compose profile, which publishes `127.0.0.1:3310` and needs about 1 GB:
   `docker compose -f docker/docker-compose-dev.yml --profile clamav up -d clamav`, then
