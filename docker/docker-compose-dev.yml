@@ -126,6 +126,8 @@ services:
       SPC_SECURITY_CLAMAV_FAIL_OPEN: false
       SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS: 10
       SPC_SECURITY_BAN_UPLOADER_IP: true
+      SPC_SECURITY_IP_WHITELIST: ""
+      SPC_SECURITY_IP_BLACKLIST: ""
       # These three must match the db service's MONGODB_INITDB_* above: the `init-mongo` config creates exactly
       # one user, from MONGODB_INITDB_ROOT_USERNAME/_PASSWORD, inside MONGODB_INITDB_DATABASE - and a
       # connection-string's path segment doubles as its authSource.

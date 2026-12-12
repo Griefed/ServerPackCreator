@@ -44,8 +44,9 @@ import org.springframework.mock.web.MockHttpServletResponse
 import java.util.Collections
 
 /**
- * [UploadLimitFilter] counts uploads by the container's remote address and refuses one over the limit before anything
- * reads its body, writing the refusal itself; every other request, and every admitted upload, passes through unwrapped.
+ * [UploadLimitFilter] refuses an upload from a blacklisted address, then one from a banned address, then one over the
+ * limit counted by the container's remote address, before anything reads its body, writing the refusal itself; every
+ * other request, and every admitted upload, passes through unwrapped.
  *
  * "Before the body is read" is checked as [de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilterTest]
  * checks it: the request fails the test on any body or parameter read, and the chain records whether the servlet, where
@@ -84,9 +85,13 @@ class UploadLimitFilterTest {
         limit: Int = 1,
         forwardedHeadersHandled: Boolean = true,
         admissions: UploadAdmissionStore = store,
-        banning: Boolean = true
+        banning: Boolean = true,
+        addresses: AddressLists = AddressLists.NONE
     ) = UploadLimitFilter(
-        UploadLimiter(enabled, limit, admissions, clock), UploadBans(banning, banStore, clock), forwardedHeadersHandled, mapper
+        UploadLimiter(enabled, limit, admissions, clock),
+        UploadBans(banning, banStore, clock, addresses),
+        forwardedHeadersHandled,
+        mapper
     )
 
     private fun request(
@@ -120,7 +125,7 @@ class UploadLimitFilterTest {
         assertNull(outcome.response.getHeader("Retry-After"), "$what was answered with Retry-After")
     }
 
-    private fun assertRefusedBeforeTheServlet(outcome: Outcome, status: Int, retryAfter: String) {
+    private fun assertRefusedBeforeTheServlet(outcome: Outcome, status: Int, retryAfter: String?) {
         assertNull(outcome.chain.request, "a refused upload reached the servlet, where its multipart body is parsed")
         assertEquals(status, outcome.response.status)
         assertEquals(retryAfter, outcome.response.getHeader("Retry-After"))
@@ -147,15 +152,14 @@ class UploadLimitFilterTest {
     }
 
     @Test
-    fun anAdmittedUploadPassesThroughUnwrappedCarryingItsClientKey() {
+    fun anAdmittedUploadPassesThroughUnwrappedAndCountsUnderItsClientKey() {
         val filter = filter(limit = 5)
 
         val ipv4 = filter.run(upload("::ffff:203.0.113.7"))
         val ipv6 = filter.run(upload("2001:db8:1:2::9"))
 
         assertPassedThroughUntouched(ipv4, "an admitted upload")
-        assertEquals("203.0.113.7", ipv4.request.getAttribute(UploadLimitFilter.CLIENT_KEY_ATTRIBUTE))
-        assertEquals("2001:db8:1:2::/64", ipv6.request.getAttribute(UploadLimitFilter.CLIENT_KEY_ATTRIBUTE))
+        assertPassedThroughUntouched(ipv6, "an admitted upload")
         assertEquals(listOf("203.0.113.7", "2001:db8:1:2::/64"), store.records.map { it.first })
     }
 
@@ -276,5 +280,47 @@ class UploadLimitFilterTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun aBlacklistedAddressIsRefusedBeforeItsBanAndTheLimitAndUsesNoSlot() {
+        banStore.ban("80.234.1.2", on27th("12:30:00"))
+        val filter = filter(limit = 5, addresses = AddressLists.of(emptyList(), listOf("80.234.0.0/16")))
+
+        val refused = filter.run(upload("80.234.1.2"))
+
+        assertRefusedBeforeTheServlet(refused, 403, null)
+        assertEquals("BLACKLISTED", refused.body["rejection"].asText(), "${refused.body}")
+        assertFalse(refused.body.has("bannedUntil"), "a refusal for good named an end: ${refused.body}")
+        assertFalse(refused.body.has("retryAfterSeconds"), "a refusal for good named a time to retry: ${refused.body}")
+        assertEquals(emptyList<Any>(), store.records, "a blacklisted upload used a slot")
+        assertPassedThroughUntouched(filter.run(upload("203.0.113.7")), "an upload the blacklist does not name")
+    }
+
+    /** The blacklist is the operator's own decision, so neither the limit's switch nor the ban's turns it off. */
+    @Test
+    fun theBlacklistHoldsWhateverTheLimitAndTheBansSay() {
+        for (banning in listOf(true, false)) {
+            for (limiting in listOf(true, false)) {
+                val filter = filter(
+                    enabled = limiting, banning = banning,
+                    addresses = AddressLists.of(emptyList(), listOf("2.95.255.126"))
+                )
+
+                val refused = filter.run(upload("2.95.255.126"))
+
+                assertEquals(403, refused.response.status, "bans $banning, limit $limiting")
+                assertEquals("BLACKLISTED", refused.body["rejection"].asText(), "bans $banning, limit $limiting")
+            }
+        }
+    }
+
+    @Test
+    fun aWhitelistedAddressIsNotHeldByABanButStillCountsAgainstTheLimit() {
+        banStore.ban("172.9.0.1", on27th("12:30:00"))
+        val filter = filter(limit = 1, addresses = AddressLists.of(listOf("172.9.0.1"), emptyList()))
+
+        assertPassedThroughUntouched(filter.run(upload("172.9.0.1")), "a whitelisted address held by a ban")
+        assertRefusedBeforeTheServlet(filter.run(upload("172.9.0.1")), 429, "3600")
     }
 }

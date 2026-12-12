@@ -428,4 +428,35 @@ internal class WebserviceConfigTest {
         store.define(WebserviceConfig.SCAN_HOST_KEY, " clamav ")
         Assertions.assertEquals("clamav", webserviceConfig.scanHost)
     }
+
+    /**
+     * Pins the two address lists: empty until configured, read as their comma-separated entries without blank ones or
+     * the whitespace around them, and written back under the keys the documentation names. Whether an entry is an
+     * address is the webservice's to judge, so nothing here reports one.
+     */
+    @Test
+    fun theAddressListsAreEmptyUntilConfiguredAndReadEntryByEntry() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        Assertions.assertEquals(emptyList<String>(), webserviceConfig.ipWhitelist)
+        Assertions.assertEquals(emptyList<String>(), webserviceConfig.ipBlacklist)
+
+        store.define(WebserviceConfig.IP_WHITELIST_KEY, " 172.9.0.1, 192.168.178.1 ,,10.8.0.0/16,")
+        store.define(WebserviceConfig.IP_BLACKLIST_KEY, "80.234.0.0/16,2.95.255.126, 2001:db8::/32,not-an-address")
+
+        Assertions.assertEquals(listOf("172.9.0.1", "192.168.178.1", "10.8.0.0/16"), webserviceConfig.ipWhitelist)
+        Assertions.assertEquals(
+            listOf("80.234.0.0/16", "2.95.255.126", "2001:db8::/32", "not-an-address"), webserviceConfig.ipBlacklist
+        )
+
+        webserviceConfig.ipWhitelist = listOf("10.0.0.1", "10.8.0.0/16")
+        webserviceConfig.ipBlacklist = emptyList()
+
+        val prefix = "de.griefed.serverpackcreator.spring.security."
+        Assertions.assertEquals("10.0.0.1,10.8.0.0/16", store.properties.getProperty(prefix + "ip-whitelist"))
+        Assertions.assertEquals("", store.properties.getProperty(prefix + "ip-blacklist"))
+        Assertions.assertEquals(listOf("10.0.0.1", "10.8.0.0/16"), webserviceConfig.ipWhitelist)
+        Assertions.assertEquals(emptyList<String>(), webserviceConfig.ipBlacklist)
+        Assertions.assertTrue(warnings.isEmpty(), "the lists were reported: ${warnings.map { it.message.formattedMessage }}")
+    }
 }

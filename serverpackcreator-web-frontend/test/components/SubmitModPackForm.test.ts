@@ -365,4 +365,15 @@ describe('SubmitModPackForm', () => {
     expect(uploadAllowanceStore().banned).toBe(true)
     expect(uploadControls(wrapper).button.attributes('disabled')).toBeDefined()
   })
+
+  it('a blacklisted address is told it may not upload, and offered no upload again', async () => {
+    const { wrapper, messages } = await refusedWith(403, {
+      message: 'Uploads from this address are not accepted.', rejection: 'BLACKLISTED'
+    })
+
+    expect(messages).toContain('Uploads from this address are not accepted.')
+    expect(messages.join(' ')).not.toContain('paused')
+    expect(uploadAllowanceStore().blacklisted).toBe(true)
+    expect(uploadControls(wrapper).button.attributes('disabled')).toBeDefined()
+  })
 })

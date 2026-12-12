@@ -20,23 +20,42 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 import jakarta.servlet.http.HttpServletRequest
+import org.springframework.dao.DataAccessException
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.CrossOrigin
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.server.ResponseStatusException
 
-/** The read-only side of the upload limit: how many more uploads the asking address may make, and whether it is banned. */
+/**
+ * The read-only side of the upload limit: how many more uploads the asking address may make, whether it is banned, and
+ * whether the blacklist names it.
+ */
 @RestController
 @CrossOrigin(origins = ["*"])
 @RequestMapping("/api/v2/modpacks/upload")
 class UploadAllowanceController(private val limiter: UploadLimiter, private val bans: UploadBans) {
 
-    /** The asking address's allowance and ban, under the same key an upload from it would count against. */
+    /**
+     * The asking address's allowance, ban and standing on the blacklist, as an upload from it would meet them. 503 while
+     * the database cannot be read, as the upload filter answers for the same reason.
+     */
     @GetMapping("/allowance", produces = [MediaType.APPLICATION_JSON_VALUE])
     fun allowance(request: HttpServletRequest): UploadAllowance {
-        val clientKey = ClientKey.of(request.remoteAddr)
-        val bannedUntil = bans.bannedUntil(clientKey)
-        return limiter.allowance(clientKey).copy(banned = bannedUntil != null, bannedUntil = bannedUntil?.toString())
+        val remoteAddress = request.remoteAddr
+        return try {
+            val bannedUntil = bans.bannedUntil(remoteAddress)
+            limiter.allowance(ClientKey.of(remoteAddress)).copy(
+                banned = bannedUntil != null,
+                bannedUntil = bannedUntil?.toString(),
+                blacklisted = bans.blacklisted(remoteAddress)
+            )
+        } catch (failure: DataAccessException) {
+            throw ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE, "The upload limit's records cannot be read right now.", failure
+            )
+        }
     }
 }

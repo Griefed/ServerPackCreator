@@ -29,8 +29,8 @@ import org.springframework.core.env.Environment
 import java.time.Clock
 
 /**
- * Builds the [UploadLimiter] and the [UploadBans] from the webservice's settings and registers [UploadLimitFilter] as a
- * plain servlet filter for every request, right behind the maintenance filter.
+ * Builds the [UploadLimiter], the [AddressLists] and the [UploadBans] from the webservice's settings and registers
+ * [UploadLimitFilter] as a plain servlet filter for every request, right behind the maintenance filter.
  */
 @Configuration
 class UploadLimitConfiguration {
@@ -44,14 +44,26 @@ class UploadLimitConfiguration {
         return UploadLimiter(settings.uploadLimitEnabled, settings.uploadLimitHourly, store, Clock.systemUTC())
     }
 
-    /** The bans, switched by the webservice's settings. */
+    /** The whitelist and the blacklist, as the webservice's settings spell them. */
     @Bean
-    fun uploadBans(environment: Environment, store: UploadBanStore): UploadBans {
-        val settings = webserviceConfigOf(environment, WebserviceConfig.BAN_UPLOADER_KEY)
-        return UploadBans(settings.banUploaderIp, store, Clock.systemUTC())
+    fun addressLists(environment: Environment): AddressLists {
+        val settings = webserviceConfigOf(
+            environment, WebserviceConfig.IP_WHITELIST_KEY, WebserviceConfig.IP_BLACKLIST_KEY
+        )
+        return AddressLists.of(settings.ipWhitelist, settings.ipBlacklist)
     }
 
-    /** The registration, with the filter's order and a pattern that covers every request. */
+    /** The bans, switched by the webservice's settings, sparing the whitelist and barring the blacklist. */
+    @Bean
+    fun uploadBans(environment: Environment, store: UploadBanStore, addresses: AddressLists): UploadBans {
+        val settings = webserviceConfigOf(environment, WebserviceConfig.BAN_UPLOADER_KEY)
+        return UploadBans(settings.banUploaderIp, store, Clock.systemUTC(), addresses)
+    }
+
+    /**
+     * The registration, with the filter's order and a pattern that covers every request. Refused under the `framework`
+     * forwarded-header strategy, which would let each client choose the address the filter judges.
+     */
     @Bean
     fun uploadLimitFilter(
         limiter: UploadLimiter,
@@ -59,6 +71,7 @@ class UploadLimitConfiguration {
         environment: Environment,
         objectMapper: ObjectMapper
     ): FilterRegistrationBean<UploadLimitFilter> {
+        ForwardedHeaderHandling.refuseFramework(environment)
         val filter = UploadLimitFilter(limiter, bans, ForwardedHeaderHandling.isOn(environment), objectMapper)
         val registration = FilterRegistrationBean(filter)
         registration.order = UploadLimitFilter.ORDER

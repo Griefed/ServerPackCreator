@@ -76,6 +76,9 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   `SubmitModPackForm.answerRefusal` turns each scan outcome and a 403 into the page's own en-US words and records a ban
   from `bannedUntil`; a threat without one says nothing about a pause. Pinned by "a threat that paused nothing claims
   no pause", which fails when the page claims one anyway.
+- **A blacklisted address has no time at which it may upload again**, so the store's `exhausted` holds with
+  `availableAt` null and the notice's ticker never asks for it. `blacklisted` comes from the allowance or a
+  `BLACKLISTED` refusal, outranks a ban, and is cleared by a failure to ask like the rest.
 
 ## OPEN ISSUES — flagged, NOT yet fixed
 

@@ -19,7 +19,9 @@
  */
 package de.griefed.serverpackcreator.app.web.upload
 
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.mock.env.MockEnvironment
@@ -60,5 +62,25 @@ class ForwardedHeaderHandlingTest {
         assertTrue(isOn("spring.main.cloud-platform" to "kubernetes"))
         assertFalse(isOn("spring.main.cloud-platform" to "kubernetes", ForwardedHeaderHandling.STRATEGY_KEY to "none"))
         assertFalse(isOn("spring.main.cloud-platform" to "none"))
+    }
+
+    /** The deprecated property is read as text, so `framework` is refused however it is spelled there. */
+    @Test
+    fun theFrameworkStrategyIsRefusedUnderTheDeprecatedPropertyHoweverItIsSpelled() {
+        val environment = MockEnvironment().withProperty(ForwardedHeaderHandling.DEPRECATED_STRATEGY_KEY, " Framework ")
+
+        val failure = assertThrows(IllegalStateException::class.java) { ForwardedHeaderHandling.refuseFramework(environment) }
+
+        assertTrue(failure.message.orEmpty().startsWith("${ForwardedHeaderHandling.DEPRECATED_STRATEGY_KEY}=framework"))
+    }
+
+    /** As in Spring Boot, the strategy property outranks the deprecated one, so a safe strategy there is not refused. */
+    @Test
+    fun theStrategyPropertyOutranksADeprecatedFramework() {
+        val environment = MockEnvironment()
+            .withProperty(ForwardedHeaderHandling.STRATEGY_KEY, "web-server")
+            .withProperty(ForwardedHeaderHandling.DEPRECATED_STRATEGY_KEY, "framework")
+
+        assertDoesNotThrow { ForwardedHeaderHandling.refuseFramework(environment) }
     }
 }

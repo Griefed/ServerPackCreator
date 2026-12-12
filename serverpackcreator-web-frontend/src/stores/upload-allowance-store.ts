@@ -10,6 +10,8 @@ interface UploadAllowanceState {
   availableAt: number | null
   /** When the address's ban ends, as the server wrote it; `null` while it is not banned. */
   bannedUntil: string | null
+  /** Whether the server's blacklist names this address, which then may never upload. */
+  blacklisted: boolean
 }
 
 /** How long a ban whose end cannot be read is believed before the server is asked again. */
@@ -25,11 +27,12 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
     limit: null,
     remaining: null,
     availableAt: null,
-    bannedUntil: null
+    bannedUntil: null,
+    blacklisted: false
   }),
 
   getters: {
-    exhausted: (state): boolean => state.availableAt !== null,
+    exhausted: (state): boolean => state.blacklisted || state.availableAt !== null,
     banned: (state): boolean => state.bannedUntil !== null
   },
 
@@ -45,14 +48,24 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
       } catch {
         this.availableAt = null
         this.bannedUntil = null
+        this.blacklisted = false
       }
     },
 
-    /** Takes in an allowance the server reported; a ban outlasts the hour's limit, so it decides when it says so. */
+    /**
+     * Takes in an allowance the server reported. The blacklist outlasts any ban and a ban the hour's limit, so the
+     * longest that applies decides.
+     */
     apply(allowance: UploadAllowance) {
       this.enabled = allowance.enabled
       this.limit = allowance.limit
       this.remaining = allowance.remaining
+      this.blacklisted = allowance.blacklisted === true
+      if (this.blacklisted) {
+        this.bannedUntil = null
+        this.availableAt = null
+        return
+      }
       if (allowance.banned && allowance.bannedUntil) {
         this.bannedUntilAt(allowance.bannedUntil)
         return
@@ -78,6 +91,11 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
       this.enabled = true
       this.remaining = 0
       this.availableAt = Date.now() + retryAfterSeconds * 1000
+    },
+    /** Records an upload refused because the blacklist names this address: no wait ends that. */
+    refusedByBlacklist() {
+      this.blacklisted = true
+      this.availableAt = null
     }
   }
 })

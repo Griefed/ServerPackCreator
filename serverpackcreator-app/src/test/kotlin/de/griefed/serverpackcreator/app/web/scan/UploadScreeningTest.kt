@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web.scan
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.modpack.ZipResponse
+import de.griefed.serverpackcreator.app.web.upload.AddressLists
 import de.griefed.serverpackcreator.app.web.upload.MutableClock
 import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import de.griefed.serverpackcreator.app.web.upload.on27th
@@ -47,7 +48,7 @@ import java.util.Collections
  * threat is discarded and bans the address for a day (only when bans are on, and the answer says so only then), an
  * upload clamd could not scan in full is refused without a ban, and a scanner that gives no answer refuses the upload,
  * or with fail-open lets it through unscanned. A user is never told the file was malicious unless clamd said so, and
- * never told which signature matched.
+ * never told which signature matched. A threat from a whitelisted address is discarded like any other, without a ban.
  */
 class UploadScreeningTest {
     private val clock = MutableClock(on27th("12:00:00"))
@@ -77,8 +78,12 @@ class UploadScreeningTest {
         appender.stop()
     }
 
-    private fun screening(outcome: ScanOutcome, banning: Boolean = true, failOpen: Boolean = false) =
-        UploadScreening({ outcome }, UploadBans(banning, banStore, clock), failOpen)
+    private fun screening(
+        outcome: ScanOutcome,
+        banning: Boolean = true,
+        failOpen: Boolean = false,
+        addresses: AddressLists = AddressLists.NONE
+    ) = UploadScreening({ outcome }, UploadBans(banning, banStore, clock, addresses), failOpen)
 
     private fun json(answer: ResponseEntity<ZipResponse>): JsonNode =
         ObjectMapper().readTree(ObjectMapper().writeValueAsString(answer.body))
@@ -154,5 +159,25 @@ class UploadScreeningTest {
     fun failOpenCoversOnlyAMissingAnswerNeverAThreatOrAnUnscannableUpload() {
         assertRefusal(screening(ScanOutcome.Threat("Java.Malware.Agent-1"), failOpen = true).screen(upload, client), 422, "THREAT")
         assertRefusal(screening(ScanOutcome.NotScannable("Heuristics.Encrypted.Zip"), failOpen = true).screen(upload, client), 422, "NOT_SCANNABLE")
+    }
+
+    @Test
+    fun aThreatFromAnIpv6AddressBansTheSlash64ItsUploadsCountAgainst() {
+        screening(ScanOutcome.Threat("Win.Test.EICAR_HDB-1")).screen(upload, "2001:db8:1:2::9")
+
+        assertEquals(setOf("2001:db8:1:2::/64"), banStore.bans.keys)
+    }
+
+    @Test
+    fun aThreatFromAWhitelistedAddressIsDiscardedWithoutABanAndTheLogSaysWhy() {
+        val whitelisted = AddressLists.of(listOf("203.0.113.0/24"), emptyList())
+
+        val answer = screening(ScanOutcome.Threat("Win.Test.EICAR_HDB-1"), addresses = whitelisted).screen(upload, client)
+
+        val body = assertRefusal(answer, 422, "THREAT")
+        assertFalse(body.has("bannedUntil"), "the answer claims a ban that does not exist: $body")
+        assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
+        val logged = warnings.map { it.message.formattedMessage }
+        assertTrue(logged.any { it.contains("Win.Test.EICAR_HDB-1") && it.contains("whitelist") }, "warnings: $logged")
     }
 }
