@@ -12,6 +12,7 @@ export default {
     minutes: '{n} minute | {n} minutes',
     seconds: '{n} second | {n} seconds',
     banned: 'Uploads from this address are paused until {time}.',
+    blacklisted: 'Uploads from this address are not accepted.',
     threat: 'The upload was discarded on security grounds.',
     threatBanned: 'The upload was discarded on security grounds. Uploads from this address are paused until {time}.',
     notScannable: 'The virus scanner could not check this archive in full, because it is too large, too deeply nested ' +

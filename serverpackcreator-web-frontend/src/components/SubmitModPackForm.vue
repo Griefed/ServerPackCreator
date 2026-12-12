@@ -779,8 +779,8 @@ export default defineComponent({
     },
     /**
      * Takes in what a refused upload's answer says about the allowance, and returns the page's own words for a refusal
-     * by the virus scan or a ban: a pause is claimed only when the answer names its end. `null` for any other failure,
-     * whose message is shown as the server wrote it.
+     * by the virus scan, a ban or the blacklist: a pause is claimed only when the answer names its end. `null` for any
+     * other failure, whose message is shown as the server wrote it.
      */
     answerRefusal(body?: {rejection?: string, retryAfterSeconds?: number, bannedUntil?: string | null}): string | null {
       switch (body?.rejection) {
@@ -798,6 +798,9 @@ export default defineComponent({
           }
           void this.allowance.refresh();
           return null;
+        case 'BLACKLISTED':
+          this.allowance.refusedByBlacklist();
+          return this.$t('upload.blacklisted');
         case 'THREAT':
           if (body.bannedUntil) {
             this.allowance.bannedUntilAt(body.bannedUntil);
