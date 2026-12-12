@@ -5875,3 +5875,38 @@ upload needs`), which documented that the reverse proxy has to replace `X-Forwar
   a real browser.
 - **Open, for the maintainer:** the precedence rule and the limit exemption above; whether the GUI's webservice settings
   should expose the two lists beside the other new properties.
+
+## 2026-12-12 — B63: a Fabric configuration check asks no network, and two JSON reads get their timeouts (`claude-fabric-offline`)
+
+B63, recorded while the address lists were gated, landed on Griefed's go-ahead. Base: `develop` after the address
+lists (`Merge branch 'claude-ip-lists' into develop`).
+
+- **The cause was in the product, not the test.** `ModloaderValidator.checkModloaderVersion` decided a Fabric
+  combination by asking `meta.fabricmc.net` for that exact loader and Minecraft version through
+  `FabricMeta.getLoaderDetails`, and read a failure to ask as "not compatible". Offline, a valid Fabric configuration
+  was refused, which `InteractiveCommandLineTest.feelingLuckyTest` turned into a bare missing-directory assertion.
+- **Reproduced deterministically** by pointing every HTTP(S) request at a dead loopback proxy
+  (`JAVA_TOOL_OPTIONS=-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=9 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=9`,
+  Gradle `--offline --no-daemon`): `feelingLuckyTest` red on "Minecraft 1.20.6 and Fabric 0.15.11 are not compatible",
+  the class's other three cases green. Worth reusing for any "does this need the network?" question.
+- **What the service decides, measured on 2026-12-12:** 200 for every listed loader with every game version that has
+  intermediary mappings (the oldest listed loader 0.1.0.48 with 1.21.4, the newest 0.20.1 with 1.14, the snapshot
+  18w43b); 400 only for an unlisted loader (0.4.0, 9.9.9) or a game version without mappings (1.99.9). So the check
+  now decides from the loader manifest and the intermediary manifest, as Quilt's does. The one online difference, a
+  Minecraft version newer than the cached intermediary manifest, is in `API-BEHAVIOUR-CHANGES.md`.
+- **Found on the way and fixed with it:** two JSON reads went around the timed helpers, because Jackson opened the
+  URL itself: `FabricLoaderDetails` (behind the published `getLoaderDetails`, which also fetched twice per lookup) and
+  the published `JsonUtilities.getJson(URL)`. The `-api` CLAUDE.md's timeout landmine now names that route.
+- **Commits:** `test(api): pin that a Fabric configuration check asks no network, red`, `fix(api): a Fabric
+  configuration check decides from the manifests, not from a request that fails offline`, `test(api): pin that
+  Fabric's loader lookup and getJson(URL) give up on a stalled host, red`, `fix(api): Fabric's loader lookup and
+  getJson(URL) give up on a stalled host`.
+- **Measurements:** `-api` 590 → 595; `-app` 500, its CLI test now asserting what `feelingLucky` returns. Offline,
+  through the dead proxy, all four `InteractiveCommandLineTest` cases pass and generate the Fabric, Forge, NeoForge and
+  Quilt packs. The new hang guards gave up at 250 ms (the lookup, configured) and 15.1 s (`getJson`, the default).
+  The reworked lookup read a live profile once, through a throwaway test deleted after the run. The forced build:
+  2685 → 2690 tests, 32 skipped as before, 0 failures; Vitest 101; Mongo-backed 26 executed. Compiler warnings from
+  `compileKotlin --rerun-tasks` on the four modules went 32 → 30: the two that left were Jackson's own deprecation of
+  `readTree(URL)` and `readValue(URL, …)`, the very reads replaced. Dokka generated all eight publications.
+- **Not pinned:** the single request in `getLoaderDetails`, since `FabricMeta` builds its lookup with the service's
+  address and making that injectable would change a published constructor.
