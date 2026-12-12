@@ -41,8 +41,9 @@ import java.nio.file.Path
 import kotlin.io.path.writeText
 
 /**
- * How the [UploadLimiter] gets its settings, asked of a real Spring application over the property files the webservice
- * reads: the shipped default limits every address to five uploads an hour, and a user's override reaches the limiter.
+ * How the [UploadLimiter] and the address lists behind [UploadBans] get their settings, asked of a real Spring application
+ * over the property files the webservice reads: the shipped default limits every address to five uploads an hour and
+ * lists no address, and a user's override reaches both.
  */
 class UploadLimitWiringTest {
 
@@ -107,6 +108,39 @@ class UploadLimitWiringTest {
             val limiter = context.getBean(UploadLimiter::class.java)
             assertTrue(limiter.enabled, "a typo switched the limit off")
             assertEquals(5, limiter.hourlyLimit)
+        }
+    }
+
+    @Test
+    fun theShippedDefaultListsNoAddress() {
+        val userHome = tempDir.resolve("user-home").toFile().apply { mkdirs() }
+
+        start(locations(userHome)).use { context ->
+            assertEquals("", context.environment.getProperty(WebserviceConfig.IP_WHITELIST_KEY))
+            assertEquals("", context.environment.getProperty(WebserviceConfig.IP_BLACKLIST_KEY))
+            val bans = context.getBean(UploadBans::class.java)
+            assertFalse(bans.whitelisted("10.8.3.4"))
+            assertFalse(bans.blacklisted("80.234.1.2"))
+        }
+    }
+
+    @Test
+    fun theListsAUserConfiguresReachTheBans() {
+        val userHome = tempDir.resolve("user-home").toFile().apply { mkdirs() }
+        File(userHome, "serverpackcreator.properties").toPath().writeText(
+            "${WebserviceConfig.IP_WHITELIST_KEY}=172.9.0.1,192.168.178.1,10.8.0.0/16\n" +
+                    "${WebserviceConfig.IP_BLACKLIST_KEY}=80.234.0.0/16,2.95.255.126\n"
+        )
+
+        start(locations(userHome)).use { context ->
+            val bans = context.getBean(UploadBans::class.java)
+            for (whitelisted in listOf("172.9.0.1", "192.168.178.1", "10.8.3.4")) {
+                assertTrue(bans.whitelisted(whitelisted), whitelisted)
+            }
+            for (blacklisted in listOf("80.234.1.2", "2.95.255.126")) {
+                assertTrue(bans.blacklisted(blacklisted), blacklisted)
+            }
+            assertFalse(bans.whitelisted("203.0.113.7") || bans.blacklisted("203.0.113.7"))
         }
     }
 }

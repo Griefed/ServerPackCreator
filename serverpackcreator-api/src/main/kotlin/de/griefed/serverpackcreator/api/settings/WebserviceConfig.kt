@@ -121,6 +121,12 @@ class WebserviceConfig(private val store: PropertyStore) {
 
         /** Property-key deciding whether an address that uploaded a threat is barred from uploading for a day. */
         const val BAN_UPLOADER_KEY = "de.griefed.serverpackcreator.spring.security.ban-uploader-ip"
+
+        /** Property-key holding the addresses and CIDR ranges whose uploads are never banned, comma-separated. */
+        const val IP_WHITELIST_KEY = "de.griefed.serverpackcreator.spring.security.ip-whitelist"
+
+        /** Property-key holding the addresses and CIDR ranges that may never upload, comma-separated. */
+        const val IP_BLACKLIST_KEY = "de.griefed.serverpackcreator.spring.security.ip-blacklist"
     }
 
     /**
@@ -178,6 +184,12 @@ class WebserviceConfig(private val store: PropertyStore) {
 
     /** Fallback for whether an address that uploaded a threat is barred for a day: yes. */
     val fallbackBanUploaderIp = true
+
+    /** Fallback whitelist: no address is exempt from a ban. */
+    val fallbackIpWhitelist: List<String> = emptyList()
+
+    /** Fallback blacklist: no address is barred for good. */
+    val fallbackIpBlacklist: List<String> = emptyList()
 
     /**
      * URI of the MongoDB-database used by the webservice. Reading migrates legacy SQLite- or
@@ -353,6 +365,20 @@ class WebserviceConfig(private val store: PropertyStore) {
         )
         set(value) {
             store.setBool(BAN_UPLOADER_KEY, value)
+        }
+
+    /** STUB: the addresses and CIDR ranges whose uploads are never banned, under [IP_WHITELIST_KEY]. */
+    var ipWhitelist: List<String>
+        get() = fallbackIpWhitelist
+        @Suppress("UNUSED_PARAMETER")
+        set(value) {
+        }
+
+    /** STUB: the addresses and CIDR ranges that may never upload, under [IP_BLACKLIST_KEY]. */
+    var ipBlacklist: List<String>
+        get() = fallbackIpBlacklist
+        @Suppress("UNUSED_PARAMETER")
+        set(value) {
         }
 
     /**

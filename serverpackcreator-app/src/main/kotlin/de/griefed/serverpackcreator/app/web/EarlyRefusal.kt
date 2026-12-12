@@ -57,7 +57,7 @@ object EarlyRefusal {
         response: HttpServletResponse,
         objectMapper: ObjectMapper,
         status: HttpStatus,
-        retryAfterSeconds: Long,
+        retryAfterSeconds: Long?,
         body: Any
     ) {
         response.status = status.value()

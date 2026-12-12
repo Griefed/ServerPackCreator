@@ -32,8 +32,17 @@ class UploadBans(
     /** Whether bans are created and enforced. */
     val enabled: Boolean,
     private val store: UploadBanStore,
-    private val clock: Clock
+    private val clock: Clock,
+    @Suppress("unused") private val addresses: AddressLists = AddressLists.NONE
 ) {
+
+    /** STUB: whether [remoteAddress] is on the whitelist. */
+    @Suppress("UNUSED_PARAMETER")
+    fun whitelisted(remoteAddress: String): Boolean = false
+
+    /** STUB: whether [remoteAddress] is on the blacklist. */
+    @Suppress("UNUSED_PARAMETER")
+    fun blacklisted(remoteAddress: String): Boolean = false
 
     /** When [clientKey]'s ban ends, while it is banned; `null` otherwise, and always while bans are off. */
     fun bannedUntil(clientKey: String): Instant? = if (enabled) store.bannedUntil(clientKey, now()) else null
