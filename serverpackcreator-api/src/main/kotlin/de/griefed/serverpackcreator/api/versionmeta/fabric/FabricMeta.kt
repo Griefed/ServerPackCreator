@@ -144,7 +144,9 @@ class FabricMeta(
         fabricInstaller.improvedLauncherUrl(minecraftVersion, fabricVersion)
 
     /**
-     * Get details for a Fabric loader.
+     * The Fabric meta service's server profile for [minecraftVersion] and [fabricVersion], asked over the network once
+     * and cached after the first answer; empty when the service does not know the combination or gives no answer in
+     * time. ServerPackCreator's own configuration check decides from the manifests instead.
      *
      * @author Griefed
      */
@@ -155,13 +157,9 @@ class FabricMeta(
         fabricVersion: String
     ): Optional<FabricDetails> {
         val key = "$minecraftVersion-$fabricVersion"
-        return if (loaderDetails.containsKey(key)) {
-            Optional.of(loaderDetails[key] as FabricDetails)
-        } else if (fabricLoaderDetails.getDetails(minecraftVersion, fabricVersion).isPresent) {
-            loaderDetails[key] = fabricLoaderDetails.getDetails(minecraftVersion, fabricVersion).get()
-            Optional.of(loaderDetails[key] as FabricDetails)
-        } else {
-            Optional.empty()
-        }
+        loaderDetails[key]?.let { cached -> return Optional.of(cached) }
+        val details = fabricLoaderDetails.getDetails(minecraftVersion, fabricVersion)
+        details.ifPresent { found -> loaderDetails[key] = found }
+        return details
     }
 }
