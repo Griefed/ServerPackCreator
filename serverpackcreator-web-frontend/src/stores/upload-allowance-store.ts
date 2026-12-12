@@ -10,6 +10,8 @@ interface UploadAllowanceState {
   availableAt: number | null
   /** When the address's ban ends, as the server wrote it; `null` while it is not banned. */
   bannedUntil: string | null
+  /** STUB: whether the server's blacklist names this address. */
+  blacklisted: boolean
 }
 
 /**
@@ -22,7 +24,8 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
     limit: null,
     remaining: null,
     availableAt: null,
-    bannedUntil: null
+    bannedUntil: null,
+    blacklisted: false
   }),
 
   getters: {
@@ -71,6 +74,9 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
       this.enabled = true
       this.remaining = 0
       this.availableAt = Date.now() + retryAfterSeconds * 1000
+    },
+    /** STUB: records an upload refused because the blacklist names this address. */
+    refusedByBlacklist() {
     }
   }
 })
