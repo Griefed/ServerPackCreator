@@ -35,7 +35,7 @@ object ClientKey {
 
     /** The key [remoteAddress] is counted under. */
     fun of(remoteAddress: String): String =
-        when (val address = parse(remoteAddress)) {
+        when (val address = addressOf(remoteAddress)) {
             null -> remoteAddress.trim().lowercase().ifEmpty { UNKNOWN }
             is Inet4Address -> address.hostAddress
             else -> slash64(address)
@@ -43,16 +43,17 @@ object ClientKey {
 
     /** Whether [remoteAddress] is a loopback or private address: where a reverse proxy, rather than a user, connects from. */
     fun isLocal(remoteAddress: String): Boolean {
-        val address = parse(remoteAddress) ?: return false
+        val address = addressOf(remoteAddress) ?: return false
         return address.isLoopbackAddress || address.isAnyLocalAddress || address.isLinkLocalAddress ||
                 address.isSiteLocalAddress || isUniqueLocal(address) || isSharedAddressSpace(address)
     }
 
     /**
-     * The address [remoteAddress] spells, or `null` when it spells none. Brackets and a zone are dropped first, as a
-     * forwarded header or a link-local peer hands them over. An IPv4-mapped IPv6 literal parses as [Inet4Address].
+     * The address [remoteAddress] spells, or `null` when it spells none: the one reading of a remote address that the
+     * limit, the bans and the address lists share. Brackets and a zone are dropped first, as a forwarded header or a
+     * link-local peer hands them over. An IPv4-mapped IPv6 literal parses as [Inet4Address].
      */
-    private fun parse(remoteAddress: String): InetAddress? {
+    internal fun addressOf(remoteAddress: String): InetAddress? {
         val literal = remoteAddress.trim().removeSurrounding("[", "]").substringBefore('%')
         return try {
             InetAddress.ofLiteral(literal)

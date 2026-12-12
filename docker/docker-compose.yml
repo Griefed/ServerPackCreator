@@ -23,6 +23,8 @@ services:
       SPC_SECURITY_CLAMAV_FAIL_OPEN: false # true stores uploads unscanned while the scanner cannot be reached
       SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS: 10 # At most the clamav service's MaxThreads
       SPC_SECURITY_BAN_UPLOADER_IP: true # An address that uploaded a threat may not upload for 24 hours
+      SPC_SECURITY_IP_WHITELIST: "" # Never banned, comma-separated addresses and CIDR ranges: your reverse proxy's, 10.8.0.0/16
+      SPC_SECURITY_IP_BLACKLIST: "" # Never allowed to upload, comma-separated addresses and CIDR ranges: 80.234.0.0/16,2.95.255.126
       # The `init-mongo` config creates exactly one user, from the db service's MONGODB_INITDB_ROOT_* below, so these
       # two must be those same values, written the same way: as they are, the image encodes them for the
       # connection string. Quote a value containing `#` or `: `, and write a literal `$` as `$$`, because Compose

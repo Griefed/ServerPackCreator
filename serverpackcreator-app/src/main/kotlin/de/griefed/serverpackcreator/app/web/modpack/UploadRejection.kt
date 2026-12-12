@@ -30,6 +30,9 @@ enum class UploadRejection {
     /** The client's address is banned after an earlier threat; [ZipResponse.bannedUntil] says until when. */
     BANNED,
 
+    /** The client's address is on the blacklist, which refuses every upload from it for good. */
+    BLACKLISTED,
+
     /** The virus scan found a threat and the upload was discarded; [ZipResponse.bannedUntil] is set when that banned the address. */
     THREAT,
 

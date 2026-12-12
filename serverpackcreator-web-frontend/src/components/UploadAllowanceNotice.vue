@@ -1,6 +1,12 @@
 <template>
-  <div v-if="store.enabled || store.banned" data-test="upload-allowance">
-    <q-banner v-if="store.banned" dense rounded class="bg-negative text-white">
+  <div v-if="store.enabled || store.banned || store.blacklisted" data-test="upload-allowance">
+    <q-banner v-if="store.blacklisted" dense rounded class="bg-negative text-white">
+      <template #avatar>
+        <q-icon name="block"/>
+      </template>
+      {{ $t('upload.blacklisted') }}
+    </q-banner>
+    <q-banner v-else-if="store.banned" dense rounded class="bg-negative text-white">
       <template #avatar>
         <q-icon name="block"/>
       </template>
@@ -20,8 +26,8 @@
 
 <script setup lang="ts">
 // Says how many uploads this address has left this hour and, once none are or the address is paused after a threat,
-// when the next one is possible, by this browser's clock. It asks the server again only once that time has come,
-// never on a timer before it.
+// when the next one is possible, by this browser's clock; or that the server's blacklist refuses it for good. It asks
+// the server again only once that time has come, never on a timer before it.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { uploadAllowanceStore } from '@/stores/upload-allowance-store'
 import { formatInstant } from '@/utils/format'

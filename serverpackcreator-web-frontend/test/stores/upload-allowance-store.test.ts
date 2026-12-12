@@ -13,7 +13,8 @@ const NOW = new Date('2027-03-27T12:00:00Z')
 
 /** An allowance as the server reports it, limited to five an hour unless a test says otherwise. */
 function allowance(fields: {
-  enabled?: boolean, remaining?: number | null, retryAfterSeconds?: number | null, bannedUntil?: string
+  enabled?: boolean, remaining?: number | null, retryAfterSeconds?: number | null, bannedUntil?: string,
+  blacklisted?: boolean
 } = {}) {
   const enabled = fields.enabled ?? true
   return {
@@ -24,7 +25,8 @@ function allowance(fields: {
       resetsAt: enabled ? '2027-03-27T12:30:00Z' : null,
       retryAfterSeconds: fields.retryAfterSeconds ?? null,
       banned: fields.bannedUntil !== undefined,
-      bannedUntil: fields.bannedUntil ?? null
+      bannedUntil: fields.bannedUntil ?? null,
+      blacklisted: fields.blacklisted ?? false
     }
   }
 }
@@ -121,6 +123,50 @@ describe('uploadAllowanceStore', () => {
     await store.refresh()
 
     expect(store.banned).toBe(false)
+    expect(store.exhausted).toBe(false)
+  })
+
+  it('a blacklisted address is offered no upload, and no time at which one would be', async () => {
+    vi.mocked(modpacks.get).mockResolvedValueOnce(allowance({ blacklisted: true }))
+    const store = uploadAllowanceStore()
+
+    await store.refresh()
+
+    expect(store.blacklisted).toBe(true)
+    expect(store.exhausted).toBe(true)
+    expect(store.availableAt).toBeNull()
+  })
+
+  it('an upload refused for the blacklist takes uploads off offer for good', () => {
+    const store = uploadAllowanceStore()
+
+    store.refusedByBlacklist()
+
+    expect(store.blacklisted).toBe(true)
+    expect(store.exhausted).toBe(true)
+  })
+
+  it('an address the server no longer reports as blacklisted is offered uploads again', async () => {
+    const store = uploadAllowanceStore()
+    store.refusedByBlacklist()
+    expect(store.blacklisted, 'precondition: the refusal was recorded').toBe(true)
+    vi.mocked(modpacks.get).mockResolvedValueOnce(allowance({ remaining: 3 }))
+
+    await store.refresh()
+
+    expect(store.blacklisted).toBe(false)
+    expect(store.exhausted).toBe(false)
+  })
+
+  it('a failed request offers uploads even to an address the blacklist named, since the server decides', async () => {
+    const store = uploadAllowanceStore()
+    store.refusedByBlacklist()
+    expect(store.blacklisted, 'precondition: the refusal was recorded').toBe(true)
+    vi.mocked(modpacks.get).mockRejectedValueOnce(new Error('Network Error'))
+
+    await store.refresh()
+
+    expect(store.blacklisted).toBe(false)
     expect(store.exhausted).toBe(false)
   })
 })

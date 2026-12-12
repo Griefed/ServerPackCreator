@@ -29,18 +29,20 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 
 /**
  * The allowance route answers the asking address under the key its uploads count against, with the JSON the upload page
- * reads, and uses none of the allowance.
+ * reads, and uses none of the allowance. A whitelisted address is never told of a ban; a blacklisted one is told it
+ * may not upload at all.
  */
 class UploadAllowanceControllerTest {
     private val clock = MutableClock(on27th("12:00:00"))
     private val store = InMemoryAdmissionStore()
     private val banStore = InMemoryBanStore()
-    private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(
-        UploadAllowanceController(UploadLimiter(true, 5, store, clock), UploadBans(true, banStore, clock))
+
+    private fun mockMvc(addresses: AddressLists): MockMvc = MockMvcBuilders.standaloneSetup(
+        UploadAllowanceController(UploadLimiter(true, 5, store, clock), UploadBans(true, banStore, clock, addresses))
     ).build()
 
-    private fun askFrom(remoteAddress: String): Map<*, *> {
-        val response = mockMvc.perform(
+    private fun askFrom(remoteAddress: String, addresses: AddressLists = AddressLists.NONE): Map<*, *> {
+        val response = mockMvc(addresses).perform(
             MockMvcRequestBuilders.get("/api/v2/modpacks/upload/allowance").with { request ->
                 request.remoteAddr = remoteAddress
                 request
@@ -60,7 +62,7 @@ class UploadAllowanceControllerTest {
             mapOf(
                 "enabled" to true, "limit" to 5, "remaining" to 3,
                 "resetsAt" to "2027-03-27T12:30:00Z", "retryAfterSeconds" to null,
-                "banned" to false, "bannedUntil" to null
+                "banned" to false, "bannedUntil" to null, "blacklisted" to false
             ),
             allowance
         )
@@ -75,5 +77,23 @@ class UploadAllowanceControllerTest {
 
         assertEquals(true, allowance["banned"])
         assertEquals("2027-03-27T18:00:00Z", allowance["bannedUntil"])
+    }
+
+    @Test
+    fun aBlacklistedAddressIsToldItMayNotUpload() {
+        val addresses = AddressLists.of(emptyList(), listOf("80.234.0.0/16"))
+
+        assertEquals(true, askFrom("80.234.1.2", addresses)["blacklisted"])
+        assertEquals(false, askFrom("203.0.113.7", addresses)["blacklisted"])
+    }
+
+    @Test
+    fun aWhitelistedAddressIsNeverToldOfABan() {
+        banStore.ban("2001:db8:1:2::/64", on27th("18:00:00"))
+
+        val allowance = askFrom("2001:db8:1:2::9", AddressLists.of(listOf("2001:db8:1:2::9"), emptyList()))
+
+        assertEquals(false, allowance["banned"])
+        assertEquals(null, allowance["bannedUntil"])
     }
 }

@@ -21,19 +21,25 @@ package de.griefed.serverpackcreator.app.web.upload
 
 import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * [UploadBans] bars an address for a day from the moment it is banned, until exactly then and no longer, and switched
- * off neither creates a ban nor honours one the store still holds.
+ * [UploadBans] bars an address for a day from the moment it is banned, until exactly then and no longer, under the key
+ * its uploads count against, and switched off neither creates a ban nor honours one the store still holds. A
+ * whitelisted address is never banned and never held by a ban; a blacklisted one may never upload, whatever the switch
+ * says.
  */
 class UploadBansTest {
     private val clock = MutableClock(on27th("12:00:00"))
     private val store = InMemoryBanStore()
     private val client = "203.0.113.7"
 
-    private fun bans(enabled: Boolean = true) = UploadBans(enabled, store, clock)
+    private fun bans(enabled: Boolean = true, addresses: AddressLists = AddressLists.NONE) =
+        UploadBans(enabled, store, clock, addresses)
 
     @Test
     fun aBanLastsADayFromWhenItWasMadeAndEndsExactlyThen() {
@@ -74,5 +80,46 @@ class UploadBansTest {
 
         store.ban(client, on27th("18:00:00"))
         assertNull(bans(enabled = false).bannedUntil(client))
+    }
+
+    @Test
+    fun anIpv6AddressIsBannedUnderTheSlash64ItsUploadsCountAgainst() {
+        bans().ban("2001:db8:1:2::9")
+
+        assertEquals(setOf("2001:db8:1:2::/64"), store.bans.keys)
+        assertNotNull(bans().bannedUntil("2001:db8:1:2::77"), "another address in the same /64 is not held by the ban")
+    }
+
+    @Test
+    fun aWhitelistedAddressIsNeverBannedNorHeldByABanTheStoreHolds() {
+        val bans = bans(addresses = AddressLists.of(listOf("203.0.113.0/24"), emptyList()))
+
+        assertTrue(bans.whitelisted(client))
+        assertNull(bans.ban(client), "a whitelisted address was banned")
+        assertEquals(emptyMap<String, Any>(), store.bans.toMap())
+
+        store.ban(client, on27th("18:00:00"))
+        assertNull(bans.bannedUntil(client), "a ban held a whitelisted address")
+        assertFalse(bans.whitelisted("198.51.100.1"))
+    }
+
+    @Test
+    fun aWhitelistedIpv6AddressIsExemptWhileItsNeighboursInTheSlash64AreNot() {
+        val bans = bans(addresses = AddressLists.of(listOf("2001:db8:1:2::9"), emptyList()))
+
+        bans.ban("2001:db8:1:2::77")
+
+        assertNull(bans.bannedUntil("2001:db8:1:2::9"), "the whitelisted address was held by its neighbour's ban")
+        assertNotNull(bans.bannedUntil("2001:db8:1:2::78"))
+    }
+
+    @Test
+    fun theBlacklistHoldsWhetherBansAreOnOrOff() {
+        for (enabled in listOf(true, false)) {
+            val bans = bans(enabled, AddressLists.of(emptyList(), listOf("80.234.0.0/16")))
+
+            assertTrue(bans.blacklisted("80.234.1.2"), "bans ${if (enabled) "on" else "off"}")
+            assertFalse(bans.blacklisted(client))
+        }
     }
 }

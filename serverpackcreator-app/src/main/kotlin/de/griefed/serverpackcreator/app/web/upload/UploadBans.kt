@@ -25,26 +25,43 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 /**
- * Upload bans: an address that uploaded a threat may not upload again for [DURATION]. Switched off, nothing creates or
- * enforces a ban, whatever the store holds.
+ * Upload bans: an address that uploaded a threat may not upload again for [DURATION], kept under the [ClientKey] its
+ * uploads count against, and one the blacklist names may never upload. A whitelisted address is never banned nor held
+ * by a ban. Switched off, nothing creates or enforces a ban, whatever the store holds; the blacklist holds either way.
  */
 class UploadBans(
     /** Whether bans are created and enforced. */
     val enabled: Boolean,
     private val store: UploadBanStore,
-    private val clock: Clock
+    private val clock: Clock,
+    private val addresses: AddressLists = AddressLists.NONE
 ) {
 
-    /** When [clientKey]'s ban ends, while it is banned; `null` otherwise, and always while bans are off. */
-    fun bannedUntil(clientKey: String): Instant? = if (enabled) store.bannedUntil(clientKey, now()) else null
+    /** Whether the whitelist names [remoteAddress], which is therefore never banned. */
+    fun whitelisted(remoteAddress: String): Boolean =
+        addresses.standingOf(remoteAddress) == AddressLists.Standing.WHITELISTED
 
-    /** Bans [clientKey] for [DURATION] and returns when the ban ends; `null`, and nothing stored, while bans are off. */
-    fun ban(clientKey: String): Instant? {
-        if (!enabled) {
+    /** Whether the blacklist names [remoteAddress], which may therefore never upload, whether or not bans are on. */
+    fun blacklisted(remoteAddress: String): Boolean =
+        addresses.standingOf(remoteAddress) == AddressLists.Standing.BLACKLISTED
+
+    /**
+     * When the ban holding [remoteAddress] ends; `null` while none does, for a whitelisted address, and always while
+     * bans are off.
+     */
+    fun bannedUntil(remoteAddress: String): Instant? =
+        if (enabled && !whitelisted(remoteAddress)) store.bannedUntil(ClientKey.of(remoteAddress), now()) else null
+
+    /**
+     * Bans [remoteAddress] for [DURATION] and returns when the ban ends; `null`, and nothing stored, for a whitelisted
+     * address and while bans are off.
+     */
+    fun ban(remoteAddress: String): Instant? {
+        if (!enabled || whitelisted(remoteAddress)) {
             return null
         }
         val until = now().plus(DURATION)
-        store.ban(clientKey, until)
+        store.ban(ClientKey.of(remoteAddress), until)
         return until
     }
 

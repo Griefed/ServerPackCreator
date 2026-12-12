@@ -92,6 +92,16 @@ if [[ -n ${SPC_SECURITY_BAN_UPLOADER_IP} ]];then
   echo "de.griefed.serverpackcreator.spring.security.ban-uploader-ip=${SPC_SECURITY_BAN_UPLOADER_IP}" >> ${OVERRIDES}
 fi
 
+if [[ -n ${SPC_SECURITY_IP_WHITELIST} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.ip-whitelist..."
+  echo "de.griefed.serverpackcreator.spring.security.ip-whitelist=${SPC_SECURITY_IP_WHITELIST}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_SECURITY_IP_BLACKLIST} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.security.ip-blacklist..."
+  echo "de.griefed.serverpackcreator.spring.security.ip-blacklist=${SPC_SECURITY_IP_BLACKLIST}" >> ${OVERRIDES}
+fi
+
 # Host, port and database are the required trio; username and password are optional, because an
 # auth-less MongoDB is a legitimate setup. Spring Boot hands any non-null spring.mongodb.uri
 # straight to com.mongodb.ConnectionString, which rejects anything not prefixed mongodb:// - so a

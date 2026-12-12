@@ -61,6 +61,17 @@
             "bannedUntil": "2026-12-07T08:01:00.589Z"
         }
         </sample>
+        <sample>
+        {
+            "message": "Uploads from this address are not accepted.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR",
+            "rejection": "BLACKLISTED"
+        }
+        </sample>
     </response>
     <response type="422">
         <sample>
@@ -142,7 +153,8 @@
             "resetsAt": "2026-12-06T12:55:00Z",
             "retryAfterSeconds": 720,
             "banned": false,
-            "bannedUntil": null
+            "bannedUntil": null,
+            "blacklisted": false
         }
         </sample>
     </response>

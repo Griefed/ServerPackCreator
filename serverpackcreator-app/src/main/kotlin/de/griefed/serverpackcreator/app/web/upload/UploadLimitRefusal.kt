@@ -37,6 +37,9 @@ object UploadLimitRefusal {
     /** The status of an upload from a banned address. */
     val BANNED_STATUS: HttpStatus = HttpStatus.FORBIDDEN
 
+    /** The status of an upload from a blacklisted address. */
+    val BLACKLISTED_STATUS: HttpStatus = HttpStatus.FORBIDDEN
+
     /** How long a client waits before retrying an upload whose limit could not be checked. */
     const val UNAVAILABLE_RETRY_AFTER_SECONDS = 60L
 
@@ -69,6 +72,17 @@ object UploadLimitRefusal {
         rejection = UploadRejection.BANNED,
         retryAfterSeconds = retryAfterSeconds,
         bannedUntil = until.toString()
+    )
+
+    /** The body of an upload from a blacklisted address: no time to retry and no end, since neither would change it. */
+    fun blacklisted(): ZipResponse = ZipResponse(
+        message = "Uploads from this address are not accepted.",
+        success = false,
+        modPackId = null,
+        runConfigId = null,
+        serverPackId = null,
+        status = ModPackStatus.ERROR,
+        rejection = UploadRejection.BLACKLISTED
     )
 
     /** The body of an upload refused because the limit could not be checked. */

@@ -37,7 +37,8 @@ export interface RunConfiguration {
 
 /**
  * An address's upload allowance, from `GET modpacks/upload/allowance`. Every limit field is null while uploads are not
- * limited; `banned` and `bannedUntil` say whether an earlier threat paused the address.
+ * limited; `banned` and `bannedUntil` say whether an earlier threat paused the address, and `blacklisted` whether the
+ * server's blacklist bars it for good.
  */
 export interface UploadAllowance {
   enabled: boolean
@@ -47,4 +48,5 @@ export interface UploadAllowance {
   retryAfterSeconds: number | null
   banned?: boolean
   bannedUntil?: string | null
+  blacklisted?: boolean
 }
