@@ -20,8 +20,9 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 /**
- * How many more uploads an address may make right now, as [UploadLimiter] counts them, and whether a ban stops it
- * altogether. Reading it uses none of them; the upload page asks for it before it enables its upload control.
+ * How many more uploads an address may make right now, as [UploadLimiter] counts them, and whether a ban or the
+ * blacklist stops it altogether. Reading it uses none of them; the upload page asks for it before it enables its upload
+ * control.
  */
 data class UploadAllowance(
     /** Whether uploads are limited at all; every other field is `null` while they are not. */
@@ -37,5 +38,7 @@ data class UploadAllowance(
     /** Whether the address is banned after an earlier threat. */
     val banned: Boolean = false,
     /** When the address's ban ends, as an ISO-8601 instant, while it is banned. */
-    val bannedUntil: String? = null
+    val bannedUntil: String? = null,
+    /** Whether the address is on the blacklist, which refuses every upload from it for good. */
+    val blacklisted: Boolean = false
 )

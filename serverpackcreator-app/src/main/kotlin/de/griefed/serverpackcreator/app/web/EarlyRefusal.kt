@@ -52,7 +52,10 @@ object EarlyRefusal {
         return request.requestURI.removePrefix(request.contextPath).substringBefore(';')
     }
 
-    /** Answers with [status], a `Retry-After` of [retryAfterSeconds] and [body] as JSON. */
+    /**
+     * Answers with [status], a `Retry-After` of [retryAfterSeconds] unless that is `null` because no wait would change
+     * the answer, and [body] as JSON.
+     */
     fun write(
         response: HttpServletResponse,
         objectMapper: ObjectMapper,
@@ -61,7 +64,7 @@ object EarlyRefusal {
         body: Any
     ) {
         response.status = status.value()
-        response.setHeader(HttpHeaders.RETRY_AFTER, retryAfterSeconds.toString())
+        retryAfterSeconds?.let { seconds -> response.setHeader(HttpHeaders.RETRY_AFTER, seconds.toString()) }
         response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ALLOWED_ORIGINS)
         response.contentType = MediaType.APPLICATION_JSON_VALUE
         response.characterEncoding = Charsets.UTF_8.name()

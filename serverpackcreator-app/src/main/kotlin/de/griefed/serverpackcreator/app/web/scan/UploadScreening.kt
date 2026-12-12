@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.scan
 
 import de.griefed.serverpackcreator.app.web.modpack.ZipResponse
+import de.griefed.serverpackcreator.app.web.upload.ClientKey
 import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.http.ResponseEntity
@@ -27,8 +28,8 @@ import org.springframework.web.multipart.MultipartFile
 
 /**
  * Decides, from a scan, whether an upload may be stored: a clean upload may, a threat is discarded and bans its
- * address, an upload clamd could not scan in full is refused without a ban, and while clamd gives no answer the upload
- * is refused, or with [failOpen] stored unscanned.
+ * address unless the whitelist names it, an upload clamd could not scan in full is refused without a ban, and while
+ * clamd gives no answer the upload is refused, or with [failOpen] stored unscanned.
  */
 class UploadScreening(
     private val scanner: FileScanner,
@@ -37,15 +38,20 @@ class UploadScreening(
 ) {
 
     /**
-     * `null` when [file], uploaded from [clientKey], may be stored; otherwise the answer refusing it. The signature a
-     * threat matched is logged with the client key and never put in the answer.
+     * `null` when [file], uploaded from [remoteAddress], may be stored; otherwise the answer refusing it. The signature
+     * a threat matched is logged with the uploader's client key and never put in the answer.
      */
-    fun screen(file: MultipartFile, clientKey: String): ResponseEntity<ZipResponse>? =
-        when (val outcome = scanner.scan(file)) {
+    fun screen(file: MultipartFile, remoteAddress: String): ResponseEntity<ZipResponse>? {
+        val clientKey = ClientKey.of(remoteAddress)
+        return when (val outcome = scanner.scan(file)) {
             ScanOutcome.Clean -> null
             is ScanOutcome.Threat -> {
-                val bannedUntil = bans.ban(clientKey)
-                val ban = if (bannedUntil == null) "" else " Uploads from it are barred until $bannedUntil."
+                val bannedUntil = bans.ban(remoteAddress)
+                val ban = when {
+                    bannedUntil != null -> " Uploads from it are barred until $bannedUntil."
+                    bans.whitelisted(remoteAddress) -> " It is on the whitelist, so it was not banned."
+                    else -> ""
+                }
                 log.warn("Discarded an upload from $clientKey: ClamAV found ${outcome.signature}.$ban")
                 ScanRefusal.threat(bannedUntil)
             }
@@ -64,6 +70,7 @@ class UploadScreening(
                 ScanRefusal.unavailable()
             }
         }
+    }
 
     /** The screening's logger, where every refusal and every unscanned upload is reported. */
     companion object {

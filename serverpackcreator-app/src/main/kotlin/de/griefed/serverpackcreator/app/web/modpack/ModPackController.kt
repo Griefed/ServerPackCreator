@@ -28,8 +28,6 @@ import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfi
 import de.griefed.serverpackcreator.app.web.storage.StorageException
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
-import de.griefed.serverpackcreator.app.web.upload.ClientKey
-import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
 import jakarta.servlet.http.HttpServletRequest
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.beans.factory.annotation.Autowired
@@ -98,9 +96,9 @@ class ModPackController @Autowired constructor(
     /**
      * Accept an uploaded archive. A hash-identical upload is recognised and answered with the existing modpack
      * rather than stored twice — the response says which case it was. A valid upload is screened by the virus scan
-     * first, outside the maintenance gate because a scan can take minutes, under the client key the upload limit filter
-     * left on the request. Refused with 503 while maintenance runs: the body has been read by the time this runs, so an
-     * upload still arriving when maintenance began ends here.
+     * first, outside the maintenance gate because a scan can take minutes, under the client's address as the container
+     * resolved it. Refused with 503 while maintenance runs: the body has been read by the time this runs, so an upload
+     * still arriving when maintenance began ends here.
      */
     @PostMapping(
         "/upload",
@@ -137,9 +135,7 @@ class ModPackController @Autowired constructor(
             return ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
                 .body(zipResponse)
         }
-        val clientKey = request.getAttribute(UploadLimitFilter.CLIENT_KEY_ATTRIBUTE) as? String
-            ?: ClientKey.of(request.remoteAddr)
-        uploadScreening.screen(file, clientKey)?.let { refusal -> return refusal }
+        uploadScreening.screen(file, request.remoteAddr)?.let { refusal -> return refusal }
         return maintenanceGate.runUnlessClosed {
             storeUpload(file, minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods)
         } ?: MaintenanceRefusal.entity()

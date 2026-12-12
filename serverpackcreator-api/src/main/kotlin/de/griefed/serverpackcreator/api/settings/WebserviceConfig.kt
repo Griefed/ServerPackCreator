@@ -25,8 +25,8 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 /**
  * Settings-group for the web-service side of ServerPackCreator: the MongoDB database-URI with legacy-value
  * migration and scheme-normalization, the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs, and
- * the per-address upload limit and the virus scan of uploads. ApiProperties remains the facade through which consumers
- * access these values.
+ * the per-address upload limit, the virus scan of uploads and the lists of addresses never banned or always refused.
+ * ApiProperties remains the facade through which consumers access these values.
  */
 class WebserviceConfig(private val store: PropertyStore) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
@@ -367,18 +367,24 @@ class WebserviceConfig(private val store: PropertyStore) {
             store.setBool(BAN_UPLOADER_KEY, value)
         }
 
-    /** STUB: the addresses and CIDR ranges whose uploads are never banned, under [IP_WHITELIST_KEY]. */
+    /**
+     * The addresses and CIDR ranges whose uploads are never banned, stored comma-separated under [IP_WHITELIST_KEY] and
+     * read entry by entry. Whether an entry is an address is for the webservice to judge, which reads them.
+     */
     var ipWhitelist: List<String>
-        get() = fallbackIpWhitelist
-        @Suppress("UNUSED_PARAMETER")
+        get() = entries(IP_WHITELIST_KEY)
         set(value) {
+            store.setList(IP_WHITELIST_KEY, value, ",")
         }
 
-    /** STUB: the addresses and CIDR ranges that may never upload, under [IP_BLACKLIST_KEY]. */
+    /**
+     * The addresses and CIDR ranges that may never upload, stored comma-separated under [IP_BLACKLIST_KEY] and read as
+     * [ipWhitelist] is.
+     */
     var ipBlacklist: List<String>
-        get() = fallbackIpBlacklist
-        @Suppress("UNUSED_PARAMETER")
+        get() = entries(IP_BLACKLIST_KEY)
         set(value) {
+            store.setList(IP_BLACKLIST_KEY, value, ",")
         }
 
     /**
@@ -401,6 +407,9 @@ class WebserviceConfig(private val store: PropertyStore) {
             }
         }
     }
+
+    /** [key]'s comma-separated entries, each without the whitespace around it; blank ones are left out. */
+    private fun entries(key: String): List<String> = store.getList(key, "").map { it.trim() }
 
     /** [key] read as a whole number within [range]. Anything else is logged with [consequence] and read as [fallback]. */
     private fun wholeNumber(key: String, fallback: Int, range: IntRange, consequence: String): Int {
