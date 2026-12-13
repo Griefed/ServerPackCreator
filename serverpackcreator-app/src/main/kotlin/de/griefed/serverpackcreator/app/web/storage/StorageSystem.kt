@@ -60,17 +60,17 @@ class StorageSystem(
     )
 
     /**
-     * Land an upload in the storage root **without** committing it, so it can be validated and hashed
-     * before anything durable is written.
+     * Land an upload in [directory], the storage root unless the upload is to wait elsewhere for its scan, **without**
+     * committing it, so it can be scanned, validated and hashed before anything durable is written.
      *
      * The caller owns the returned file and must delete it. Committing is [store]; nothing here reaches
      * GridFS or the archive's final name, which is the point — committing first would cost a rejected
      * upload all three writes, and the GridFS one could never be reclaimed because the sweep works back
      * from ModPack rows.
      */
-    fun land(file: MultipartFile): Optional<File> {
+    fun land(file: MultipartFile, directory: Path = fsStorageService.rootLocation): Optional<File> {
         val uploadName = landingName(file)
-        val root = fsStorageService.rootLocation.toAbsolutePath().normalize()
+        val root = directory.toAbsolutePath().normalize()
         val destination = root.resolve("${System.currentTimeMillis()}-orig-$uploadName").normalize()
         if (destination.parent != root) {
             // Belt and braces. landingName already reduces the client's string to a base name, so this

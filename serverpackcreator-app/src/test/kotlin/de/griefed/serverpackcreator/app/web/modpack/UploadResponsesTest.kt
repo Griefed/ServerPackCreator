@@ -19,10 +19,11 @@
  */
 package de.griefed.serverpackcreator.app.web.modpack
 
-import de.griefed.serverpackcreator.app.web.scan.admittingScreening
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
+import de.griefed.serverpackcreator.app.web.scan.UploadIntake
+import de.griefed.serverpackcreator.app.web.scan.admittingScreening
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
 import de.griefed.serverpackcreator.app.web.storage.StorageException
@@ -31,29 +32,52 @@ import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+import org.springframework.test.web.servlet.RequestBuilder
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import java.io.File
+import java.time.Clock
+import java.util.concurrent.Executor
 
 /**
- * The three answers an upload gets today, pinned whole: accepted, invalid, and a duplicate of a stored modpack. Each body
- * is compared field by field and by its set of keys, so anything added to the upload path later must leave these three
- * answers exactly as they are.
+ * The answers an upload gets, pinned whole through the real controller, intake and commit with the services mocked:
+ * accepted at once with its id, invalid, and once it has ended, stored or refused as a duplicate of a stored modpack.
+ * Each body is compared field by field and by its set of keys. The answer an upload ends with is the one the upload
+ * route used to give itself, so a client reading `answer` reads what it always read.
  */
 class UploadResponsesTest {
+    @TempDir
+    lateinit var quarantine: File
+
     private val modpackService: ModPackService = mockk()
     private val runConfigurationService: RunConfigurationService = mockk()
     private val taskExecutionService: TaskExecutionServiceImpl = mockk()
-    private val mockMvc: MockMvc = MockMvcBuilders
-        .standaloneSetup(ModPackController(
-            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), admittingScreening()
-        ))
-        .build()
+    private val gate = MaintenanceGate()
 
-    private val responseKeys = setOf("message", "success", "modPackId", "runConfigId", "serverPackId", "status")
+    private val mockMvc: MockMvc by lazy {
+        val commit = UploadCommit(modpackService, runConfigurationService, taskExecutionService, gate)
+        val intake = UploadIntake(
+            { part -> File(quarantine, "1-orig-${part.originalFilename}").apply { writeBytes(part.bytes) } },
+            admittingScreening(),
+            commit::commit,
+            Executor { task -> task.run() },
+            Clock.systemUTC()
+        )
+        MockMvcBuilders
+            .standaloneSetup(
+                ModPackController(modpackService, runConfigurationService, taskExecutionService, gate, intake)
+            )
+            .build()
+    }
+
+    private val answerKeys = setOf("message", "success", "modPackId", "runConfigId", "serverPackId", "status")
+    private val progressKeys = setOf("uploadId", "state", "answer")
 
     private fun upload(content: ByteArray): MockMultipartHttpServletRequestBuilder =
         MockMvcRequestBuilders.multipart("/api/v2/modpacks/upload")
@@ -68,28 +92,47 @@ class UploadResponsesTest {
     private fun runConfig(id: String) = RunConfiguration().apply { assignEntityId(this, id) }
 
     /** Performs [request] and returns its status and its body as a map. */
-    private fun answer(request: MockMultipartHttpServletRequestBuilder): Pair<Int, Map<String, Any?>> {
+    private fun answer(request: RequestBuilder): Pair<Int, Map<String, Any?>> {
         val response = mockMvc.perform(request).andReturn().response
         @Suppress("UNCHECKED_CAST")
-        return response.status to (ObjectMapper().readValue(response.contentAsString, Map::class.java) as Map<String, Any?>)
+        val body = ObjectMapper().readValue(response.contentAsString, Map::class.java) as Map<String, Any?>
+        return response.status to body
+    }
+
+    /** Uploads `zipzipzip`, checks the immediate answer, and returns the ended upload's progress. */
+    private fun ended(): Map<String, Any?> {
+        val (status, accepted) = answer(upload("zipzipzip".toByteArray()))
+        assertEquals(202, status)
+        assertEquals(progressKeys, accepted.keys)
+        assertEquals("SCANNING", accepted["state"])
+        assertNull(accepted["answer"])
+        val progressRequest = MockMvcRequestBuilders.get("/api/v2/modpacks/upload/${accepted["uploadId"]}")
+        val (progressStatus, progress) = answer(progressRequest)
+        assertEquals(200, progressStatus)
+        assertEquals(progressKeys, progress.keys)
+        return progress
     }
 
     @Test
-    fun anAcceptedUpload() {
-        every { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) } returns runConfig("rc")
-        every { modpackService.saveUploadedFile(any()) } returns ModPack().apply { assignEntityId(this, "mp") }
+    fun anAcceptedUploadEndsStored() {
+        every {
+            runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any())
+        } returns runConfig("rc")
+        every { modpackService.saveLandedUpload(any()) } returns ModPack().apply { assignEntityId(this, "mp") }
         justRun { taskExecutionService.submitTaskInQueue(any()) }
 
-        val (status, body) = answer(upload("zipzipzip".toByteArray()))
+        val progress = ended()
 
-        assertEquals(200, status)
-        assertEquals(responseKeys, body.keys)
+        assertEquals("STORED", progress["state"])
+        @Suppress("UNCHECKED_CAST")
+        val answer = progress["answer"] as Map<String, Any?>
+        assertEquals(answerKeys, answer.keys)
         assertEquals(
             mapOf(
                 "message" to "File is being stored and will be queued for checks.", "success" to true,
                 "modPackId" to "mp", "runConfigId" to "rc", "serverPackId" to null, "status" to "QUEUED"
             ),
-            body
+            answer
         )
     }
 
@@ -98,32 +141,38 @@ class UploadResponsesTest {
         val (status, body) = answer(upload(ByteArray(0)))
 
         assertEquals(400, status)
-        assertEquals(responseKeys, body.keys)
+        assertEquals(answerKeys, body.keys)
         assertEquals(
             mapOf(
                 "message" to "Invalid ZIP-file, Minecraft version, Modloader or Modloader version configuration.",
-                "success" to false, "modPackId" to null, "runConfigId" to null, "serverPackId" to null, "status" to "ERROR"
+                "success" to false, "modPackId" to null, "runConfigId" to null, "serverPackId" to null,
+                "status" to "ERROR"
             ),
             body
         )
     }
 
     @Test
-    fun anUploadDuplicatingAStoredModpack() {
-        every { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) } returns runConfig("rc")
-        every { modpackService.saveUploadedFile(any()) } throws
+    fun anUploadDuplicatingAStoredModpackEndsRefused() {
+        every {
+            runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any())
+        } returns runConfig("rc")
+        every { modpackService.saveLandedUpload(any()) } throws
                 StorageException("Modpack already exists. Not storing. Match found with hash abc in Pack (mp)", "mp")
 
-        val (status, body) = answer(upload("zipzipzip".toByteArray()))
+        val progress = ended()
 
-        assertEquals(400, status)
-        assertEquals(responseKeys, body.keys)
+        assertEquals("REFUSED", progress["state"])
+        @Suppress("UNCHECKED_CAST")
+        val answer = progress["answer"] as Map<String, Any?>
+        assertEquals(answerKeys, answer.keys)
         assertEquals(
             mapOf(
                 "message" to "Modpack already exists. Not storing. Match found with hash abc in Pack (mp)",
-                "success" to false, "modPackId" to "mp", "runConfigId" to "rc", "serverPackId" to null, "status" to "ERROR"
+                "success" to false, "modPackId" to "mp", "runConfigId" to "rc", "serverPackId" to null,
+                "status" to "ERROR"
             ),
-            body
+            answer
         )
     }
 }

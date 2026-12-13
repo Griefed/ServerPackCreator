@@ -127,8 +127,8 @@ class FileCleanupScheduleTest {
 
     @Test
     fun aLandingCopyLeftBehindByACrashIsSweptBecauseItsNameCarriesNoId() {
-        // saveUploadedFile deletes its own "<millis>-orig-<name>" copy in a finally block, so this is the
-        // backstop for a crash between landing and cleanup rather than the routine path.
+        // An upload waits for its scan in the quarantine, outside this root, so a "<millis>-orig-<name>" copy here
+        // is one an older version left when it crashed between landing and cleanup; the sweep still reclaims it.
         val schedule = schedule(modpacks = listOf(modPack("keepThisOne")), serverPacks = emptyList())
         modpackRoot.resolve("keepThisOne.zip").toFile().writeText("kept")
         modpackRoot.resolve("1700000000000-orig-All The Mods 9.zip").toFile().writeText("landing copy")
