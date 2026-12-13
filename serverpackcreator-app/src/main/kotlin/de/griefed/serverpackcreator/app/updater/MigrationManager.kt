@@ -106,7 +106,7 @@ class MigrationManager(
         val migrationMethods = getMigrationMethods(previous, current)
         if (migrationMethods.isNotEmpty()) {
             for (method in migrationMethods) {
-                log.info("Resolving migrations for: ${toSemantic(method!!.name)}")
+                log.info("Resolving migrations for: ${toSemantic(method.name)}")
                 try {
                     method.isAccessible = true
                     method.invoke(this.migrationMethods)
@@ -139,34 +139,24 @@ class MigrationManager(
         )
     }
 
+    /** Orders versions by major, then minor, then patch. As text, 10.0.0 would sort before 9.0.0. */
+    private val versionOrder: Comparator<String> =
+        compareBy({ semantics(it)[0] }, { semantics(it)[1] }, { semantics(it)[2] })
+
     /**
-     * The migration-methods to execute for a move from [oldVersion] to [currentVersion]: every method
-     * matching a version newer than the one passed.
+     * The migration-methods to execute for a move from [oldVersion] to [currentVersion], in version order: every
+     * method whose version is newer than [oldVersion] and not newer than [currentVersion]. A synthetic method, which
+     * the compiler adds for a lambda and names after the method holding it, is no migration.
      *
      * @author Griefed
      */
-    private fun getMigrationMethods(oldVersion: String, currentVersion: String): List<Method?> {
-        val run: MutableList<Method?> = ArrayList(100)
-        val methods = migrationMethods.javaClass.declaredMethods
-        val methodMap = HashMap<String, Method>(100)
-        val methodVersions = TreeSet<String>()
-        for (method in methods) {
-            val methodVersion = toSemantic(method.name.replace(LAMBDA_SUFFIX, ""))
-            methodMap[methodVersion] = method
-            methodVersions.add(methodVersion)
-        }
-        for (methodVersion in methodVersions) {
-            if (isNewer(
-                    oldVersion, methodVersion
-                ) && isOlderOrSame(
-                    currentVersion, methodVersion
-                )
-            ) {
-                run.add(methodMap[methodVersion])
-            }
-        }
-        return run
-    }
+    private fun getMigrationMethods(oldVersion: String, currentVersion: String): List<Method> =
+        migrationMethods.javaClass.declaredMethods
+            .filterNot { it.isSynthetic }
+            .map { method -> toSemantic(method.name.replace(LAMBDA_SUFFIX, "")) to method }
+            .filter { (version, _) -> isNewer(oldVersion, version) && isOlderOrSame(currentVersion, version) }
+            .sortedWith(compareBy(versionOrder) { it.first })
+            .map { (_, method) -> method }
 
     /**
      * [textVersion] converted to a semantic representation, usable in version comparisons.
@@ -530,6 +520,27 @@ class MigrationManager(
             }
             migrationMessages.add(MigrationMessage(previous, current, changes.toMutableList()))
         }
+
+        /**
+         * Gives a home `log4j2.xml` written before `PluginsLogger` existed an entry for it, writing where its
+         * `AddonsLogger` writes: plugins log through `PluginsLogger`, and a home keeps the file it was first given.
+         */
+        private fun OneZeroPointZeroPointZero() {
+            val log4j2Xml = File(apiProperties.homeDirectory, "log4j2.xml")
+            try {
+                if (!log4j2Xml.isFile) {
+                    return
+                }
+                val migrated = withPluginsLogger(log4j2Xml.readText(Charsets.UTF_8)) ?: return
+                log4j2Xml.writeText(migrated, Charsets.UTF_8)
+                val change = Translations.migrationmanager_migration_tenpointzeropointzero_pluginslogger(
+                    log4j2Xml.absolutePath
+                )
+                migrationMessages.add(MigrationMessage(previous, current, mutableListOf(change)))
+            } catch (ex: IOException) {
+                log.error("Could not read or write $log4j2Xml.", ex)
+            }
+        }
     }
 
     /** The properties file as it is stored on disk, empty when there is none or it cannot be read. */
@@ -561,6 +572,36 @@ class MigrationManager(
             false
         }
         else -> true
+    }
+
+    /**
+     * [log4j2Xml] with a copy of its `AddonsLogger` entry, renamed `PluginsLogger`, added as its last logger; `null`
+     * when it already declares `PluginsLogger` or has no `AddonsLogger` entry to copy. The copy never reaches past the
+     * next `<Logger`, so a self-closing entry is not copied together with its neighbour.
+     */
+    private fun withPluginsLogger(log4j2Xml: String): String? {
+        if (Regex("""<Logger\s+name="PluginsLogger"""").containsMatchIn(log4j2Xml)) {
+            return null
+        }
+        val addonsLoggerEntry = Regex(
+            """<Logger\s+name="AddonsLogger"(?:(?!<Logger).)*?</Logger>""",
+            RegexOption.DOT_MATCHES_ALL
+        )
+        val addonsLogger = addonsLoggerEntry.find(log4j2Xml) ?: return null
+        val loggersEnd = log4j2Xml.lastIndexOf("</Loggers>")
+        if (loggersEnd < 0) {
+            return null
+        }
+        val entry = addonsLogger.value.replaceFirst("name=\"AddonsLogger\"", "name=\"PluginsLogger\"")
+        val entryLineStart = log4j2Xml.lastIndexOf('\n', addonsLogger.range.first) + 1
+        val entryIndent = log4j2Xml.substring(entryLineStart, addonsLogger.range.first).takeIf { it.isBlank() } ?: ""
+        val closingLineStart = log4j2Xml.lastIndexOf('\n', loggersEnd) + 1
+        return if (log4j2Xml.substring(closingLineStart, loggersEnd).isBlank()) {
+            val before = log4j2Xml.substring(0, closingLineStart)
+            before + "\n" + entryIndent + entry + "\n" + log4j2Xml.substring(closingLineStart)
+        } else {
+            log4j2Xml.substring(0, loggersEnd) + entry + log4j2Xml.substring(loggersEnd)
+        }
     }
 
     internal companion object {

@@ -27,6 +27,7 @@ import com.electronwill.nightconfig.core.CommentedConfig
 import com.electronwill.nightconfig.toml.TomlWriter
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.config.PackConfig
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import de.griefed.serverpackcreator.api.plugins.serverpackhandler.PreGenExtension
 import de.griefed.serverpackcreator.api.utilities.common.Utilities
 import de.griefed.serverpackcreator.api.versionmeta.VersionMeta
@@ -42,7 +43,7 @@ import java.util.*
 @Suppress("unused")
 @Extension
 class PreGeneration : PreGenExtension {
-    private val pluginsLog = LogManager.getLogger("AddonsLogger")
+    private val pluginsLog = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
     private var tomlWriter: TomlWriter = TomlWriter()
 
     /**
