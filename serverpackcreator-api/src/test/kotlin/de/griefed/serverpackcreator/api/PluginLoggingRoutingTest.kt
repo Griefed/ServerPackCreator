@@ -31,7 +31,8 @@ import java.io.File
 import java.util.Optional
 
 /**
- * Pins that plugins log through one logger, `PluginsLogger`, and that it reaches `plugins.log`.
+ * Pins that plugin output reaches `plugins.log`: the API hands plugins `PluginsLogger`, and `AddonsLogger`, the name
+ * older plugins ask log4j for themselves, is routed to the same appender.
  *
  * A logger name with no configuration behind it still works: it inherits Root and writes `serverpackcreator.log`,
  * the one file a user is told *not* to read when a plugin misbehaves. So the extension points are asserted to hand
@@ -56,6 +57,9 @@ internal class PluginLoggingRoutingTest {
 
     /** The logger name every plugin logs through. Changing it is a published-API behaviour change. */
     private val pluginLoggerName = "PluginsLogger"
+
+    /** The name plugins written before [pluginLoggerName] existed ask log4j for themselves. */
+    private val legacyPluginLoggerName = "AddonsLogger"
 
     /** The appender that writes `plugins.log`, and the only appender a plugin's output belongs in. */
     private val pluginsAppenderName = "PluginsLogger"
@@ -123,14 +127,26 @@ internal class PluginLoggingRoutingTest {
         Assertions.assertEquals(pluginLoggerName, panel.handedOut, "ExtensionConfigPanel.pluginsLog")
     }
 
-    /** Neither log4j configuration declares a second plugin logger beside [pluginLoggerName]. */
+    /**
+     * A plugin that asks log4j for [legacyPluginLoggerName] itself, as plugins written before [pluginLoggerName]
+     * existed do, still writes the plugins appender, at runtime and in both configurations.
+     */
     @Test
-    fun noLog4jConfigurationDeclaresTheRetiredAddonsLogger() {
+    fun theLegacyPluginLoggerNameWritesThePluginsAppender() {
+        val appenders = (LogManager.getLogger(legacyPluginLoggerName) as Logger).appenders.keys
+        Assertions.assertTrue(
+            appenders.contains(pluginsAppenderName),
+            "Logger '$legacyPluginLoggerName' must write '$pluginsAppenderName', but resolved to $appenders."
+        )
         for (relativePath in configurations) {
-            val configuration = File(repositoryRoot, relativePath).readText()
-            Assertions.assertFalse(
-                Regex("""<Logger\s+name="AddonsLogger"""").containsMatchIn(configuration),
-                "$relativePath still declares the retired AddonsLogger."
+            val declaration = Regex(
+                """<Logger\s+name="$legacyPluginLoggerName".*?</Logger>""",
+                setOf(RegexOption.DOT_MATCHES_ALL)
+            ).find(File(repositoryRoot, relativePath).readText())
+            Assertions.assertTrue(
+                declaration?.value.orEmpty().contains("""ref="$pluginsAppenderName""""),
+                "$relativePath must route '$legacyPluginLoggerName' to '$pluginsAppenderName', or a plugin " +
+                        "asking for it by name lands in serverpackcreator.log."
             )
         }
     }

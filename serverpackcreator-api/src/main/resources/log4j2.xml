@@ -64,5 +64,10 @@
     <Logger name="PluginsLogger" level="ALL" additivity="false">
       <AppenderRef ref="PluginsLogger" level="${log-level-spc}" />
     </Logger>
+
+    <!-- Plugins written before PluginsLogger existed ask log4j for this name themselves. -->
+    <Logger name="AddonsLogger" level="ALL" additivity="false">
+      <AppenderRef ref="PluginsLogger" level="${log-level-spc}" />
+    </Logger>
   </Loggers>
 </Configuration>
