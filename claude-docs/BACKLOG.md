@@ -116,27 +116,6 @@ and Gradle 9.9.3 is current, with no 10.x build published (2026-12-05). Both dep
 bump: run that bump with `--warning-mode fail`, or read `--warning-mode all`, so the plugin is not first noticed
 as a failed build.
 
-## 2026-12-05 — from the webservice reset (`claude-reset`)
-
-### B61 — the published API description has lost its `required` lists
-
-**What:** `serverpackcreator-help/Writerside/api-docs.yaml`, regenerated with springdoc 3.2.1 on Spring Boot 4.2, no
-longer marks any schema property as required, and writes every nullable property as an OpenAPI 3.1 type list
-(`type: [string, "null"]`). The previous regeneration, under the springdoc of September 2026, listed `required`
-for every non-null Kotlin property.
-
-**Why it waited:** springdoc 3 reads models through swagger-core 3 on Jackson 3, and learns Kotlin nullability only
-from Jackson 3's Kotlin module (`tools.jackson.module:jackson-module-kotlin`), which is not on the classpath. Adding
-it as `developmentOnly` would make `bootRun` serialise differently from the shipped jar. Adding it to the runtime
-classpath changes how Boot's Jackson 3 serialises every response, including the `is`-prefixed Boolean names that
-`@get:JsonProperty` protects (see *Landmines* in `serverpackcreator-app/CLAUDE.md`). That is a decision about the
-shipped JSON, not about the description.
-
-**Unblocks when:** the maintainer decides between (a) the Kotlin module on the runtime classpath, after checking every
-response shape the SPA reads, or (b) living with the description as generated. How to check (a): regenerate the
-description with the command in `serverpackcreator-app/build.gradle.kts` and diff the `required` lists, then run the
-frontend against the boot jar.
-
 ## 2026-11-11 — from making every clientside-mod request boot (`claude-clientside-always-boot`)
 
 ### B58 — a project whose every Minecraft line is dropped gets an empty report with no reason
