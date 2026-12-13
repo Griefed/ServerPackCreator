@@ -387,14 +387,16 @@ class ModpackManifestParser(
 
     /**
      * Downloads the icon [PackConfig.modpackIconUrl] names into the icons directory, named after the modpack, and
-     * points [PackConfig.serverIconPath] at it. `false`, changing nothing, when the manifest named no icon, named one
-     * that is not served over http or https, or the download failed. Both the URL and the name come from the
+     * points [PackConfig.serverIconPath] at it. `false`, changing nothing, when the manifest named no icon or no usable
+     * name (absent, blank, or ending in a separator), named an icon that is not served over http or https, or the
+     * download failed. Both the URL and the name come from the
      * manifest, so the icon's file keeps only the name's last part and lands in the icons directory whatever it holds.
      */
     fun downloadModpackIcon(packConfig: PackConfig): Boolean {
         val iconUrl = packConfig.modpackIconUrl ?: return false
-        val name = packConfig.name ?: return false
-        val icon = File(apiProperties.iconsDirectory.absolutePath, File("$name.png").name)
+        val iconFileName = File("${packConfig.name ?: return false}.png").name
+        if (iconFileName.removeSuffix(".png").isBlank()) return false
+        val icon = File(apiProperties.iconsDirectory.absolutePath, iconFileName)
         val downloaded = try {
             val uri = URI(iconUrl)
             if (uri.scheme?.lowercase() in setOf("http", "https")) {

@@ -179,6 +179,81 @@ internal class ModpackIconTest {
         Assertions.assertEquals(iconNamed("escaped"), packConfig.serverIconPath)
     }
 
+    /** A URL scheme is case-insensitive, so `HTTP://` is fetched like `http://`. */
+    @Test
+    fun anUppercaseSchemeIsFetched() {
+        for (url in listOf("HTTP://example.com/icon.png", "HtTpS://example.com/icon.png")) {
+            val packConfig = PackConfig().apply {
+                name = "IconPack"
+                modpackIconUrl = url
+            }
+
+            Assertions.assertTrue(parserWith(downloadSucceeding(true)).downloadModpackIcon(packConfig), url)
+            Assertions.assertEquals(iconNamed("IconPack"), packConfig.serverIconPath, url)
+        }
+    }
+
+    /** A manifest without a name has no icon file to name, whether the name is absent, empty or only a separator. */
+    @Test
+    fun anIconWithoutAUsableNameIsNotFetched() {
+        for (iconName in listOf(null, "", "   ", "/", "../", "pack/")) {
+            val packConfig = PackConfig().apply {
+                name = iconName
+                modpackIconUrl = "https://example.com/icon.png"
+            }
+
+            Assertions.assertFalse(parserWith(noNetwork).downloadModpackIcon(packConfig), "'$iconName'")
+            Assertions.assertEquals("", packConfig.serverIconPath, "'$iconName'")
+        }
+    }
+
+    /** A URL that does not parse, or names no host or scheme, is refused without a request. */
+    @Test
+    fun aMalformedIconUrlIsNotFetched() {
+        for (url in listOf("http://exa mple.com/icon.png", "http://", "not a url", "icon.png", "//example.com/icon.png", "")) {
+            val packConfig = PackConfig().apply {
+                name = "IconPack"
+                modpackIconUrl = url
+            }
+
+            Assertions.assertFalse(parserWith(noNetwork).downloadModpackIcon(packConfig), "'$url'")
+            Assertions.assertEquals("", packConfig.serverIconPath, "'$url'")
+        }
+    }
+
+    /** An ATLauncher instance's icon is recorded when its manifest is read and fetched, under the pack's name, on request. */
+    @Test
+    fun anATLauncherInstanceIconIsDownloadedOnRequest(@TempDir directory: File) {
+        val packConfig = PackConfig()
+        val parser = parserWith(downloadSucceeding(true))
+        parser.updateConfigModelFromATLauncherInstance(packConfig, atLauncherInstance(directory))
+
+        Assertions.assertTrue(parser.downloadModpackIcon(packConfig))
+        Assertions.assertEquals(iconNamed("AtlPack"), packConfig.serverIconPath)
+    }
+
+    /** An ATLauncher instance without a CurseForge logo names no icon, so nothing is fetched. */
+    @Test
+    fun anATLauncherInstanceWithoutALogoFetchesNothing(@TempDir directory: File) {
+        val instance = File(directory, "instance.json").apply {
+            writeText(
+                """
+                {
+                  "id": "1.20.1",
+                  "launcher": {"name": "AtlPack", "loaderVersion": {"type": "Forge", "version": "47.2.0"}}
+                }
+                """.trimIndent()
+            )
+        }
+        val packConfig = PackConfig()
+        val parser = parserWith(noNetwork)
+        parser.updateConfigModelFromATLauncherInstance(packConfig, instance)
+
+        Assertions.assertNull(packConfig.modpackIconUrl)
+        Assertions.assertFalse(parser.downloadModpackIcon(packConfig))
+        Assertions.assertEquals("", packConfig.serverIconPath)
+    }
+
     /** Generating a configuration from a modpack is where the GUI's modpack scan and `-cgen` get the icon from. */
     @Test
     fun generatingAConfigurationFromAModpackStillFetchesItsIcon(@TempDir directory: File) {
