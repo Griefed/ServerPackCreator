@@ -234,3 +234,11 @@ GUI-verified. **Next (optional):** broaden component-test coverage further.
   which jumps forward when the host wakes, so scans looked as if they hit a ten-minute limit after one to three minutes.
   The tell was a log whose timestamps jumped by hours; the fix was a monotonic clock on the measuring side and
   `caffeinate` around the run.
+- **A setting is only as live as its reader, so ask who reads a key before restoring it.** `server.error.*` was dead
+  twice over: Boot 4 stopped binding the names, and two years earlier `ErrorRedirect` had replaced
+  `BasicErrorController`, the only reader of `include-message`. Moving the key to `spring.web.error.*` alone would
+  have shipped a second key that does nothing; the fix was to make the replacement read it, pinned in a real context.
+- **A whole-document `save` of something read earlier is two bugs at once: lost updates and resurrection.** Without
+  `@Version`, Spring Data's `save` inserts what it no longer finds, so a counter that read its pack before a reset's
+  wipe wrote the pack back after it. A counter is one atomic `$inc` that cannot insert; a hundred concurrent votes
+  counted 11 before the change, which is the measurement that made the race visible at all.
