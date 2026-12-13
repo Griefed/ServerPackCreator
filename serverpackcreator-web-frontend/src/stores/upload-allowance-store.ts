@@ -14,6 +14,9 @@ interface UploadAllowanceState {
   blacklisted: boolean
 }
 
+/** How long a ban whose end cannot be read is believed before the server is asked again. */
+const UNREADABLE_BAN_RETRY_MS = 60_000
+
 /**
  * This address's upload allowance: what the server reports, and what a refused upload says. The server enforces the
  * limit; this only keeps the upload page from offering an upload it would refuse.
@@ -73,10 +76,14 @@ export const uploadAllowanceStore = defineStore('uploadAllowance', {
         : null
     },
 
-    /** Records that the address is banned until [until], an instant the server wrote. */
+    /**
+     * Records that the address is banned until [until], an instant the server wrote. An instant that cannot be read
+     * is asked about again after a pause, since no time that never comes would ever refresh the ban.
+     */
     bannedUntilAt(until: string) {
       this.bannedUntil = until
-      this.availableAt = Date.parse(until)
+      const end = Date.parse(until)
+      this.availableAt = Number.isNaN(end) ? Date.now() + UNREADABLE_BAN_RETRY_MS : end
     },
 
     /** Records an upload refused for the limit, which may be retried after [retryAfterSeconds]. */

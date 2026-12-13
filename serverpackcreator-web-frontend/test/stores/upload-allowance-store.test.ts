@@ -114,6 +114,17 @@ describe('uploadAllowanceStore', () => {
     expect(store.availableAt).toBe(Date.parse('2027-03-28T12:00:00Z'))
   })
 
+  it('a ban whose end is malformed is asked about again after a minute, not never', async () => {
+    vi.mocked(modpacks.get).mockResolvedValueOnce(allowance({ bannedUntil: 'until further notice' }))
+    const store = uploadAllowanceStore()
+
+    await store.refresh()
+
+    expect(store.banned).toBe(true)
+    expect(store.availableAt, 'a malformed instant left no time at which to ask again').not.toBeNaN()
+    expect(store.availableAt).toBe(NOW.getTime() + 60_000)
+  })
+
   it('a ban the server no longer reports is lifted', async () => {
     const store = uploadAllowanceStore()
     store.bannedUntilAt('2027-03-28T12:00:00Z')
