@@ -50,3 +50,23 @@ export interface UploadAllowance {
   bannedUntil?: string | null
   blacklisted?: boolean
 }
+
+/** The answer an upload ends with, as the upload route used to give it: what was stored, or why it was not. */
+export interface UploadAnswer {
+  message: string
+  success: boolean
+  modPackId: string | null
+  runConfigId: string | null
+  serverPackId: string | null
+  status: string
+  rejection?: string
+  retryAfterSeconds?: number
+  bannedUntil?: string | null
+}
+
+/** Where an accepted upload stands: from the upload route at once, and from its status route afterwards. */
+export interface UploadProgress {
+  uploadId: string
+  state: 'SCANNING' | 'STORED' | 'REFUSED'
+  answer: UploadAnswer | null
+}
