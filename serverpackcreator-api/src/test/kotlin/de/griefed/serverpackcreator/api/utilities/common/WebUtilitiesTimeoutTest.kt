@@ -19,12 +19,15 @@
  */
 package de.griefed.serverpackcreator.api.utilities.common
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.api.versionmeta.fabric.FabricLoaderDetails
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -78,14 +81,14 @@ internal class WebUtilitiesTimeoutTest {
      * A bounded wait rather than a direct call, because the defect being guarded is an *infinite*
      * wait — calling it inline would hang the entire suite instead of failing this one test.
      */
-    private fun <T> withinBound(what: String, probe: () -> T): T {
+    private fun <T> withinBound(what: String, seconds: Long = hangThresholdSeconds, probe: () -> T): T {
         val task = FutureTask(probe)
         Thread(task, "timeout-guard").apply { isDaemon = true }.start()
         return try {
-            task.get(hangThresholdSeconds, TimeUnit.SECONDS)
+            task.get(seconds, TimeUnit.SECONDS)
         } catch (_: TimeoutException) {
             Assertions.fail(
-                "$what did not return within ${hangThresholdSeconds}s. The connection carries no " +
+                "$what did not return within ${seconds}s. The connection carries no " +
                         "read-timeout, so a host which accepts and never responds hangs the caller forever."
             )
         }
@@ -150,6 +153,36 @@ internal class WebUtilitiesTimeoutTest {
             } finally {
                 destination.delete()
             }
+        }
+    }
+
+    /**
+     * Pins the same for Fabric's loader-details lookup, which reads its JSON straight from the meta service: a stalled
+     * service ends the lookup empty instead of hanging the caller.
+     */
+    @Test
+    fun theFabricLoaderLookupGivesUpOnAServerThatAcceptsButNeverResponds() {
+        withStalledServer { url ->
+            val details = FabricLoaderDetails(
+                ObjectMapper(), WebUtilities(timedProperties()), "http://127.0.0.1:${url.port}/"
+            )
+            val found = withinBound("FabricLoaderDetails.getDetails") { details.getDetails("1.20.6", "0.15.11") }
+            Assertions.assertTrue(found.isEmpty, "A stalled service names no loader details")
+        }
+    }
+
+    /**
+     * Pins the same for [JsonUtilities.getJson] given a URL. It has no configuration to read timeouts from, so it uses
+     * `NetworkConfig`'s defaults, and the bound sits well above that 15-second read timeout: this case takes about as
+     * long, because a guard must not depend on the setting it guards.
+     */
+    @Test
+    fun getJsonGivesUpOnAServerThatAcceptsButNeverResponds() {
+        withStalledServer { url ->
+            val failure = withinBound("JsonUtilities.getJson", seconds = 60) {
+                runCatching { JsonUtilities().getJson(url.toURL()) }.exceptionOrNull()
+            }
+            Assertions.assertInstanceOf(IOException::class.java, failure, "A stalled host must fail the read, not answer")
         }
     }
 

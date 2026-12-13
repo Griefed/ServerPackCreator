@@ -36,24 +36,6 @@ see `REFACTOR-LOG.md`. **B39 and B40 are issued and gone** — the Qodana work, 
 2026-09-21; B40 deliberately *not* by the baseline it proposed, see `REFACTOR-LOG.md`. (That pass closed a
 B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated item under the same number.)
 
-## 2026-12-12 — from the address lists (`claude-ip-lists`)
-
-### B63 — `InteractiveCommandLineTest.feelingLuckyTest` needs the network and says so only in its log
-
-**What:** make the test independent of the network, or make its failure name the network. Offline, `feelingLucky`
-generates nothing for the Fabric 1.20.6 fixture: the configuration check reports "Minecraft 1.20.6 and Fabric 0.15.11
-are not compatible" after it could not reach Fabric's metadata, and the test fails on its first
-`assertTrue(serverPackDir.isDirectory)`, which reads like a generation defect rather than a missing network.
-
-**Why it waited:** found while gating the address lists, which touch nothing it runs; where the compatibility check gets
-its data, and whether the test home can be seeded with it, is an investigation of its own. Seen on 2026-12-12, with
-"Network is unreachable" in the test's log; it passed on a re-run once the network was back.
-
-**To pick it up cold:** the `-api` suite is offline for every version in the shipped manifest snapshot (root
-`CLAUDE.md`), so first find which Fabric metadata the check fetches (`ConfigurationHandler`'s modloader-version check,
-`VersionMeta`'s Fabric side) and whether `-app`'s test home is seeded with it. Seed it, or skip with a message naming the
-network, as `EmbeddedMongoAvailable` skips with one when `mongod` cannot start; never leave a bare assertion failure.
-
 ## 2026-12-06 — from the virus scan (`claude-clamav`)
 
 ### B62 — scan uploads asynchronously, with a status the upload page follows
@@ -303,7 +285,9 @@ checkConfiguration -> isZip -> checkManifests -> ModpackManifestParser.checkMani
 
 `getAndSetIcon` fetches the pack's icon from a third-party host. A call whose whole contract is *check
 this configuration* therefore performs network I/O against CurseForge, and an embedder calling the
-published `checkConfiguration` has no way to know that from its signature or its documentation.
+published `checkConfiguration` has no way to know that from its signature or its documentation. An
+ATLauncher `instance.json` takes the same route: `updateConfigModelFromATLauncherInstance` is the second
+caller of `getAndSetIcon`, beside `updateConfigModelFromMinecraftInstance`.
 
 **It is not a hang** — the call is bounded by `NetworkConfig`'s timeouts, and the manifest landmine in
 `serverpackcreator-api/CLAUDE.md` covers the rest of that path — so this is a responsibility leak

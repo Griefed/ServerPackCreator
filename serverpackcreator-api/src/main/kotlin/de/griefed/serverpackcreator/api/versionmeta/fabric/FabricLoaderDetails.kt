@@ -20,38 +20,40 @@
 package de.griefed.serverpackcreator.api.versionmeta.fabric
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import de.griefed.serverpackcreator.api.utilities.common.WebUtilities
 import de.griefed.serverpackcreator.api.versionmeta.VersionMetaConfig
 import java.io.IOException
 import java.net.URI
 import java.util.*
 
 /**
- * Acquire details for a Fabric loader of a given Minecraft and Fabric version.
- *
- * [objectMapper] — Object mapper for JSON parsing.
+ * The Fabric meta service's server profile for one Minecraft and Fabric version combination, read through
+ * [WebUtilities.openTimedStream] so a stalled service cannot hang the caller. [urlPrefix] is the service's address.
  *
  * @author Griefed
  */
-internal class FabricLoaderDetails(private val objectMapper: ObjectMapper) {
-    private val urlPrefix = VersionMetaConfig.FABRIC_LOADER_DETAILS_URL_PREFIX
+internal class FabricLoaderDetails(
+    private val objectMapper: ObjectMapper,
+    private val webUtilities: WebUtilities,
+    private val urlPrefix: String = VersionMetaConfig.FABRIC_LOADER_DETAILS_URL_PREFIX
+) {
     private val json = VersionMetaConfig.FABRIC_LOADER_DETAILS_JSON_SUFFIX
 
     /**
-     * Get the details for a given Minecraft and Fabric version combination.
+     * The details for [minecraftVersion] and [modloaderVersion], or empty when the service does not know the
+     * combination or gives no answer in time.
      *
      * @author Griefed
      */
     fun getDetails(
         minecraftVersion: String,
         modloaderVersion: String
-    ) = try {
-        Optional.of(
-            objectMapper.readValue(
-                URI("$urlPrefix$minecraftVersion/$modloaderVersion$json").toURL(),
-                FabricDetails::class.java
-            )
-        )
-    } catch (e: IOException) {
+    ): Optional<FabricDetails> = try {
+        webUtilities.openTimedStream(URI("$urlPrefix$minecraftVersion/$modloaderVersion$json").toURL()).use { stream ->
+            Optional.of(objectMapper.readValue(stream, FabricDetails::class.java))
+        }
+    } catch (_: IOException) {
+        // The service refuses an unknown combination with 400, and a timeout or an unreachable host lands here too.
         Optional.empty()
     }
 }
