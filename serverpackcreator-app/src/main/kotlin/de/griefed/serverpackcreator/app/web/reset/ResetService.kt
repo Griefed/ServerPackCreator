@@ -39,6 +39,10 @@ import java.time.Instant
  * cancels it if that runs out. The database goes first and the files second, and a database failure leaves every file
  * in place: a database without rows is what a finished reset looks like, while files without rows would be refused by
  * the file cleanup's own guard. Each step is idempotent, so the next reset completes what a failed one left.
+ *
+ * Work still inside the gate when the drain runs out does not stop the reset, because what it would keep is about
+ * to be wiped anyway; the summary says so, since what that work stores afterwards stays. A step that throws is
+ * recorded in the outcome rather than ending the reset, which still reports, resumes the queue and opens the gate.
  */
 @Service
 class ResetService(
@@ -47,7 +51,8 @@ class ResetService(
     private val store: ResetStore,
     private val apiProperties: ApiProperties,
     private val clock: Clock,
-    private val storageWipe: StorageWipe
+    private val storageWipe: StorageWipe,
+    private val drainTimeout: Duration = DRAIN_TIMEOUT
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
 
@@ -64,15 +69,7 @@ class ResetService(
     fun reset(): ResetOutcome? {
         val startedAt = clock.instant()
         log.info("Resetting the webservice.")
-        val outcome = gate.closeFor(DRAIN_TIMEOUT) { drained ->
-            val dropped = queue.pause()
-            try {
-                val cancelled = if (queue.awaitIdle(RUNNING_TASK_TIMEOUT)) false else queue.cancelRunning()
-                wipe(startedAt, drained, dropped, cancelled)
-            } finally {
-                queue.resume()
-            }
-        }
+        val outcome = gate.closeFor(drainTimeout) { drained -> resetWithin(startedAt, drained) }
         if (outcome == null) {
             log.warn("Skipping the reset: another maintenance task holds the gate.")
         } else {
@@ -81,28 +78,67 @@ class ResetService(
         return outcome
     }
 
-    private fun wipe(startedAt: Instant, drained: Boolean, dropped: Int, cancelled: Boolean): ResetOutcome {
+    /**
+     * The reset inside the closed gate. A step that throws is recorded and the next one still runs, and the queue is
+     * resumed whatever happened, so every failure reaches the outcome and its report.
+     */
+    private fun resetWithin(startedAt: Instant, drained: Boolean): ResetOutcome {
+        val failures = mutableListOf<String>()
+        val dropped = attempt("pause the generation queue", failures) { queue.pause() } ?: 0
+        val cancelled = attempt("stop the running generation", failures) {
+            if (queue.awaitIdle(RUNNING_TASK_TIMEOUT)) false else queue.cancelRunning()
+        } ?: false
+        val wiped = try {
+            wipe()
+        } finally {
+            attempt("resume the generation queue", failures) { queue.resume() }
+        }
+        return ResetOutcome(
+            startedAt, clock.instant(), drained, dropped, cancelled,
+            wiped.database, wiped.databaseFailure, wiped.directories, failures.toList()
+        )
+    }
+
+    /** [step]'s result, or `null` after logging the failure and adding it to [failures]. */
+    private fun <T> attempt(action: String, failures: MutableList<String>, step: () -> T): T? = try {
+        step()
+    } catch (failure: Exception) {
+        if (failure is InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        log.error("The reset could not $action.", failure)
+        failures += "could not $action: ${failure.message ?: failure.javaClass.name}"
+        null
+    }
+
+    /** What the database and the storage directories went through; a failed database step leaves every file alone. */
+    private data class Wiped(
+        val database: DatabaseWipe?,
+        val databaseFailure: String?,
+        val directories: List<DirectoryWipe>
+    )
+
+    private fun wipe(): Wiped {
         val database = try {
             store.wipe(ResetCollections.WIPE)
         } catch (failure: RuntimeException) {
             log.error("The reset could not empty the database; no file was touched.", failure)
-            return ResetOutcome(
-                startedAt, clock.instant(), drained, dropped, cancelled,
-                database = null,
-                databaseFailure = failure.message ?: failure.javaClass.name,
-                directories = emptyList()
-            )
+            return Wiped(null, failure.message ?: failure.javaClass.name, emptyList())
         }
         val home = apiProperties.homeDirectory.toPath()
-        val directories = listOf(apiProperties.modpacksDirectory, apiProperties.serverPacksDirectory)
-            .map { directory -> storageWipe.wipe(directory.toPath(), home) }
-        return ResetOutcome(startedAt, clock.instant(), drained, dropped, cancelled, database, null, directories)
+        val directories = listOf(apiProperties.modpacksDirectory, apiProperties.serverPacksDirectory).map { directory ->
+            val path = directory.toPath()
+            try {
+                storageWipe.wipe(path, home)
+            } catch (failure: Exception) {
+                log.error("The reset could not empty $path.", failure)
+                DirectoryWipe(path, 0, null, listOf("$path: ${failure.message ?: failure.javaClass.name}"))
+            }
+        }
+        return Wiped(database, null, directories)
     }
 
     private fun report(outcome: ResetOutcome) {
-        if (!outcome.drained) {
-            log.warn("The reset waited $DRAIN_TIMEOUT for uploads and cleanups already running, and went ahead without them.")
-        }
         if (outcome.runningTaskCancelled) {
             log.warn("A generation still running after $RUNNING_TASK_TIMEOUT was cancelled; it finishes in the background and its result is discarded.")
         }
@@ -116,10 +152,14 @@ class ResetService(
             "${database.documents.values.sum()} document(s), ${database.gridFsFiles} GridFS file(s), " +
                     "${outcome.directories.sumOf { it.removed }} stored file(s) and director(ies)"
         } ?: "nothing"
-        if (outcome.complete) {
-            log.info("Reset complete: removed $removed, dropped ${outcome.tasksDropped} queued task(s).")
-        } else {
-            log.error("Reset INCOMPLETE: removed $removed. The next reset retries; see the errors above.")
+        val undrained = if (outcome.drained) "" else " It went ahead after waiting $drainTimeout for uploads and " +
+                "cleanups still running, so anything they store from now on stays until the next reset."
+        when {
+            !outcome.complete ->
+                log.error("Reset INCOMPLETE: removed $removed. The next reset retries; see the errors above.$undrained")
+            !outcome.drained ->
+                log.warn("Reset complete: removed $removed, dropped ${outcome.tasksDropped} queued task(s).$undrained")
+            else -> log.info("Reset complete: removed $removed, dropped ${outcome.tasksDropped} queued task(s).")
         }
     }
 

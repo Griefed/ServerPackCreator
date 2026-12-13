@@ -39,10 +39,12 @@ data class ResetOutcome(
     /** Why the database step failed, or `null`. When it failed, no file was touched. */
     val databaseFailure: String?,
     /** What each storage directory went through; empty when the database step failed. */
-    val directories: List<DirectoryWipe>
+    val directories: List<DirectoryWipe>,
+    /** Every other step that failed, each with its reason: stopping or resuming the generation queue. */
+    val failures: List<String> = emptyList()
 ) {
     /** Whether the reset did everything it set out to do. */
-    val complete: Boolean get() = databaseFailure == null && directories.all { it.complete }
+    val complete: Boolean get() = databaseFailure == null && failures.isEmpty() && directories.all { it.complete }
 }
 
 /** What the database step of a reset removed. */

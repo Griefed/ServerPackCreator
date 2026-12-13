@@ -26,11 +26,18 @@ import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionService
 import io.mockk.every
 import io.mockk.mockk
+import org.apache.logging.log4j.Level
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.core.LogEvent
+import org.apache.logging.log4j.core.Logger
+import org.apache.logging.log4j.core.appender.AbstractAppender
+import org.apache.logging.log4j.core.config.Property
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -39,6 +46,8 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
@@ -66,9 +75,11 @@ class ResetServiceTest {
     /** Records what the reset asked of the generation queue, in order. */
     private class RecordingQueue(var idle: Boolean = true) : TaskExecutionService {
         val calls = mutableListOf<String>()
+        var pauseFailure: RuntimeException? = null
 
         override fun pause(): Int {
             calls += "pause"
+            pauseFailure?.let { throw it }
             return 2
         }
 
@@ -107,8 +118,25 @@ class ResetServiceTest {
         }
     }
 
+    /** The reset's own log lines, level and text, captured per test. */
+    private val logged = mutableListOf<Pair<Level, String>>()
+    private val resetLogger = LogManager.getLogger(ResetService::class.java) as Logger
+    private val appender = object : AbstractAppender("resetServiceTest", null, null, true, Property.EMPTY_ARRAY) {
+        override fun append(event: LogEvent) {
+            synchronized(logged) { logged += event.level to event.message.formattedMessage }
+        }
+    }
+
+    @AfterEach
+    fun detach() {
+        resetLogger.removeAppender(appender)
+        appender.stop()
+    }
+
     @BeforeEach
     fun layout() {
+        appender.start()
+        resetLogger.addAppender(appender)
         home = tempDir.resolve("home").createDirectories()
         modpacks = home.resolve("modpacks").createDirectories()
         serverPacks = home.resolve("server-packs").createDirectories()
@@ -236,5 +264,79 @@ class ResetServiceTest {
 
         assertEquals(clock.instant(), outcome.startedAt)
         assertEquals(clock.instant(), outcome.finishedAt)
+    }
+
+    /**
+     * A step after the database's that throws still ends in an outcome and a report: the directory it failed on says
+     * why, the other directory is still emptied, and the queue and the gate are given back.
+     */
+    @Test
+    fun aFileStepThatThrowsIsReportedAndTheOtherDirectoryIsStillEmptied() {
+        val real = StorageWipe(tempDir.resolve("user-home").createDirectories())
+        val storageWipe = mockk<StorageWipe>()
+        every { storageWipe.wipe(modpacks, any()) } throws SecurityException("access to the modpacks denied")
+        every { storageWipe.wipe(serverPacks, any()) } answers { real.wipe(firstArg(), secondArg()) }
+
+        val outcome = ResetService(gate, queue, store, apiProperties, clock, storageWipe).reset()
+
+        assertNotNull(outcome, "the failure escaped the reset")
+        assertFalse(outcome!!.complete)
+        assertNotNull(outcome.database, "the database step's result was lost")
+        val failed = outcome.directories.single { it.directory == modpacks }
+        assertTrue(failed.failures.any { it.contains("access to the modpacks denied") }, "$failed")
+        assertEquals(emptyList<Path>(), serverPacks.listDirectoryEntries(), "one failed directory stopped the other")
+        assertEquals("resume", queue.calls.last())
+        assertFalse(gate.isClosed)
+        assertTrue(logged.any { (level, text) -> level == Level.ERROR && text.startsWith("Reset INCOMPLETE") }, "$logged")
+    }
+
+    /**
+     * A queue that cannot be paused does not stop the reset: it wipes as far as it can, says what failed, and resumes
+     * the queue.
+     */
+    @Test
+    fun aQueueThatCannotBePausedIsReportedAndTheResetStillWipes() {
+        queue.pauseFailure = IllegalStateException("the queue's lock is gone")
+
+        val outcome = service().reset()
+
+        assertNotNull(outcome, "the failure escaped the reset")
+        assertFalse(outcome!!.complete)
+        assertTrue(outcome.failures.any { it.contains("the queue's lock is gone") }, "${outcome.failures}")
+        assertEquals(listOf(ResetCollections.WIPE), store.wiped)
+        assertEquals(emptyList<Path>(), modpacks.listDirectoryEntries())
+        assertEquals("resume", queue.calls.last())
+        assertTrue(logged.any { (level, text) -> level == Level.ERROR && text.startsWith("Reset INCOMPLETE") }, "$logged")
+    }
+
+    /**
+     * A request still inside the gate when the drain runs out does not stop the reset, which wipes everything and
+     * says in its summary that it went ahead without that request, because what the request stores afterwards stays.
+     */
+    @Test
+    fun aGateThatDoesNotDrainStillResetsAndItsSummarySaysSo() {
+        val inside = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val request = Thread { gate.runUnlessClosed { inside.countDown(); release.await(); true } }
+        request.start()
+        assertTrue(inside.await(5, TimeUnit.SECONDS))
+        try {
+            val outcome = ResetService(
+                gate, queue, store, apiProperties, clock,
+                StorageWipe(tempDir.resolve("user-home").createDirectories()), Duration.ofMillis(100)
+            ).reset()
+
+            assertNotNull(outcome)
+            assertFalse(outcome!!.drained)
+            assertEquals(listOf(ResetCollections.WIPE), store.wiped)
+            assertEquals(emptyList<Path>(), modpacks.listDirectoryEntries())
+            assertEquals(emptyList<Path>(), serverPacks.listDirectoryEntries())
+            val summary = logged.last()
+            assertEquals(Level.WARN, summary.first, "$logged")
+            assertTrue(summary.second.contains("still running"), summary.second)
+        } finally {
+            release.countDown()
+            request.join(5_000)
+        }
     }
 }

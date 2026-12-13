@@ -142,6 +142,11 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   `FileCleanupSchedule`'s "no rows but files present" guard refuses to sweep, so the reset never relies on it to
   finish a job. `StorageWipe` empties a directory only when it is a real directory strictly inside SPC's home that
   neither is nor contains the user's home, and deletes links as links.
+- **No step of a reset may end it unreported.** Inside the gate every step is attempted whatever an earlier one did,
+  and a step that throws becomes part of `ResetOutcome` (`failures`, or a directory's `failures`), so the summary is
+  always logged and the queue always resumed. Work still inside the gate when the drain runs out does not stop the
+  reset; the summary is then a warning, because what that work stores afterwards stays until the next reset.
+  `ResetServiceTest` pins a throwing file step, an unpausable queue and a gate that does not drain.
 - **Cancellation in the generation queue is cooperative, on purpose.** The worker runs plugin code, the servertest
   plugin boots a server, and the worker loop ends on an interrupt, so `cancelRunning()` only marks the task: it runs
   to its end, its writes (`record`, `save`, the next step's submission) are skipped, and it deletes what it built.

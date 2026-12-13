@@ -1115,10 +1115,16 @@ While a reset runs:
   background and its result is discarded;
 - the database and file cleanups skip their turn.
 
+Uploads and cleanups already running when the reset starts get a minute to finish. After that the reset goes ahead
+without them, because what they would keep is about to be deleted, and its summary in the log is a warning saying so:
+anything they store after the wipe stays until the next reset.
+
 The `modpacks` and `server-packs` directories are emptied only when each is a real directory inside
 ServerPackCreator's home directory. A server-packs directory configured somewhere else, a symbolic link, or a directory
 that is or contains your user's home directory is left untouched, and the reset logs an error naming it. If the reset
-cannot reach the database, it deletes no file and logs an error; the next reset completes the job.
+cannot reach the database, it deletes no file and logs an error; the next reset completes the job. Any other step that
+fails, deleting a file or pausing the generation queue, is logged as an error and the reset carries on with the rest;
+its summary then reads `Reset INCOMPLETE`, and the next reset completes the job too.
 
 The schedule follows the server's time zone. On the day the clocks go forward, the skipped hour does not happen, so a
 reset scheduled inside it does not run that day; the countdown shows the run that will actually happen.
