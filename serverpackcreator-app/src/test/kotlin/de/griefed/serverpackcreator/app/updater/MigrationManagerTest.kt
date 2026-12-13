@@ -3,20 +3,23 @@ package de.griefed.serverpackcreator.app.updater
 import com.electronwill.nightconfig.toml.TomlParser
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.PropertyStore
+import de.griefed.serverpackcreator.api.settings.ScriptTemplatesConfig
 import de.griefed.serverpackcreator.api.settings.WebserviceConfig
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.util.*
 
 /**
- * Characterization tests pinning the version-decision logic of [MigrationManager.migrate] before
- * any app-module restructuring (Phase 2). ApiProperties is mocked so the previous- and
- * current-version can be controlled directly; the chosen version-ranges never match a real
- * migration-method (the highest is 6.0.0), so migrate() never touches the filesystem. Behavior
- * is observed through the setOldVersion-callback.
+ * Pins [MigrationManager.migrate]: which migrations a version change selects, and what the migration methods do.
+ * ApiProperties is mocked so the previous and current version can be controlled directly. The version-decision
+ * cases choose ranges that match no migration method; the cases for a migration method stub exactly what it reads.
  */
 internal class MigrationManagerTest {
     private val tomlParser = TomlParser()
@@ -195,5 +198,93 @@ internal class MigrationManagerTest {
             manager.migrationMessages.flatMap { it.changes() }.none { it.contains("mongodb") },
             "Nothing to migrate, so nothing should be reported"
         )
+    }
+
+    /**
+     * An installation last run before 6.0.0, whose home holds [legacyList] under the flat pre-6.0.0 key, with the
+     * per-type defaults in `server_files` and every setter the 6.0.0 migration may call recorded.
+     */
+    private class PreSixInstallation(home: File, legacyList: (File) -> String) {
+        val serverFiles = File(home, "server_files").apply { mkdirs() }
+        val propertiesFile = File(home, "serverpackcreator.properties")
+        val defaults = hashMapOf(
+            "sh" to File(serverFiles, "default_template.sh").absolutePath,
+            "ps1" to File(serverFiles, "default_template.ps1").absolutePath,
+            "bat" to File(serverFiles, "default_template.bat").absolutePath,
+            "fish" to File(serverFiles, "default_template.fish").absolutePath
+        )
+        val applied = slot<HashMap<String, String>>()
+        val apiProperties = mockk<ApiProperties>()
+
+        init {
+            defaults.values.forEach { File(it).writeText("# a default template\n") }
+            propertiesFile.writeText(
+                "${ScriptTemplatesConfig.LEGACY_SCRIPT_TEMPLATES_KEY}=${legacyList(serverFiles)}\n"
+            )
+            every { apiProperties.oldVersion() } returns "5.1.0"
+            every { apiProperties.apiVersion } returns "6.0.0"
+            justRun { apiProperties.setOldVersion(any()) }
+            every { apiProperties.serverPackCreatorPropertiesFile } returns propertiesFile
+            every { apiProperties.serverFilesDirectory } returns serverFiles
+            every { apiProperties.defaultStartScriptTemplates() } answers { HashMap(defaults) }
+            justRun { apiProperties.startScriptTemplates = capture(applied) }
+            justRun { apiProperties.saveProperties(any()) }
+        }
+
+        /** The templates the list names, as the pre-6.0.0 representation answered them. */
+        @Suppress("DEPRECATION")
+        fun legacyRepresentationAnswers(templates: List<File>) {
+            every { apiProperties.scriptTemplates } returns TreeSet(templates.map { it.absoluteFile })
+        }
+    }
+
+    /**
+     * Pins that upgrading from before 6.0.0 carries the custom templates the flat list named into the per-type
+     * templates 6.0.0 reads, keeps the default for every type the list did not name, saves, and reports each one.
+     */
+    @Test
+    fun upgradingToSixZeroZeroCarriesTheLegacyTemplatesIntoThePerTypeTemplates(@TempDir home: File) {
+        lateinit var shell: File
+        lateinit var powerShell: File
+        val installation = PreSixInstallation(home) { serverFiles ->
+            shell = File(serverFiles, "custom_template.sh").apply { writeText("#!/usr/bin/env bash\n") }
+            powerShell = File(serverFiles, "custom_template.ps1").apply { writeText("Write-Host start\n") }
+            "${shell.absolutePath},${powerShell.absolutePath}"
+        }
+        installation.legacyRepresentationAnswers(listOf(shell, powerShell))
+        val manager = MigrationManager(installation.apiProperties, tomlParser)
+
+        manager.migrate()
+
+        Assertions.assertTrue(installation.applied.isCaptured, "The migration never applied the templates it built")
+        Assertions.assertEquals(
+            installation.defaults + mapOf("sh" to shell.absolutePath, "ps1" to powerShell.absolutePath),
+            installation.applied.captured
+        )
+        verify { installation.apiProperties.saveProperties(installation.propertiesFile) }
+        val reported = manager.migrationMessages.flatMap { it.changes() }
+        Assertions.assertEquals(2, reported.size, "One change per carried template. Reported: $reported")
+        Assertions.assertTrue(reported.any { it.contains(shell.absolutePath) }, "Reported: $reported")
+        Assertions.assertTrue(reported.any { it.contains(powerShell.absolutePath) }, "Reported: $reported")
+    }
+
+    /**
+     * Pins that a list naming only the default templates, as every pre-6.0.0 installation that never customised them
+     * stored it, changes nothing, saves nothing and reports nothing. Holds before the fix as well, which discarded
+     * everything.
+     */
+    @Test
+    fun upgradingToSixZeroZeroLeavesAListOfDefaultsAlone(@TempDir home: File) {
+        val installation = PreSixInstallation(home) { "default_template.ps1,default_template.sh" }
+        installation.legacyRepresentationAnswers(
+            listOf("default_template.ps1", "default_template.sh").map { File(installation.serverFiles, it) }
+        )
+        val manager = MigrationManager(installation.apiProperties, tomlParser)
+
+        manager.migrate()
+
+        Assertions.assertFalse(installation.applied.isCaptured, "Defaults need no per-type setting")
+        verify(exactly = 0) { installation.apiProperties.saveProperties(any()) }
+        Assertions.assertTrue(manager.migrationMessages.isEmpty())
     }
 }
