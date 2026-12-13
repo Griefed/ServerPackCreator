@@ -287,4 +287,40 @@ internal class MigrationManagerTest {
         verify(exactly = 0) { installation.apiProperties.saveProperties(any()) }
         Assertions.assertTrue(manager.migrationMessages.isEmpty())
     }
+
+    /** Pins that a configured per-type template is the newer choice, so the flat list is not carried over it. */
+    @Test
+    fun upgradingToSixZeroZeroLeavesAConfiguredPerTypeTemplateAlone(@TempDir home: File) {
+        val installation = PreSixInstallation(home) { serverFiles ->
+            File(serverFiles, "custom_template.sh").apply { writeText("#!/usr/bin/env bash\n") }.absolutePath
+        }
+        installation.propertiesFile.appendText(
+            "${ScriptTemplatesConfig.START_SCRIPT_TEMPLATES_PREFIX}sh=/srv/templates/start.sh\n"
+        )
+        val manager = MigrationManager(installation.apiProperties, tomlParser)
+
+        manager.migrate()
+
+        Assertions.assertFalse(installation.applied.isCaptured, "The configured per-type template must stay")
+        Assertions.assertTrue(manager.migrationMessages.isEmpty())
+    }
+
+    /** Pins that a listed template which no longer exists is not carried over, so its type keeps the default. */
+    @Test
+    fun upgradingToSixZeroZeroKeepsTheDefaultForAListedTemplateThatIsGone(@TempDir home: File) {
+        lateinit var shell: File
+        val installation = PreSixInstallation(home) { serverFiles ->
+            shell = File(serverFiles, "custom_template.sh").apply { writeText("#!/usr/bin/env bash\n") }
+            "${shell.absolutePath},${File(serverFiles, "gone_template.ps1").absolutePath}"
+        }
+        val manager = MigrationManager(installation.apiProperties, tomlParser)
+
+        manager.migrate()
+
+        Assertions.assertEquals(
+            installation.defaults + mapOf("sh" to shell.absolutePath),
+            installation.applied.captured
+        )
+        Assertions.assertEquals(1, manager.migrationMessages.flatMap { it.changes() }.size)
+    }
 }
