@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Pins [MigrationManager.migrate]: which migrations a version change selects, and what the migration methods do.
@@ -311,5 +312,79 @@ internal class MigrationManagerTest {
             installation.applied.captured
         )
         Assertions.assertEquals(1, manager.migrationMessages.flatMap { it.changes() }.size)
+    }
+
+    /** A manager upgrading a home whose `log4j2.xml` holds [log4j2Xml] from 9.5.1 to 10.0.0. */
+    private fun upgradingToTenZeroZero(home: File, log4j2Xml: String): Pair<MigrationManager, File> {
+        val file = File(home, "log4j2.xml").apply { writeText(log4j2Xml) }
+        val apiProperties = mockk<ApiProperties>()
+        every { apiProperties.oldVersion() } returns "9.5.1"
+        every { apiProperties.apiVersion } returns "10.0.0"
+        justRun { apiProperties.setOldVersion(any()) }
+        every { apiProperties.homeDirectory } returns home
+        return MigrationManager(apiProperties, tomlParser) to file
+    }
+
+    /** The loggers of a home `log4j2.xml` written before `PluginsLogger` existed. */
+    private val log4j2XmlWithoutPluginsLogger = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Configuration monitorInterval="30">
+          <Appenders>
+            <RollingFile name="AddonsLogger" fileName="logs/addons.log" filePattern="logs/archive/addons.log.%i">
+              <PatternLayout pattern="%m%n" />
+              <Policies><SizeBasedTriggeringPolicy size="10 MB" /></Policies>
+            </RollingFile>
+          </Appenders>
+          <Loggers>
+            <Logger name="AddonsLogger" level="ALL" additivity="false">
+              <AppenderRef ref="AddonsLogger" level="INFO" />
+            </Logger>
+          </Loggers>
+        </Configuration>
+    """.trimIndent()
+
+    private fun loggerNamed(name: String, log4j2Xml: String): String? =
+        Regex("""<Logger\s+name="$name".*?</Logger>""", RegexOption.DOT_MATCHES_ALL).find(log4j2Xml)?.value
+
+    /**
+     * Pins that upgrading to 10.0.0 gives a `log4j2.xml` without a `PluginsLogger` one that writes where its
+     * `AddonsLogger` writes, keeps the `AddonsLogger` for plugins still asking for it, stays well-formed, and says so.
+     */
+    @Test
+    fun upgradingToTenZeroZeroGivesAnOldLog4jConfigurationThePluginsLogger(@TempDir home: File) {
+        val (manager, file) = upgradingToTenZeroZero(home, log4j2XmlWithoutPluginsLogger)
+
+        manager.migrate()
+
+        val migrated = file.readText()
+        val pluginsLogger = loggerNamed("PluginsLogger", migrated)
+        Assertions.assertNotNull(pluginsLogger, "No PluginsLogger in the migrated file:\n$migrated")
+        Assertions.assertTrue(pluginsLogger.orEmpty().contains("""ref="AddonsLogger""""), "Not where AddonsLogger writes")
+        Assertions.assertNotNull(loggerNamed("AddonsLogger", migrated), "AddonsLogger must stay")
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        val reported = manager.migrationMessages.flatMap { it.changes() }
+        Assertions.assertTrue(reported.any { it.contains(file.absolutePath) }, "Reported: $reported")
+    }
+
+    /**
+     * Pins that a `log4j2.xml` which already declares `PluginsLogger`, or routes no plugin logger the migration could
+     * copy, is left byte for byte as it was, and nothing is reported.
+     */
+    @Test
+    fun upgradingToTenZeroZeroLeavesALog4jConfigurationWithItsOwnPluginsLoggerAlone(@TempDir home: File) {
+        val current = log4j2XmlWithoutPluginsLogger.replace(
+            "  </Loggers>",
+            "    <Logger name=\"PluginsLogger\" level=\"ALL\" additivity=\"false\">\n" +
+                    "      <AppenderRef ref=\"AddonsLogger\" level=\"INFO\" />\n    </Logger>\n  </Loggers>"
+        )
+        val custom = log4j2XmlWithoutPluginsLogger.replace("name=\"AddonsLogger\" level", "name=\"MyLogger\" level")
+        for (content in listOf(current, custom)) {
+            val (manager, file) = upgradingToTenZeroZero(home, content)
+
+            manager.migrate()
+
+            Assertions.assertEquals(content, file.readText())
+            Assertions.assertTrue(manager.migrationMessages.isEmpty())
+        }
     }
 }
