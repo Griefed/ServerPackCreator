@@ -22,16 +22,20 @@ package de.griefed.serverpackcreator.app.web.maintenance
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.assertTimeoutPreemptively
 import java.time.Duration
 import java.util.Optional
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -154,5 +158,80 @@ class MaintenanceGateTest {
             gate.closeFor(Duration.ofMillis(200)) { drained -> drained }
         }
         assertEquals(true, drained, "failed work was still counted as inside, so every later closing waits it out")
+    }
+
+    /**
+     * Many callers race two closers. Whenever a closer reports the gate drained, nothing runs for as long as its
+     * maintenance does and no second maintenance overlaps it; every caller is either refused without its body
+     * running or admitted with its body run once, and the count of work inside returns to zero.
+     */
+    @Test
+    fun manyCallersRacingTheClosersNeverRunInsideMaintenanceAndAreAllAccountedFor() {
+        val callerCount = 16
+        val maintenanceTarget = 100
+        val running = AtomicInteger(0)
+        val bodiesRun = AtomicLong(0)
+        val admitted = AtomicLong(0)
+        val refused = AtomicLong(0)
+        val maintaining = AtomicInteger(0)
+        val maintenancesRun = AtomicInteger(0)
+        val violations = ConcurrentLinkedQueue<String>()
+        val stop = AtomicBoolean(false)
+        val go = CountDownLatch(1)
+
+        val callers = (1..callerCount).map {
+            pool.submit {
+                go.await()
+                while (!stop.get()) {
+                    val result = gate.runUnlessClosed {
+                        running.incrementAndGet()
+                        bodiesRun.incrementAndGet()
+                        Thread.sleep(0, 100_000)
+                        running.decrementAndGet()
+                        "ran"
+                    }
+                    if (result == null) refused.incrementAndGet() else admitted.incrementAndGet()
+                }
+            }
+        }
+        val closers = (1..2).map {
+            pool.submit {
+                go.await()
+                while (!stop.get()) {
+                    gate.closeFor(Duration.ofSeconds(3)) { drained ->
+                        if (maintaining.incrementAndGet() != 1) {
+                            violations += "two maintenance tasks overlapped"
+                        }
+                        if (!drained) {
+                            violations += "the gate reported work inside after a three-second wait"
+                        }
+                        repeat(5) {
+                            if (running.get() != 0) {
+                                violations += "work ran while maintenance held the gate"
+                            }
+                            Thread.sleep(0, 200_000)
+                        }
+                        maintaining.decrementAndGet()
+                        maintenancesRun.incrementAndGet()
+                    }
+                    Thread.sleep(0, 100_000)
+                }
+            }
+        }
+
+        assertTimeoutPreemptively(Duration.ofSeconds(60)) {
+            go.countDown()
+            while (maintenancesRun.get() < maintenanceTarget && violations.isEmpty()) {
+                Thread.sleep(5)
+            }
+            stop.set(true)
+            (callers + closers).forEach { it.get() }
+        }
+
+        assertEquals(emptyList<String>(), violations.distinct())
+        assertTrue(admitted.get() > 0 && refused.get() > 0, "the race never happened: ${admitted.get()} admitted, ${refused.get()} refused")
+        assertEquals(admitted.get(), bodiesRun.get(), "a caller was lost, or a refused one ran")
+        assertEquals(true, gate.closeFor(Duration.ofSeconds(1)) { drained -> drained }, "work was still counted inside")
+        assertNotNull(gate.runUnlessClosed { "ran" }, "the gate stayed closed")
     }
 }
