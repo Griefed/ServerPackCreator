@@ -5,6 +5,15 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
 class StringUtilitiesTest internal constructor() {
+    /** What a file name may not hold. */
+    private val fileNameCharacters =
+        listOf("/", "<", ">", ":", "\"", "\\", "|", "?", "*", "#", "%", "&", "{", "}", "$", "!", "@", "+") +
+                listOf("`", "´", "=")
+
+    /** What a path declaration may not hold. */
+    private val pathCharacters =
+        listOf("<", ">", ":", "\"", "|", "?", "*", "#", "%", "&", "{", "}", "$", "!", "@", "`", "´", "=")
+
     @Test
     fun buildStringTest() {
         val args: List<String> = listOf("config", "mods", "scripts", "seeds", "defaultconfigs")
@@ -34,5 +43,35 @@ class StringUtilitiesTest internal constructor() {
                 "A path containing '$forbidden' must be rejected"
             )
         }
+    }
+
+    /** Each character a file name may not hold is found on its own. */
+    @Test
+    fun containsIllegalCharactersFindsEachOne() {
+        for (illegal in fileNameCharacters) {
+            Assertions.assertTrue(StringUtilities.containsIllegalCharacters("name${illegal}part"), "'$illegal'")
+        }
+    }
+
+    /** A clean file name, and the empty one, hold none. */
+    @Test
+    fun containsIllegalCharactersFindsNoneInACleanName() {
+        Assertions.assertFalse(StringUtilities.containsIllegalCharacters("server-pack_1.20.1"))
+        Assertions.assertFalse(StringUtilities.containsIllegalCharacters(""))
+    }
+
+    /** Each character a path declaration may not hold is found on its own. */
+    @Test
+    fun containsInvalidPathCharactersFindsEachOne() {
+        for (invalid in pathCharacters) {
+            Assertions.assertTrue(StringUtilities.containsInvalidPathCharacters("path${invalid}name"), "'$invalid'")
+        }
+    }
+
+    /** A clean path, separators included, and the empty one, hold none. */
+    @Test
+    fun containsInvalidPathCharactersFindsNoneInACleanPath() {
+        Assertions.assertFalse(StringUtilities.containsInvalidPathCharacters("some/clean/path"))
+        Assertions.assertFalse(StringUtilities.containsInvalidPathCharacters(""))
     }
 }

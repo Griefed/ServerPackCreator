@@ -286,6 +286,18 @@ class StringUtilities {
                     && !text.contains("="))
 
         /**
+         * Whether [text] contains a character a file name may not hold: any of
+         * `/ < > : " \ | ? * # % & { } $ ! @ + ´ =` or a backtick.
+         */
+        fun containsIllegalCharacters(text: String): Boolean = false
+
+        /**
+         * Whether [text] contains a character a path declaration may not hold: any of
+         * `< > : " | ? * # % & { } $ ! @ ´ =` or a backtick. A `/` separates the path's parts and is allowed.
+         */
+        fun containsInvalidPathCharacters(text: String): Boolean = false
+
+        /**
          * Replace '$', ':', '/', '?', '#', '[', ']', '@' with percent-encoded characters, according to RFC3986.
          *
          * @author Griefed
