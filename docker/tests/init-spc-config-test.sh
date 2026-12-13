@@ -187,6 +187,12 @@ assert_line "SPC_SECURITY_IP_WHITELIST carries the whitelist" \
 assert_line "SPC_SECURITY_IP_BLACKLIST carries the blacklist" \
   'de.griefed.serverpackcreator.spring.security.ip-blacklist=80.234.0.0/16,2.95.255.126,2001:db8::/32' "${out}"
 
+echo "=== Case 9b: an address list that is set but empty writes nothing, and does not disturb the other ==="
+out="$(run_init 'SPC_SECURITY_IP_WHITELIST=' 'SPC_SECURITY_IP_BLACKLIST=80.234.0.0/16')"
+assert_no_match "an empty SPC_SECURITY_IP_WHITELIST writes no whitelist line" 'ip-whitelist' "${out}"
+assert_line "the blacklist beside an empty whitelist is still written" \
+  'de.griefed.serverpackcreator.spring.security.ip-blacklist=80.234.0.0/16' "${out}"
+
 echo
 echo "===================================="
 echo " passed: ${passed}   failed: ${failed}"
