@@ -881,6 +881,12 @@ class ConfigurationHandler(
         manifestParser.updatePackName(packConfig, *childNodes)
 
     /**
+     * Downloads the icon the modpack's launcher manifest names and points [PackConfig.serverIconPath] at it, as
+     * [ModpackManifestParser.downloadModpackIcon] describes. Nothing in [checkConfiguration] calls it.
+     */
+    fun downloadModpackIcon(packConfig: PackConfig): Boolean = manifestParser.downloadModpackIcon(packConfig)
+
+    /**
      * Update the given PackConfig with values from a CurseForge minecraftinstance.json.
      */
     @Throws(IOException::class)

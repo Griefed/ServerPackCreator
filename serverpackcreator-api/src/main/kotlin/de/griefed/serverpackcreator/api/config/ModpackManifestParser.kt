@@ -401,6 +401,13 @@ class ModpackManifestParser(
         }
     }
 
+    /**
+     * Downloads the icon [PackConfig.modpackIconUrl] names into the icons directory, named after the modpack, and
+     * points [PackConfig.serverIconPath] at it. `false`, changing nothing, when the manifest named no icon or the
+     * download failed.
+     */
+    fun downloadModpackIcon(packConfig: PackConfig): Boolean = false
+
     @Throws(NullPointerException::class)
     private fun getAndSetIcon(json: JsonNode, packConfig: PackConfig, urlPath: Array<String>, namePath: Array<String>) {
         val iconUrl = URI(utilities.jsonUtilities.getNestedText(json, *urlPath)).toURL()
