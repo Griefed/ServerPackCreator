@@ -168,15 +168,16 @@ class ServerPackController @Autowired constructor(
     }
 
     /**
-     * GET request for voting whether a server pack works or not.
+     * POST request for voting whether a server pack works or not. A POST because it changes the count, so a link
+     * preview, a prefetch or an `<img>` on another page cannot cast one. It does not stop a forged vote: the controller
+     * allows every origin and the route asks for no token, so a form on any page can still post one.
      *
-     * [id] — The id of the server pack to vote for. [vote] — The vote, consisting of the id of the server pack and
-     * whether the vote should be incremented or decremented. Example `42,up` or `23,down`. Returns responseEntity
-     * OK/BadRequest/NotFound.
+     * [id] — The id of the server pack to vote for. [vote] — `up` or `down`, as in `/vote/42&up`. Returns
+     * responseEntity OK/BadRequest/NotFound.
      *
      * @author Griefed
      */
-    @GetMapping("/vote/{id:[0-9a-zA-Z]+}&{vote}")
+    @PostMapping("/vote/{id:[0-9a-zA-Z]+}&{vote}")
     @ResponseBody
     fun voteForServerPack(@PathVariable("id") id: String, @PathVariable("vote") vote: String): ResponseEntity<Any> {
         return serverPackService.voteForServerPack(id, vote)

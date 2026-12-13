@@ -39,10 +39,10 @@
     </response>
 </api-endpoint>
 
-<api-endpoint openapi-path="./../api-docs.yaml" endpoint="/api/v2/serverpacks/vote/{id}&{vote}" method="GET">
+<api-endpoint openapi-path="./../api-docs.yaml" endpoint="/api/v2/serverpacks/vote/{id}&{vote}" method="POST">
     <request>
         <sample lang="bash">
-            curl --location 'http://localhost:8080/api/v2/serverpacks/vote/1&up'
+            curl --request POST --location 'http://localhost:8080/api/v2/serverpacks/vote/1&up'
         </sample>
     </request>
 </api-endpoint>
