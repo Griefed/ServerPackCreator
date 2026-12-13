@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
-import java.util.*
 
 /**
  * Pins [MigrationManager.migrate]: which migrations a version change selects, and what the migration methods do.
@@ -230,12 +229,6 @@ internal class MigrationManagerTest {
             justRun { apiProperties.startScriptTemplates = capture(applied) }
             justRun { apiProperties.saveProperties(any()) }
         }
-
-        /** The templates the list names, as the pre-6.0.0 representation answered them. */
-        @Suppress("DEPRECATION")
-        fun legacyRepresentationAnswers(templates: List<File>) {
-            every { apiProperties.scriptTemplates } returns TreeSet(templates.map { it.absoluteFile })
-        }
     }
 
     /**
@@ -251,7 +244,6 @@ internal class MigrationManagerTest {
             powerShell = File(serverFiles, "custom_template.ps1").apply { writeText("Write-Host start\n") }
             "${shell.absolutePath},${powerShell.absolutePath}"
         }
-        installation.legacyRepresentationAnswers(listOf(shell, powerShell))
         val manager = MigrationManager(installation.apiProperties, tomlParser)
 
         manager.migrate()
@@ -276,9 +268,6 @@ internal class MigrationManagerTest {
     @Test
     fun upgradingToSixZeroZeroLeavesAListOfDefaultsAlone(@TempDir home: File) {
         val installation = PreSixInstallation(home) { "default_template.ps1,default_template.sh" }
-        installation.legacyRepresentationAnswers(
-            listOf("default_template.ps1", "default_template.sh").map { File(installation.serverFiles, it) }
-        )
         val manager = MigrationManager(installation.apiProperties, tomlParser)
 
         manager.migrate()

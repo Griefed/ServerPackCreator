@@ -112,30 +112,4 @@ internal class ScriptTemplatesConfigTest {
         )
         Assertions.assertEquals(customTemplate.absolutePath, templates.javaScriptTemplates["ps1"])
     }
-
-    /**
-     * Pins the deprecated default-template discovery: custom sh/ps1/bat-files in the
-     * server_files-directory are picked up, and default-templates fill the remaining types.
-     */
-    @Suppress("DEPRECATION")
-    @Test
-    fun deprecatedDefaultTemplatesDiscoverCustomFiles(@TempDir tempDir: File) {
-        val templates = templatesConfig(tempDir)
-        val serverFiles = File(tempDir.absoluteFile, "server_files")
-        serverFiles.mkdirs()
-        val customShell = File(serverFiles, "custom_template.sh")
-        customShell.writeText("#!/usr/bin/env bash")
-
-        val discovered = templates.defaultScriptTemplates()
-
-        Assertions.assertTrue(discovered.contains(customShell.absoluteFile), "Custom shell-template must be discovered")
-        Assertions.assertTrue(
-            discovered.contains(File(serverFiles, "default_template.ps1").absoluteFile),
-            "Missing types must fall back to default-templates"
-        )
-        Assertions.assertTrue(
-            discovered.contains(File(serverFiles, "default_template.bat").absoluteFile),
-            "Missing types must fall back to default-templates"
-        )
-    }
 }

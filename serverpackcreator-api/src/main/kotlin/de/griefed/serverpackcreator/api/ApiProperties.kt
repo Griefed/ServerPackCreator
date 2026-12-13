@@ -468,24 +468,6 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     }
 
     /**
-     * Default list of script templates used by ServerPackCreator.
-     */
-    @Deprecated("Deprecated as of 6.0.0", ReplaceWith("defaultStartScriptTemplates()"))
-    @Suppress("DEPRECATION")
-    fun defaultScriptTemplates(): List<File> = scriptTemplatesConfig.defaultScriptTemplates()
-
-    /**
-     * Deprecated list-based script-templates.
-     */
-    @Deprecated("Deprecated as of 6.0.0", ReplaceWith("startScriptTemplates"))
-    @Suppress("DEPRECATION")
-    var scriptTemplates: TreeSet<File>
-        get() = scriptTemplatesConfig.scriptTemplates
-        set(value) {
-            scriptTemplatesConfig.scriptTemplates = value
-        }
-
-    /**
      * Default map of start-script templates: sh, ps1, bat.
      */
     fun defaultStartScriptTemplates(): HashMap<String, String> =
@@ -1042,16 +1024,6 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
      * The default PowerShell-template for the java-install scripts.
      */
     val defaultJavaPowerShellScriptTemplate: File get() = pathsConfig.defaultJavaPowerShellScriptTemplate
-
-    /**
-     * The path a Batch template for the java-install scripts would have - see the deprecation.
-     */
-    @Deprecated(
-        "No Batch java-installer template exists; the Batch start script delegates to PowerShell.",
-        ReplaceWith("defaultJavaPowerShellScriptTemplate")
-    )
-    @Suppress("DEPRECATION")
-    val defaultJavaBatchScriptTemplate: File get() = pathsConfig.defaultJavaBatchScriptTemplate
 
     /**
      * Directory in which properties for quick selection are stored and retrieved.
