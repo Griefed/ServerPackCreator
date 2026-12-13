@@ -321,6 +321,10 @@ Keep the return type.
   without `Range`, or whose first range starts at byte 0, counts; a resume, a further segment, `HEAD`, a
   malformed or unsatisfiable range, and a `bytes=0-0` size probe do not (unless that byte is the whole archive).
   Pinned in `DownloadRangeTest`.
+- **A count is one atomic `$inc` that never inserts: never `findById`, change, `save`.** Downloads go through
+  `findAndModify` (which hands back the pack to record), votes through `updateFirst`. Saving a whole document read
+  earlier loses concurrent counts, and since neither entity has `@Version`, re-inserts a pack a reset deleted in
+  between. `CountingIT` casts a hundred concurrent votes and downloads against a real MongoDB.
 - **Nothing may wrap the response stream.** There is no `ShallowEtagHeaderFilter` (it buffers the whole
   body in memory to hash it), no `server.compression.*`, and no `WebMvcConfigurer` anywhere in the module.
   Adding any of the three silently undoes the streaming the test above thinks it is guarding — the body
