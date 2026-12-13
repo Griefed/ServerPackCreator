@@ -24,7 +24,7 @@ import de.griefed.serverpackcreator.app.web.upload.ClientKey
 import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.http.ResponseEntity
-import org.springframework.web.multipart.MultipartFile
+import org.springframework.core.io.InputStreamSource
 
 /**
  * Decides, from a scan, whether an upload may be stored: a clean upload may, a threat is discarded and bans its
@@ -38,12 +38,12 @@ class UploadScreening(
 ) {
 
     /**
-     * `null` when [file], uploaded from [remoteAddress], may be stored; otherwise the answer refusing it. The signature
+     * `null` when [upload], sent from [remoteAddress], may be stored; otherwise the answer refusing it. The signature
      * a threat matched is logged with the uploader's client key and never put in the answer.
      */
-    fun screen(file: MultipartFile, remoteAddress: String): ResponseEntity<ZipResponse>? {
+    fun screen(upload: InputStreamSource, remoteAddress: String): ResponseEntity<ZipResponse>? {
         val clientKey = ClientKey.of(remoteAddress)
-        return when (val outcome = scanner.scan(file)) {
+        return when (val outcome = scanner.scan(upload)) {
             ScanOutcome.Clean -> null
             is ScanOutcome.Threat -> {
                 val bannedUntil = bans.ban(remoteAddress)
