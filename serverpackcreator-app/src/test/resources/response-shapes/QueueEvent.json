@@ -1,0 +1,13 @@
+{
+  "errors": [
+    {
+      "error": "boom"
+    }
+  ],
+  "id": "ev1",
+  "message": "Queued",
+  "modPackId": "mp1",
+  "serverPackId": "sp1",
+  "status": "QUEUED",
+  "timestamp": "2023-11-14T22:13:20.000Z"
+}

@@ -1,0 +1,14 @@
+{
+  "modPacks": 2,
+  "serverPacks": 3,
+  "runConfigurations": 1,
+  "minecraftVersions": {
+    "1.20.1": 2
+  },
+  "modloaders": {
+    "Forge": 2
+  },
+  "modloaderVersions": {
+    "47.2.0": 2
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "clientMods": [
+    "oculus-"
+  ],
+  "id": "rc1",
+  "minecraftVersion": "1.20.1",
+  "modloader": "Forge",
+  "modloaderVersion": "47.2.0",
+  "startArgs": [
+    "-Xmx4G"
+  ],
+  "whitelistedMods": [
+    "lazydfu-"
+  ]
+}
