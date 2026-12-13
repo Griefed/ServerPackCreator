@@ -11,11 +11,16 @@ import kotlin.test.fail
  * `misc/Java-References.md`. What builds SPC must name exactly that major; what runs SPC must name at least it,
  * because an older runtime meets the jar only as an `UnsupportedClassVersionError` on a user's machine.
  *
+ * It also pins that every launcher enables native access, which Java 24+ otherwise warns about (JEP 472): the boot
+ * jar's manifest for `java -jar`, the `--enable-native-access` flag where a main class is started instead.
+ *
  * Paths resolve against the buildSrc project directory, which is Gradle's working directory for this task.
  */
 class JavaReferencesTest {
 
     private val repository = File("..")
+
+    private val nativeAccessFlag = "--enable-native-access=ALL-UNNAMED"
 
     private val java: Int = majorsIn(read("gradle/libs.versions.toml"), """(?m)^java = "(\d+)"$""", "the catalog")
         .single()
@@ -86,6 +91,43 @@ class JavaReferencesTest {
     fun `the IDE's fat-jar run configuration runs at least the catalog's JDK`() =
         assertAtLeastMajor(".run/Debug Fat Jar.run.xml", """"ALTERNATIVE_JRE_PATH" value="temurin-(\d+)""")
 
+    @Test
+    fun `the boot jar's manifest enables native access`() = assertMatches(
+        "serverpackcreator-app/build.gradle.kts", """attributes\("Enable-Native-Access" to "ALL-UNNAMED"\)"""
+    )
+
+    @Test
+    fun `bootRun enables native access`() = assertMatches(
+        "serverpackcreator-app/build.gradle.kts", """(?s)tasks\.bootRun \{[^}]*"$nativeAccessFlag""""
+    )
+
+    @Test
+    fun `every install4j launcher enables native access`() {
+        val launchers = Regex("""<java [^>]*>""").findAll(read("spc.install4j")).map { it.value }.toList()
+        assertTrue(launchers.isNotEmpty(), "spc.install4j declares no <java> launcher; update this guard")
+        launchers.forEach { assertTrue(it.contains(nativeAccessFlag), "an install4j launcher lacks $nativeAccessFlag: $it") }
+    }
+
+    @Test
+    fun `the Windows app image enables native access`() = assertMatches("misc/build-winimage.ps1", nativeAccessFlag)
+
+    @Test
+    fun `the AppImage enables native access`() = assertMatches("misc/build-appimage.sh", """(?m)^APP_ARGS="$nativeAccessFlag """)
+
+    @Test
+    fun `the image's service enables native access`() =
+        assertMatches("docker/root/etc/s6-overlay/s6-rc.d/svc-spc/run", nativeAccessFlag)
+
+    @Test
+    fun `the grinder's start script enables native access`() = assertMatches(
+        "serverpackcreator-grinder/build.gradle.kts", """applicationDefaultJvmArgs = listOf\("$nativeAccessFlag"\)"""
+    )
+
+    @Test
+    fun `every test JVM enables native access`() = assertMatches(
+        "buildSrc/src/main/kotlin/serverpackcreator.java-conventions.gradle.kts", """jvmArgs\([^)]*"$nativeAccessFlag""""
+    )
+
     private fun read(path: String): String {
         val file = File(repository, path)
         assertTrue(file.isFile, "expected $path at ${file.absolutePath}")
@@ -104,4 +146,8 @@ class JavaReferencesTest {
     private fun assertAtLeastMajor(path: String, pattern: String) = majorsIn(read(path), pattern, path).forEach {
         assertTrue(it >= java, "$path names Java $it where `$pattern` must name at least the catalog's `java` ($java)")
     }
+
+    /** Fails unless [pattern] occurs in [path], so a launcher that lost its flag, or a file that changed shape, is caught. */
+    private fun assertMatches(path: String, pattern: String) =
+        assertTrue(Regex(pattern).containsMatchIn(read(path)), "$path no longer matches `$pattern`")
 }
