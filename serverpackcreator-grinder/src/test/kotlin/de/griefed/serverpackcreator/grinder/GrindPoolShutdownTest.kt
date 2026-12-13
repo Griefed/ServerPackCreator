@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Pins what `systemctl stop` must do to the workers: signal them to quit, and stop waiting after a bounded
@@ -223,7 +224,7 @@ internal class GrindPoolShutdownTest {
         Assertions.assertTrue(started.await(10, TimeUnit.SECONDS), "the workers never started")
 
         val keptInterrupt = AtomicBoolean(false)
-        val waited = java.util.concurrent.atomic.AtomicLong(-1)
+        val waited = AtomicLong(-1)
         val stopper = Thread {
             val startedAt = System.currentTimeMillis()
             pool.awaitStop(Duration.ofSeconds(15))
@@ -235,8 +236,10 @@ internal class GrindPoolShutdownTest {
         }
         stopper.interrupt()
         stopper.join(20_000)
+        val stopperFinished = !stopper.isAlive
         holdOn.countDown()
 
+        Assertions.assertTrue(stopperFinished, "the interrupted stopper is still inside awaitStop")
         Assertions.assertTrue(keptInterrupt.get(), "the stopper's interrupt was swallowed")
         Assertions.assertTrue(waited.get() in 0..5_000, "the stopper kept waiting after its interrupt (${waited.get()}ms)")
     }
