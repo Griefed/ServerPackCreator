@@ -458,6 +458,11 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
 - **`@get:JsonProperty` on Boolean settings fields:** Jackson drops the `is` prefix otherwise, so
   the frontend (`setting-store.js`) reads `undefined`. Keep the annotation on Boolean web-entity
   getters.
+- **Responses go through Boot's Jackson 3 mapper, which finds the Kotlin module on the classpath**
+  (`runtimeOnly(libs.jackson3ModuleKotlin)`, versioned by Boot's BOM). springdoc learns Kotlin's nullability through
+  it, which is where `api-docs.yaml` takes its `required` lists from. `ResponseShapesTest` pins the JSON of every
+  response type through that same mapper, so a module or mapper change that moves a field fails there, by name. The
+  filters' early refusals are written with the API's Jackson 2 mapper instead (`BeanConfiguration.objectMapper`).
 - Stats download-history routes: server packs are `/downloads/serverpacks/{id}` (must not collide
   with the modpack-history route `/downloads/modpacks/{id}`).
 - **Settings dirty-check normalizes on store/read, so the GUI must reload after save.** Several

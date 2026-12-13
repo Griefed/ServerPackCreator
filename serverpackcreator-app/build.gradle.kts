@@ -55,6 +55,9 @@ dependencies {
     api(libs.springBootStarterWeb)
     api(libs.springBootStarterLog4j2)
     api(libs.springBootStarterDataMongodb)
+    // Boot's Jackson 3 mapper finds it on the classpath and learns Kotlin's nullability from it, which is where
+    // springdoc takes the API description's `required` lists from. ResponseShapesTest pins that no response moved.
+    runtimeOnly(libs.jackson3ModuleKotlin)
     testImplementation(libs.springBootStarterTest) {
         exclude(group = "org.junit.vintage", module = "junit-vintage-engine")
         exclude(group = "org.mockito", module = "mockito-core")

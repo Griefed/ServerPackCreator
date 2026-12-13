@@ -975,6 +975,9 @@ components:
           type:
           - string
           - "null"
+      required:
+      - message
+      - success
     VersionMetaResponse:
       type: object
       properties:
@@ -1006,6 +1009,13 @@ components:
             type: array
             items:
               type: string
+      required:
+      - fabric
+      - forge
+      - legacyFabric
+      - minecraft
+      - neoForge
+      - quilt
     AmountStatsData:
       type: object
       properties:
@@ -1033,6 +1043,13 @@ components:
           additionalProperties:
             type: integer
             format: int32
+      required:
+      - minecraftVersions
+      - modPacks
+      - modloaderVersions
+      - modloaders
+      - runConfigurations
+      - serverPacks
     AmountPerDate:
       type: object
       properties:
@@ -1041,6 +1058,9 @@ components:
           format: int32
         date:
           type: string
+      required:
+      - creations
+      - date
     RunConfiguration:
       type: object
       properties:
@@ -1066,6 +1086,13 @@ components:
           type: array
           items:
             type: string
+      required:
+      - clientMods
+      - minecraftVersion
+      - modloader
+      - modloaderVersion
+      - startArgs
+      - whitelistedMods
     ServerPack:
       type: object
       properties:
@@ -1103,6 +1130,12 @@ components:
           oneOf:
           - $ref: "#/components/schemas/RunConfiguration"
           - type: "null"
+      required:
+      - confirmedWorking
+      - dateCreated
+      - downloads
+      - modpackId
+      - size
     ServerPackDownload:
       type: object
       properties:
@@ -1115,6 +1148,9 @@ components:
           format: date-time
         serverPack:
           $ref: "#/components/schemas/ServerPack"
+      required:
+      - downloadedAt
+      - serverPack
     ModPack:
       type: object
       properties:
@@ -1167,6 +1203,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ServerPack"
+      required:
+      - dateCreated
+      - name
+      - projectID
+      - serverPacks
+      - size
+      - source
+      - status
+      - versionID
     ModPackDownload:
       type: object
       properties:
@@ -1179,6 +1224,9 @@ components:
           format: date-time
         modPack:
           $ref: "#/components/schemas/ModPack"
+      required:
+      - downloadedAt
+      - modPack
     DiskStatsData:
       type: object
       properties:
@@ -1197,6 +1245,13 @@ components:
         usedBySPC:
           type: integer
           format: int64
+      required:
+      - dirName
+      - freeSpace
+      - identifier
+      - rootName
+      - totalSpace
+      - usedBySPC
     Settings:
       type: object
       properties:
@@ -1254,6 +1309,23 @@ components:
           - "null"
         serverTime:
           type: string
+      required:
+      - aikarsFlags
+      - clientsideMods
+      - devBuild
+      - directoriesToExclude
+      - directoriesToInclude
+      - exclusionFilter
+      - isAutoExcludingModsEnabled
+      - isMinecraftPreReleasesAvailabilityEnabled
+      - isZipFileExclusionEnabled
+      - language
+      - resetEnabled
+      - serverTime
+      - supportedModloaders
+      - version
+      - whitelistMods
+      - zipArchiveExclusions
     UploadAllowance:
       type: object
       properties:
@@ -1286,11 +1358,17 @@ components:
           - "null"
         blacklisted:
           type: boolean
+      required:
+      - banned
+      - blacklisted
+      - enabled
     ErrorEntry:
       type: object
       properties:
         error:
           type: string
+      required:
+      - error
     QueueEvent:
       type: object
       properties:
@@ -1326,3 +1404,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ErrorEntry"
+      required:
+      - errors
+      - message
+      - timestamp
