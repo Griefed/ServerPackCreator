@@ -334,9 +334,6 @@
   `mergedWithStore`, which publishes the accumulated set to a `@Volatile` field in one assignment (published via
   `ApiProperties`; the GUI reads settings from a `parallelStream`). Pinned by
   `GenerationConfigTest.regexVariantListsAreNotSharedBetweenReads` and `directoryAndFileListsAreNotSharedBetweenReadsOrWrites`.
-- **`PackConfig.save(destination, apiProperties)`** is the primary (injection-required) overload;
-  `save(destination)` is a `@Deprecated` facade resolving `ApiProperties` via the singleton — don't
-  build new call-sites on the deprecated one.
 - **`InclusionSpecification`** has a **manual** `equals`/`hashCode` over its four fields (source,
   destination, inclusion/exclusion filter) — intentionally *not* a `data class`, to keep the public
   API stable for plugins. Verified safe: no hash-based collections of inclusions exist.

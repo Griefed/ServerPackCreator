@@ -116,13 +116,8 @@ internal class PathsConfigTest {
     }
 
     /**
-     * The eight template paths, by property name, for asserting on all of them at once.
-     *
-     * `defaultJavaBatchScriptTemplate` is deprecated and has no resource behind it, but it is still
-     * exported, so where it *points* is still worth pinning: an embedder reading it must get a path
-     * inside the current home, not one inside a home the user has left.
+     * The seven template paths, by property name, for asserting on all of them at once.
      */
-    @Suppress("DEPRECATION")
     private fun templatePaths(config: PathsConfig): Map<String, File> = mapOf(
         "defaultShellScriptTemplate" to config.defaultShellScriptTemplate,
         "defaultFishScriptTemplate" to config.defaultFishScriptTemplate,
@@ -130,8 +125,7 @@ internal class PathsConfigTest {
         "defaultBatchScriptTemplate" to config.defaultBatchScriptTemplate,
         "defaultJavaShellScriptTemplate" to config.defaultJavaShellScriptTemplate,
         "defaultJavaFishScriptTemplate" to config.defaultJavaFishScriptTemplate,
-        "defaultJavaPowerShellScriptTemplate" to config.defaultJavaPowerShellScriptTemplate,
-        "defaultJavaBatchScriptTemplate" to config.defaultJavaBatchScriptTemplate
+        "defaultJavaPowerShellScriptTemplate" to config.defaultJavaPowerShellScriptTemplate
     )
 
     /**
@@ -238,7 +232,6 @@ internal class PathsConfigTest {
         Assertions.assertEquals(File(serverFiles, "default_java_template.sh"), paths.defaultJavaShellScriptTemplate)
         Assertions.assertEquals(File(serverFiles, "default_java_template.fish"), paths.defaultJavaFishScriptTemplate)
         Assertions.assertEquals(File(serverFiles, "default_java_template.ps1"), paths.defaultJavaPowerShellScriptTemplate)
-        Assertions.assertEquals(File(serverFiles, "default_java_template.bat"), paths.defaultJavaBatchScriptTemplate)
     }
 
     /**
