@@ -6,6 +6,7 @@ import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -266,13 +267,20 @@ internal class ServerPackControllerTest {
     }
 
     /**
-     * Pins that votes are delegated to the service verbatim, including the id,vote path-format.
+     * Pins that a vote is cast with POST and delegated to the service verbatim, including the `id&vote` path-format.
+     * A GET must not move the count, or any page could cast votes with an `<img>` tag; it is refused before the
+     * service is asked.
      */
     @Test
-    fun votesAreDelegatedToService() {
+    fun aVoteIsCastWithPostAndRefusedOverGet() {
         every { serverPackService.voteForServerPack("serverpack1", "up") } returns ResponseEntity.ok().build()
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/serverpacks/vote/serverpack1&up"))
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v2/serverpacks/vote/serverpack1&up"))
             .andExpect(MockMvcResultMatchers.status().isOk)
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/serverpacks/vote/serverpack1&up"))
+            .andExpect(MockMvcResultMatchers.status().isMethodNotAllowed)
+
+        verify(exactly = 1) { serverPackService.voteForServerPack("serverpack1", "up") }
     }
 
     /**
