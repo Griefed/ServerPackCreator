@@ -171,4 +171,14 @@ class UploadLimitWiringTest {
             start(argument).use { context -> assertTrue(context.isActive, "$argument did not start") }
         }
     }
+
+    /** A malformed blacklist entry is left out, as the unit test pins; it never stops the webservice starting. */
+    @Test
+    fun aMalformedBlacklistEntryDoesNotStopTheStart() {
+        start("--${WebserviceConfig.IP_BLACKLIST_KEY}=evil.example.com,80.234.0.0/16").use { context ->
+            val bans = context.getBean(UploadBans::class.java)
+            assertTrue(bans.blacklisted("80.234.1.2"), "the valid entry beside the malformed one was lost")
+            assertFalse(bans.blacklisted("203.0.113.7"))
+        }
+    }
 }

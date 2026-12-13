@@ -39,15 +39,18 @@ import java.util.Collections
 /**
  * Where an address stands on the whitelist and the blacklist: on the one that names it, the narrower entry deciding
  * when both do and the blacklist winning a tie, with the address read as [ClientKey] reads it. An entry that is no
- * address is left out and reported, naming the property it is in.
+ * address is left out and reported, naming itself and the property it is in.
  */
 class AddressListsTest {
     private val logger = LogManager.getLogger(AddressLists::class.java) as Logger
     private val warnings: MutableList<LogEvent> = Collections.synchronizedList(mutableListOf())
+    private val errors: MutableList<LogEvent> = Collections.synchronizedList(mutableListOf())
     private val appender = object : AbstractAppender("addressListsTest", null, null, true, Property.EMPTY_ARRAY) {
         override fun append(event: LogEvent) {
-            if (event.level == Level.WARN) {
-                warnings.add(event.toImmutable())
+            when (event.level) {
+                Level.WARN -> warnings.add(event.toImmutable())
+                Level.ERROR -> errors.add(event.toImmutable())
+                else -> {}
             }
         }
     }
@@ -135,17 +138,25 @@ class AddressListsTest {
         assertEquals(UNLISTED, lists.standingOf("2001:db8:1:2::10"))
     }
 
+    /**
+     * An entry that is no address is left out while the rest still count, and reported naming itself and its property.
+     * On the blacklist that is an error, since the address it was meant to bar can still upload; on the whitelist a
+     * warning, since its address is merely treated like any other.
+     */
     @Test
     fun anEntryThatIsNoAddressIsLeftOutAndReportedWhileTheRestStillCount() {
-        val lists = lists(whitelist = "10.8/16,172.9.0.1", blacklist = "evil.example.com")
+        val lists = lists(whitelist = "10.8/16,172.9.0.1", blacklist = "evil.example.com,80.234.0.0/16")
 
         assertEquals(WHITELISTED, lists.standingOf("172.9.0.1"))
+        assertEquals(BLACKLISTED, lists.standingOf("80.234.1.1"))
         assertEquals(UNLISTED, lists.standingOf("10.0.0.8"), "'10.8/16' was read as the JDK reads '10.8'")
-        assertEquals(2, warnings.size, "warnings: ${logged()}")
-        assertTrue(logged().any { it.contains("'10.8/16'") && it.contains(WebserviceConfig.IP_WHITELIST_KEY) }, "${logged()}")
-        assertTrue(
-            logged().any { it.contains("'evil.example.com'") && it.contains(WebserviceConfig.IP_BLACKLIST_KEY) }, "${logged()}"
-        )
+        assertEquals(1, warnings.size, "warnings: ${logged()}")
+        assertTrue(logged().single().contains("'10.8/16'") && logged().single().contains(WebserviceConfig.IP_WHITELIST_KEY), logged().single())
+        val errorTexts = errors.map { it.message.formattedMessage }
+        assertEquals(1, errorTexts.size, "errors: $errorTexts, warnings: ${logged()}")
+        val error = errorTexts.single()
+        assertTrue(error.contains("'evil.example.com'") && error.contains(WebserviceConfig.IP_BLACKLIST_KEY), error)
+        assertTrue(error.contains("ignored"), error)
     }
 
     @Test

@@ -1384,7 +1384,9 @@ How an entry is read:
   under for the limit. Write `2001:db8::/64` for the block.
 - An IPv4 address written as IPv6, such as `::ffff:203.0.113.7`, is the IPv4 address.
 - Host names are not resolved, so they are not entries.
-- An entry that is neither an address nor a range is left out, and the start logs a warning naming it and its property.
+- An entry that is neither an address nor a range is left out, and the start logs it with its property, without
+  stopping: as an error on the blacklist, because the address it was meant to bar can still upload, and as a warning
+  on the whitelist.
 - A range with bits set past its prefix, such as `10.8.1.0/16`, is read without them, as `10.8.0.0/16`, with a warning.
 
 When both lists hold an address, the narrower entry decides. With `10.8.0.0/16` whitelisted and `10.8.5.0/24`

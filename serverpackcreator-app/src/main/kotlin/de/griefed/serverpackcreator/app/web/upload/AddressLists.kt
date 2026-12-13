@@ -65,7 +65,8 @@ class AddressLists(
         /**
          * The lists [whitelist] and [blacklist] spell, entry by entry. An entry that is no address is left out, one
          * with bits set past its prefix is read without them, and one on both lists counts as blacklisted; each is
-         * logged, naming the property to fix.
+         * logged, naming the property to fix, and a malformed blacklist entry as an error, since it bars nobody.
+         * None of them stops the webservice starting.
          */
         fun of(whitelist: List<String>, blacklist: List<String>): AddressLists {
             val allowed = rangesOf(whitelist, WebserviceConfig.IP_WHITELIST_KEY)
@@ -89,7 +90,12 @@ class AddressLists(
         private fun rangesOf(entries: List<String>, key: String): List<AddressRange> =
             entries.mapNotNull { entry ->
                 val range = AddressRange.parse(entry)
-                if (range == null) {
+                if (range == null && key == WebserviceConfig.IP_BLACKLIST_KEY) {
+                    log.error(
+                        "'$entry' in $key is neither an IP address nor a CIDR range, so it is ignored: the address it " +
+                                "was meant to bar may still upload."
+                    )
+                } else if (range == null) {
                     log.warn("'$entry' in $key is neither an IP address nor a CIDR range, so it is ignored.")
                 } else if (range.hostBitsIgnored) {
                     log.warn("'$entry' in $key has bits set past its prefix, which are ignored: it is read as $range.")
