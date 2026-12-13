@@ -23,6 +23,7 @@ import Translations
 import com.electronwill.nightconfig.toml.TomlParser
 import de.comahe.i18n4k.Locale
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.api.settings.ScriptTemplatesConfig
 import de.griefed.serverpackcreator.api.settings.WebserviceConfig
 import de.griefed.serverpackcreator.api.utilities.common.filteredWalk
 import de.griefed.serverpackcreator.api.utilities.common.readText
@@ -498,60 +499,68 @@ class MigrationManager(
         }
 
         /**
-         * Reads and writes the deprecated flat `scriptTemplates` list deliberately: migrating a 5.0.0
-         * installation means touching the representation *that* version wrote. Pointing it at the
-         * replacement would migrate the wrong setting.
+         * Carries the start-script templates a pre-6.0.0 installation listed under
+         * [ScriptTemplatesConfig.LEGACY_SCRIPT_TEMPLATES_KEY] into the per-type templates, keeping the default for
+         * every type the list does not name. The list is read from the properties file, the only place that still
+         * holds it, and nothing is carried once a per-type template is configured, because that is the newer choice.
          */
-        @Suppress("DEPRECATION")
-        private fun FivePointZeroPointZero() {
-            val changes: MutableList<String> = ArrayList(10)
-            val previousSetting = apiProperties.scriptTemplates.joinToString(",")
-            val currentFiles = apiProperties.serverFilesDirectory.walk().maxDepth(1).filter {
-                it.name.endsWith("sh",ignoreCase = true) ||
-                        it.name.endsWith("fish",ignoreCase = true) ||
-                        it.name.endsWith("ps1",ignoreCase = true) ||
-                        it.name.endsWith("bat",ignoreCase = true)
-            }.filter { !it.name.contains("default_template",ignoreCase = true)}.toList()
-            val templates = TreeSet<File>()
-
-            if (previousSetting == "default_template.ps1,default_template.sh") {
-                changes.add(Translations.migrationmanager_migration_fivepointzeropointzero_scripts_default.toString())
-                apiProperties.scriptTemplates = TreeSet(apiProperties.defaultScriptTemplates())
-            } else if (currentFiles.isNotEmpty()) {
-                changes.add(Translations.migrationmanager_migration_fivepointzeropointzero_scripts_custom.toString())
-                for (file in currentFiles) {
-                    templates.add(file.absoluteFile)
-                }
-                apiProperties.scriptTemplates = templates
-            }
-
-            if (changes.isNotEmpty()) {
-                migrationMessages.add(
-                    MigrationMessage(
-                        previous, current, changes
-                    )
-                )
-            }
-        }
-
-        /**
-         * Reads the deprecated flat `scriptTemplates` list deliberately: this migration's whole job is
-         * to turn what a pre-6.0.0 installation stored into the per-type map 6.0.0 uses, so the old
-         * representation is its input by definition.
-         */
-        @Suppress("DEPRECATION")
         private fun SixPointZeroPointZero() {
-            val changes: MutableList<String> = ArrayList(10)
-            val previousSetting = apiProperties.scriptTemplates
-            val newSetting = hashMapOf<String, String>()
+            val stored = storedProperties()
+            val listed = stored.getProperty(ScriptTemplatesConfig.LEGACY_SCRIPT_TEMPLATES_KEY) ?: return
+            val prefix = ScriptTemplatesConfig.START_SCRIPT_TEMPLATES_PREFIX
+            if (stored.stringPropertyNames().any { it.startsWith(prefix) }) {
+                return
+            }
+            val templates = apiProperties.defaultStartScriptTemplates()
+            val carried = listed.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                .map { entry ->
+                    val named = File(entry)
+                    if (named.isAbsolute) named else File(apiProperties.serverFilesDirectory, entry)
+                }
+                .filter { template -> isCarriedTemplate(template, templates.keys) }
+                .associateBy({ it.extension.lowercase() }, { it.absolutePath })
+            if (carried.isEmpty()) {
+                return
+            }
+            templates.putAll(carried)
+            apiProperties.startScriptTemplates = templates
+            apiProperties.saveProperties(apiProperties.serverPackCreatorPropertiesFile)
+            val changes = carried.map { (type, path) ->
+                Translations.migrationmanager_migration_sixpointzeropointzero_scripts_template("$type = $path")
+            }
+            migrationMessages.add(MigrationMessage(previous, current, changes.toMutableList()))
+        }
+    }
 
-            var type: String
-            for (template in previousSetting) {
-                type = template.name.substring(template.name.lastIndexOf("."))
-                newSetting[type] = template.absolutePath
-                changes.add(Translations.migrationmanager_migration_sixpointzeropointzero_scripts_template("$type = ${template.absolutePath}"))
+    /** The properties file as it is stored on disk, empty when there is none or it cannot be read. */
+    private fun storedProperties(): Properties {
+        val stored = Properties()
+        val file = apiProperties.serverPackCreatorPropertiesFile
+        if (file.isFile) {
+            try {
+                file.inputStream().use { stored.load(it) }
+            } catch (ex: IOException) {
+                log.error("Could not read $file, so no migration reads what it stores.", ex)
             }
         }
+        return stored
+    }
+
+    /**
+     * Whether a template a pre-6.0.0 list names becomes a per-type template: not a default, which the per-type
+     * templates already hold, and only an existing file of a script type ServerPackCreator generates.
+     */
+    private fun isCarriedTemplate(template: File, scriptTypes: Set<String>): Boolean = when {
+        template.name.startsWith("default_template") -> false
+        template.extension.lowercase() !in scriptTypes -> {
+            log.warn("Not carrying the start-script template $template over: ${template.extension} is no script type.")
+            false
+        }
+        !template.isFile -> {
+            log.warn("Not carrying the start-script template $template over: it does not exist. The default stays.")
+            false
+        }
+        else -> true
     }
 
     internal companion object {
