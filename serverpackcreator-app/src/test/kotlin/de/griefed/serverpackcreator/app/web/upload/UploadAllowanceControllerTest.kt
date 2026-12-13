@@ -23,9 +23,11 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import java.time.Instant
 
 /**
  * The allowance route answers the asking address under the key its uploads count against, with the JSON the upload page
@@ -95,5 +97,24 @@ class UploadAllowanceControllerTest {
 
         assertEquals(false, allowance["banned"])
         assertEquals(null, allowance["bannedUntil"])
+    }
+
+    /**
+     * While the database cannot be read, the allowance route answers 503, as the upload filter does for the same
+     * reason, rather than failing with a 500.
+     */
+    @Test
+    fun anUnreadableDatabaseIsAServiceUnavailable() {
+        val unreadable = object : UploadBanStore by banStore {
+            override fun bannedUntil(clientKey: String, now: Instant): Instant? =
+                throw DataAccessResourceFailureException("Timed out while waiting for a server")
+        }
+        val mockMvc = MockMvcBuilders.standaloneSetup(
+            UploadAllowanceController(UploadLimiter(true, 5, store, clock), UploadBans(true, unreadable, clock, AddressLists.NONE))
+        ).build()
+
+        val response = mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/modpacks/upload/allowance")).andReturn().response
+
+        assertEquals(503, response.status)
     }
 }
