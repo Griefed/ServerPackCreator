@@ -76,4 +76,28 @@ class StringUtilitiesTest internal constructor() {
         Assertions.assertFalse(StringUtilities.containsInvalidPathCharacters("some/clean/path"))
         Assertions.assertFalse(StringUtilities.containsInvalidPathCharacters(""))
     }
+
+    /** The deprecated file-name predicate answers the opposite of [StringUtilities.containsIllegalCharacters]. */
+    @Suppress("DEPRECATION")
+    @Test
+    fun checkForIllegalCharactersAcceptsACleanNameAndRejectsEachIllegalOne() {
+        Assertions.assertTrue(StringUtilities.checkForIllegalCharacters("server-pack_1.20.1"))
+        Assertions.assertTrue(StringUtilities.checkForIllegalCharacters(""))
+        for (illegal in fileNameCharacters) {
+            Assertions.assertFalse(StringUtilities.checkForIllegalCharacters("name${illegal}part"), "'$illegal'")
+        }
+    }
+
+    /** A `+` and a `\` are legal in a path declaration but not in a file name; the deprecated predicates agree. */
+    @Suppress("DEPRECATION")
+    @Test
+    fun plusAndBackslashAreLegalInAPathButNotInAFileName() {
+        for (separator in listOf("+", "\\")) {
+            val text = "name${separator}part"
+            Assertions.assertTrue(StringUtilities.containsIllegalCharacters(text), "file name '$separator'")
+            Assertions.assertFalse(StringUtilities.containsInvalidPathCharacters(text), "path '$separator'")
+            Assertions.assertFalse(StringUtilities.checkForIllegalCharacters(text), "file name '$separator'")
+            Assertions.assertTrue(StringUtilities.checkForInvalidPathCharacters(text), "path '$separator'")
+        }
+    }
 }
