@@ -21,6 +21,8 @@ export default {
       'Try again in a few minutes.',
     scanning: 'The upload arrived and is being checked for viruses. This can take a few minutes; this page says so ' +
       'when it is done.',
-    lost: 'The server no longer knows this upload, perhaps because it restarted. Please upload it again.'
+    lost: 'The server no longer knows this upload, perhaps because it restarted. Please upload it again.',
+    statusUnknown: 'The upload arrived, but this page lost track of it, and the server may still be storing it. ' +
+      'Check the modpack list before you upload it again.'
   }
 }

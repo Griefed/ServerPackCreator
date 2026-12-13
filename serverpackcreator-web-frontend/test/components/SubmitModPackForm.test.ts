@@ -299,6 +299,139 @@ describe('SubmitModPackForm', () => {
     expect(wrapper.vm.uploading).toBe(false)
   })
 
+  /** The status answer of upload [uploadId] once it is stored. */
+  function storedStatus(uploadId: string) {
+    return {
+      data: {
+        uploadId, state: 'STORED', answer: {
+          message: 'File is being stored and will be queued for checks.', success: true, modPackId: 'mp-5',
+          runConfigId: 'rc-5', serverPackId: null, status: 'QUEUED'
+        }
+      }
+    }
+  }
+
+  /** A failed status poll as axios reports it: with a response for [status], without one for a network failure. */
+  function pollFailure(status?: number) {
+    return status === undefined
+      ? { message: 'Network Error' }
+      : { message: 'Request failed with status code ' + status, response: { status, data: '' } }
+  }
+
+  it('keeps following an upload whose status poll fails transiently, and reports it stored when it is', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { modpacks } = await import('@/boot/axios')
+      vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted('u-5'))
+      let asked = 0
+      vi.mocked(modpacks.get).mockImplementation((url?: string) => {
+        if (url !== 'upload/u-5') {
+          return Promise.resolve({ data: url === 'upload/allowance' ? fullAllowance : [] })
+        }
+        asked++
+        return asked === 1 ? Promise.reject(pollFailure(500)) : Promise.resolve(storedStatus('u-5'))
+      })
+      const wrapper = await mountForm()
+      const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+
+      await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+      await flushPromises()
+      const messagesAfterFailure = notify.mock.calls.map(([options]) => String((options as { message?: unknown }).message))
+      await vi.advanceTimersByTimeAsync(3000)
+
+      expect(messagesAfterFailure, 'a failed poll was reported to the user').toEqual([])
+      expect(asked).toBe(2)
+      expect(notify).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('ModPack ID: mp-5') })
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says the status is unknown, not that the upload failed, once the polls keep failing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { modpacks } = await import('@/boot/axios')
+      vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted('u-6'))
+      vi.mocked(modpacks.get).mockImplementation((url?: string) => url === 'upload/u-6'
+        ? Promise.reject(pollFailure())
+        : Promise.resolve({ data: url === 'upload/allowance' ? fullAllowance : [] }))
+      const wrapper = await mountForm()
+      const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+
+      await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(60000)
+
+      const messages = notify.mock.calls.map(([options]) => String((options as { message?: unknown }).message))
+      expect(messages).toEqual([expect.stringContaining('may still be storing it')])
+      expect(wrapper.vm.uploading).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  /** Submits upload [uploadId] and leaves its first status poll pending; resolve it by calling the returned function. */
+  async function submitWithPendingPoll(uploadId: string) {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted(uploadId))
+    let answerPoll: (state: string) => void = () => undefined
+    vi.mocked(modpacks.get).mockImplementation((url?: string) => url === 'upload/' + uploadId
+      ? new Promise(resolve => {
+          answerPoll = state => resolve({ data: { uploadId, state, answer: null } })
+        })
+      : Promise.resolve({ data: url === 'upload/allowance' ? fullAllowance : [] }))
+    const wrapper = await mountForm()
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+    const polls = () => vi.mocked(modpacks.get).mock.calls.filter(([url]) => url === 'upload/' + uploadId)
+    return { wrapper, polls, answerPoll: (state: string) => answerPoll(state) }
+  }
+
+  it('stops following an upload when the form is unmounted while a poll is in flight', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { wrapper, polls, answerPoll } = await submitWithPendingPoll('u-7')
+      expect(polls(), 'precondition: the first poll is in flight').toHaveLength(1)
+
+      wrapper.unmount()
+      answerPoll('SCANNING')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(9000)
+
+      expect(polls()).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels the poll in flight when the form is unmounted', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { wrapper, polls } = await submitWithPendingPoll('u-8')
+      const signal = (polls()[0]?.[1] as { signal?: AbortSignal } | undefined)?.signal
+      expect(signal, 'the poll was sent without an abort signal').toBeInstanceOf(AbortSignal)
+
+      wrapper.unmount()
+
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not report an upload that ended after the form was unmounted', async () => {
+    const { wrapper, answerPoll } = await submitWithPendingPoll('u-9')
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+
+    wrapper.unmount()
+    answerPoll('STORED')
+    await flushPromises()
+
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   // --- upload allowance --------------------------------------------------------------------------
 
   /** The upload button, and the file field's wrapper, whose class says whether QFile is disabled. */

@@ -568,6 +568,9 @@ import type {ModPack, RunConfiguration, UploadAnswer, UploadProgress} from '@/ty
 /** How often an accepted upload's status is asked while it is scanned. */
 const UPLOAD_FOLLOW_INTERVAL_MS = 3000;
 
+/** How many status polls in a row may fail before the page stops asking and says the upload's state is unknown. */
+const UPLOAD_FOLLOW_MAX_FAILURES = 5;
+
 export default defineComponent({
   name: 'SubmitModPackForm',
   components: {UploadAllowanceNotice},
@@ -613,7 +616,8 @@ export default defineComponent({
     const progress = ref(0);
     const uploading = ref(false);
     const scanning = ref(false);
-    const followTimer: {id?: ReturnType<typeof setTimeout>} = {};
+    // Not reactive: the pending pause, the request in flight and whether the form has gone are read only by the poll.
+    const follow: {timer?: ReturnType<typeof setTimeout>, request?: AbortController, ended: boolean} = {ended: false};
     const modPackID = ref<string | number>(0);
     const runConfigID = ref<string | number>(0);
     const tab = ref('upload');
@@ -650,7 +654,7 @@ export default defineComponent({
       progress,
       uploading,
       scanning,
-      followTimer,
+      follow,
       modPackID,
       runConfigID,
       tab,
@@ -765,13 +769,20 @@ export default defineComponent({
     /**
      * Asks where the accepted upload [uploadId] stands, again after a pause while it is scanned, and once it has ended
      * reports its answer as the upload's own. The server forgets an upload an hour after it ended, or when it restarts.
+     * A poll that fails says nothing about the upload, which the server goes on with: it is asked again, up to
+     * [UPLOAD_FOLLOW_MAX_FAILURES] failures in a row, and only a 404 says the server no longer knows it.
      */
-    followUpload(uploadId: string) {
+    followUpload(uploadId: string, failures = 0) {
       this.scanning = true;
-      modpacks.get('upload/' + uploadId).then(response => {
+      const request = new AbortController();
+      this.follow.request = request;
+      modpacks.get('upload/' + uploadId, {signal: request.signal}).then(response => {
+        if (this.follow.ended) {
+          return;
+        }
         const progress = response.data as UploadProgress;
         if (progress.state === 'SCANNING') {
-          this.followTimer.id = setTimeout(() => this.followUpload(uploadId), UPLOAD_FOLLOW_INTERVAL_MS);
+          this.followAgain(uploadId, 0);
           return;
         }
         this.scanning = false;
@@ -780,24 +791,37 @@ export default defineComponent({
         } else {
           this.uploadRefused(progress.answer ?? undefined, 'The upload was not accepted.');
         }
-      }).catch(error => {
-        this.scanning = false;
+      }, error => {
+        if (this.follow.ended) {
+          return;
+        }
         if (error.response?.status === 404) {
-          this.$q.notify({
-            timeout: 10000,
-            progress: true,
-            position: 'center',
-            icon: 'error',
-            color: 'negative',
-            message: this.$t('upload.lost')
-          });
-          this.progress = 0;
-          this.resetForm();
-          void this.allowance.refresh();
+          this.uploadAbandoned('upload.lost');
+        } else if (failures + 1 < UPLOAD_FOLLOW_MAX_FAILURES) {
+          this.followAgain(uploadId, failures + 1);
         } else {
-          this.uploadRefused(error.response?.data, error.message);
+          this.uploadAbandoned('upload.statusUnknown');
         }
       });
+    },
+    /** Asks for the status of [uploadId] again after the pause, [failures] polls having failed in a row. */
+    followAgain(uploadId: string, failures: number) {
+      this.follow.timer = setTimeout(() => this.followUpload(uploadId, failures), UPLOAD_FOLLOW_INTERVAL_MS);
+    },
+    /** Stops following an upload whose outcome the page cannot learn, tells the user why by [messageKey], and frees the form. */
+    uploadAbandoned(messageKey: string) {
+      this.scanning = false;
+      this.$q.notify({
+        timeout: 10000,
+        progress: true,
+        position: 'center',
+        icon: 'error',
+        color: 'negative',
+        message: this.$t(messageKey)
+      });
+      this.progress = 0;
+      this.resetForm();
+      void this.allowance.refresh();
     },
     /** Reports a stored upload, and offers its modpack and run configuration for a regeneration. */
     uploadStored(answer: UploadAnswer) {
@@ -993,7 +1017,9 @@ export default defineComponent({
     });
   },
   beforeUnmount() {
-    clearTimeout(this.followTimer.id);
+    this.follow.ended = true;
+    clearTimeout(this.follow.timer);
+    this.follow.request?.abort();
   }
 });
 </script>
