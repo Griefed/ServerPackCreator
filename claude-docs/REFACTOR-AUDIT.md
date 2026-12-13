@@ -8814,3 +8814,95 @@ Each finding of the two 2026-11-25 sections, and what closed it. Commits are nam
   still `"8.0"` after it, no `E`/`F` log line; the app authenticated, listed and served existing packs, and
   generated a new one; FCV raised to `"9.0"` with `confirm: true`, still `"9.0"` and working after a restart.
   Tests still run MongoDB 8.3.2, so this run remains the only check against 9.0.
+
+# 2026-12-13 — audit of `origin/develop..develop` (17 commits, the 10.0.0 batch)
+
+The range is `develop` after Griefed's per-branch squash, from `milestone(java): ServerPackCreator requires and
+targets Java 25` to `docs: record the 10.0.0 batch and the asynchronous intake`. The hash-to-subject table is in the
+analysis section of the same date in `ANALYSIS-AUDIT.md`, which also holds the full evidence, fix and pin for every
+shared `M10-n`. The rules applied are the repository's own: one commit per goal, red-first evidence for a grouped
+commit, honest type and scope against `.releaserc.yml`, present-tense docs, a record for exported behaviour, and no
+new `!!`. Each squash message names the tag `archive/develop-before-squash-2026-12-13` and lists the subjects it
+absorbed. Where test-first mattered, the reviewers read the red commits under that tag.
+
+## HIGH
+
+- **M10-1 — a regression the milestone introduced, missed by its own sweep.** `milestone(java): ServerPackCreator
+  requires and targets Java 25` set out to keep behaviour unchanged on Java 25 by guarding every empty path. It
+  missed the modpack branch of `ConfigurationHandler.checkConfiguration`, so an empty `modpackDir` is now checked as
+  the working directory. Measured: `File("").isDirectory()` is `true` on 25.0.5.1 and `false` on 21.0.6. Rules: a
+  behaviour change the commit did not intend, and no characterization pin on the central branch.
+- **M10-2 — a defect beside rewritten code, left unsurfaced.** `breaking(api): remove the seven deprecated API
+  members` rewrote the sort in `MigrationManager.getMigrationMethods` and pinned the order, but not the filter beside
+  it. `oldOrSame` compares versions component by component, so `ThreePointOneFivePointZero` is skipped for every
+  current version whose minor is below 15. The defect is pre-existing. Rules: characterize the unit you change, and
+  surface what you find.
+
+## MEDIUM
+
+- **M10-11 — an exported call changed behaviour without its record.** `JsonUtilities.getJson(URL)` gained timeouts
+  in `fix(api): a Fabric configuration check decides from the manifests, not from a request that fails offline`, and
+  `API-BEHAVIOUR-CHANGES.md` has no row for it. The change is a declared fix in a major, and the signature already
+  allowed the `IOException`. What breaks the policy is the missing row.
+- **M10-12 — missing characterization pins.** Most of the milestone's empty-path guards have no test that fails when
+  the guard is removed.
+- **M10-10 — documented intent deleted without a recorded decision.** `fix(deps): every dependency to its newest
+  release, the advisories open against develop included` removed the dead `server.error.*` keys instead of moving
+  them to `spring.web.error.*`. That deleted the stated reason for `include-message=ALWAYS`, the SPA showing the
+  message, and nothing in `claude-docs` or a module `CLAUDE.md` says the Boot defaults are now intended.
+- **M10-13 — stale module context.** `serverpackcreator-api/CLAUDE.md` still names the removed
+  `PackConfig.save(destination)` facade, and the vote route's KDoc implies that POST stops forged votes.
+- **M10-23 — two fixes ride under a dependency subject.** The same `fix(deps)` commit also carries two fixes with
+  red pins of their own under the archive tag. One makes the shipped configuration set no key that nothing binds, a
+  user-visible change to `application.properties`, the Docker defaults and HELP.md. The other makes the grinder
+  pool's stopper keep its interrupt. "One commit per GOAL" asks whether changes share a reason. These two were found
+  during the update, but their reasons are their own, and the changelog will list them only as a dependency fix.
+  The squash followed Griefed's per-branch instruction. Splitting the two `fix(...)` commits back out is cheap while
+  `develop` is unpushed; Griefed's call.
+
+## LOW
+
+- **M10-24 — two changes under one `breaking(api)` subject.** `breaking(api): published utilities declare what they
+  throw and say what they answer` joins `@Throws(IOException::class)` on `FileUtilities.unzipArchive` with the
+  renamed `StringUtilities` predicates, and the subject needs "and". Their shared reason is that each published
+  signature misled its caller, which arguably makes them one goal. Keep or split; Griefed's call.
+- **M10-20 — Boy Scout: dead code beside rewritten code.** `MigrationManager.isNewerOrSame`, `newOrSame` and
+  `toText` were left unused next to the rewritten `getMigrationMethods`, and `ClamdClient.ping()` shipped without a
+  caller in `src/main`.
+- **M10-21 — documentation in the past tense.** The KDocs of `UploadProgress` and two tests describe the route's
+  former behaviour, against the present-tense rule.
+- **Kotlin idiom (REVIEWER).** `GrindPoolShutdownTest` spells out `java.util.concurrent.atomic.AtomicLong` in full
+  beside imported siblings.
+
+## Verified clean — do not re-litigate
+
+- The range has no `refactor:` commit. Every behaviour change is typed `fix`, `feat`, `breaking` or `milestone`, and
+  every contract change in the 10.0.0 batch is a `breaking(...)` commit with its `API-BEHAVIOUR-CHANGES.md` row,
+  except M10-11.
+- No module boundary moved: `-api` gained no dependency on Spring web, the frontend, or Swing beyond the carve-out.
+- The red-first evidence the squash messages point to was present wherever a reviewer sampled it under the archive
+  tag: the dependency commit's two fixes, the Java 25 guards, and the 6.0.0 migration.
+  `misc/commit-body-reference-check.py` is clean on all 17 commits.
+- Otherwise the grouping holds. The reset, upload-limit, ClamAV and intake commits are each one goal with their own
+  repairs folded in, as the goal rule asks. The `EarlyRefusal` extraction inside the upload-limit commit is a
+  refactor in service of that goal, with its guard.
+
+# 2026-12-13 — resolution of the convention findings
+
+- **M10-23 and M10-24 are split** (decision 4), by tree replay from the commits under
+  `archive/develop-before-squash-2026-12-13`: the dependency update stands alone after `fix(web): the shipped configuration sets only Spring keys that act, its error settings under Boot 4's names` and `fix(grinder): stopping the pool no longer swallows the stopper's interrupt`, and the
+  utilities commit is now `breaking(api): unzipArchive declares the IOException it throws` and `feat(api): the character predicates say what they answer`. Each message names the tag and the sub-commits it absorbed and quotes
+  their red. The 17-commit chain survives under `archive/develop-before-split-2026-12-13`.
+- **The audit's repairs are folded into the goal commits they repair** (Griefed's call), as "one commit per goal" asks
+  for a feature and the repairs its own audit found while nothing has shipped. Each repair went into the last goal commit
+  that shaped the code it touches; each folded message lists the repairs with their red and names
+  `archive/develop-before-fold-2026-12-13`, where the repair commits survive. Two subjects changed with their content: `fix(web): the shipped configuration sets only Spring keys that act, its error settings under Boot 4's names` and `breaking(api): plugins log through PluginsLogger, and AddonsLogger reaches the same file`.
+  M10-2 and M10-4, and the chooser fix found afterwards, repair shipped behaviour and stay their own commits.
+- **The fold is checked, not assumed.** Every production source, resource, build script, HELP.md and `CLAUDE.md` at the
+  folded tip is byte for byte the unfolded tip's plus the chooser fix; three test files hold the same lines in another
+  order. Each of the 24 commits compiled with every module's tests; each commit with repairs folded in ran their test
+  classes, four of those test tasks (the `-api` ones at B1, B15 and B16, the grinder's at B3) restored from Gradle's
+  build cache, that is from an earlier passing run with the same inputs; B5, B7 and B19 ran Vitest; the full gate ran
+  again at the tip.
+- Every commit states its pin and its red, or the mutation that bites; `misc/commit-body-reference-check.py` is clean on
+  the whole range.

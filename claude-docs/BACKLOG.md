@@ -36,6 +36,45 @@ see `REFACTOR-LOG.md`. **B39 and B40 are issued and gone** — the Qodana work, 
 2026-09-21; B40 deliberately *not* by the baseline it proposed, see `REFACTOR-LOG.md`. (That pass closed a
 B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated item under the same number.)
 
+## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
+
+### B64 — a clamd reply cut off before its NUL: keep the text or call it a protocol error
+
+**What:** `ClamdClient.readReply` returns whatever text arrived when clamd closes the connection without the terminating
+NUL, and `ClamdClientTest.aReplyCutOffBeforeItsNulIsTheTextThatArrived` pins that. A cut-off reply that lacks `OK` and
+`FOUND` reads as Unavailable in `ScanOutcome.of`, which is also what an `IOException` would become.
+
+**Why it waited:** both readings end in the same outcome, so the choice changes only what the log says, and the M10-22
+guard pinned the behaviour as it stood rather than decide it.
+
+**To pick it up:** decide whether a reply without its NUL should log as a protocol error; if so, throw an `IOException`
+from `readReply` and change the guard's expectation in the same commit.
+
+### B65 — pin that an error in the upload page's own success path is not reported as a refusal
+
+**What:** `SubmitModPackForm.followUpload` handles a poll with `.then(stored, failed)`, so an exception thrown by
+`uploadStored` no longer reaches the refusal path, as the old `.catch` let it. Nothing pins that.
+
+**Why it waited:** throwing inside `uploadStored` leaves an unhandled promise rejection, which fails the Vitest run, so
+the pin needs either a deliberate way to observe the rejection in the test or production code that catches and reports
+the handler's own error.
+
+**To pick it up:** in `SubmitModPackForm.test.ts`, make `uploadStored` throw and capture the rejection with Vitest's
+`onUnhandledRejection` hook, or catch it in `followUpload` and notify a distinct message; assert that the refusal path
+was not taken.
+
+### B66 — measure a scan on a production-like host before sizing `max-concurrent-scans`
+
+**What:** B62's background scan reuses `max-concurrent-scans` (default 10, from 1 to 64) as its pool size, with four
+waiting places per worker, without the measurement B62 asked for first: how long a large modpack's scan takes on a host
+like the one ServerPackCreator's webservice runs on, against that clamd's `MaxThreads`.
+
+**Why it waited:** it needs Griefed's production-like host; the local measurements (214 MiB, 238 jars: 323 s on one core)
+were taken on a laptop.
+
+**To pick it up:** repeat the ClamAV stage's measurement (`REFACTOR-LOG.md`, 2026-12-06) on that host with the scan pool's
+default, and set the default and `UploadIntakeConfiguration.WAITING_PER_WORKER` from it.
+
 ## 2026-12-05 — from the dependency update (`claude-deps`)
 
 ### B59 — TypeScript 7 in both npm projects, blocked on the type-checking toolchain

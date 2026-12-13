@@ -5508,7 +5508,7 @@ Stage 2 of the Java 25 / dependencies / webservice brief. Base: `develop` after 
   constraint, the Kotlin plugin's configuration still resolves bcprov 1.84.
 - **Two defects the updates surfaced, each pinned red first:** the shipped configuration set Spring keys Boot
   4.2 does not bind (`test(web): pin that the shipped configuration sets only keys Spring Boot binds, red`,
-  then `fix(web): the shipped configuration stops setting Spring keys that do nothing`); and Kotlin 2.5's
+  then `fix(web): the shipped configuration sets only Spring keys that act, its error settings under Boot 4's names`); and Kotlin 2.5's
   unused-return-value checker found `GrindPool.awaitStop` swallowing its stopper's interrupt inside
   `runCatching { join }` (`test(grinder): pin that an interrupted stopper keeps its interrupt and stops
   waiting, red`, then the fix). The checker's other fourteen findings discard on purpose and say so with
@@ -5963,3 +5963,48 @@ are product decisions, not taken here.
 after B63), 32 skipped (the live and container ITs as before, and `ClamdIT`, which needs a real clamd), 0 failures;
 all 30 tests in the six embedded-MongoDB classes ran; 104 Vitest tests; Dokka's javadoc publications built. Main-source
 warnings in `-api`, `-app`, `-clientside` and `-grinder`: 25, from 30 after B63, and none on a line this batch wrote.
+
+## 2026-12-13 — the 10.0.0 batch's audit findings, M10-1 to M10-24, fixed (`claude-m10-fixes`)
+
+Griefed turned the 2026-12-13 audit into a prompt with six decisions: refuse the `framework` forwarded-header strategy;
+let a reset go on after its drain times out but say so; restore the two error settings under `spring.web.error.*`;
+split the two mixed commits; keep an `AddonsLogger` route to the plugin log; log a malformed blacklist entry as an
+error without stopping the start. `ANALYSIS-AUDIT.md`'s resolution section of the same date maps every id to its commit.
+
+- **The split (M10-23, M10-24) came first, by tree replay,** so the repairs sit on the final base. The dependency
+  squash became the configuration-key fix, the grinder fix and the dependency update; the utilities squash became the
+  `breaking(api)` `unzipArchive` declaration and the `feat(api)` predicates. The tip tree is unchanged, and each
+  split-out commit was built and its pin run at its new place. The 17-commit chain is under
+  `archive/develop-before-split-2026-12-13`.
+- **Each repair was pinned red first** and its message quotes the failure. The ones a test can only show by measurement:
+  a hundred concurrent upvotes counted 11, a hundred downloads 2 (`CountingIT`, real MongoDB); 200 landings of one name
+  made 50 files; the running context had no `applicationTaskExecutor` and a whitelabel `error` view.
+- **Two findings were deeper than the audit said.** Restoring `include-message` alone would have changed nothing:
+  `ErrorRedirect` replaced `BasicErrorController` in 2024, so the key had no reader even before Boot 4, and
+  `ErrorRedirect` reads it now. And the executor note the audit left unconfirmed is real: Boot 4.2 registers its
+  `applicationTaskExecutor` only while no `Executor` bean exists, which the scan pool is.
+- **Helpers did part of the work in worktrees:** the frontend (M10-9, M10-14, M10-15, the allowance store's NaN), the
+  M10-22 guards with `ping()`'s removal, and M10-12's pins. One guard found a defect: a blank icon name downloaded into a
+  hidden `.png`. Their commits were reviewed and cherry-picked; the audit ids in seven guard messages were corrected
+  from M10-20 to M10-22 by replay.
+- **Left as they are, with reasons in the audit's resolution:** `ClamdClient.readReply` keeps a partial reply (fail-safe),
+  the upload page's `.then` error path is unpinned, and forged votes stay with B42; the first two are B64 and B65.
+- **Folded, Griefed's call:** the repairs went into the goal commits they repair, each into the last one that shaped the
+  code it touches, by scripted cherry-picks onto the batch's base; the unfolded chain is under
+  `archive/develop-before-fold-2026-12-13`. B2 and B13 changed subjects with their content. Every production source,
+  build script, HELP.md and `CLAUDE.md` came out byte for byte as before, three test files with their methods in another
+  order; each of the 24 commits compiled with every module's tests, each with folded repairs ran their test classes
+  (four of those tasks restored from Gradle's build cache, from an earlier passing run with the same inputs), and B5,
+  B7 and B19 ran Vitest. M10-2, M10-4 and the chooser fix below fix shipped behaviour and stay their own commits.
+- **The chooser fix:** answering Griefed's question about the one guard M10-12 left unpinned, its decision moved into
+  `ConfigEditor.modpackChooserStart` and showed a defect older than the batch, a `NullPointerException` for a bare archive
+  name: `fix(app): the modpack chooser opens beside a bare archive name instead of failing, and its start folder is pinned`.
+
+**Gate:** `./gradlew --offline --rerun-tasks build -x :serverpackcreator-web-frontend:build` green at the folded tip:
+2,768 tests across eight modules, 31 skipped (one fewer than before, `ClamdIT`'s ping test having gone with `ping()`),
+0 failures; the 32 tests in the six classes that boot an embedded MongoDB all ran, `CountingIT` among them; Dokka's
+javadoc publications built. The frontend's npm tasks were left out because they reach the npm registry; instead `npx
+vitest run` passed 112 tests, and `vue-tsc --noEmit` and the lint are clean. Main-source warnings in `-api`, `-app`,
+`-clientside` and `-grinder` stay at 25, and no repair added one. Test sources carry 21 of Kotlin 2.5's
+unused-return-value warnings, which the batch's move to Kotlin 2.5 brought and the definition of done does not
+measure. `misc/commit-body-reference-check.py` is clean on every commit from `origin/develop`.

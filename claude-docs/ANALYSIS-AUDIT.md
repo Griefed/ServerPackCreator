@@ -3560,3 +3560,321 @@ Each finding of the two 2026-11-25 sections, and what closed it. Commits are nam
   still `"8.0"` after it, no `E`/`F` log line; the app authenticated, listed and served existing packs, and
   generated a new one; FCV raised to `"9.0"` with `confirm: true`, still `"9.0"` and working after a restart.
   Tests still run MongoDB 8.3.2, so this run remains the only check against 9.0.
+
+# 2026-12-13 — analysis of `origin/develop..develop` (17 commits, the 10.0.0 batch)
+
+The range is `develop` after Griefed's per-branch squash, from `milestone(java): ServerPackCreator requires and
+targets Java 25` to `docs: record the 10.0.0 batch and the asynchronous intake`. The commits it absorbed, each pin
+committed red before its fix, survive under the tag `archive/develop-before-squash-2026-12-13`. Five read-only
+reviewers covered the range in commit clusters; every HIGH and MEDIUM below was then re-verified while
+consolidating, by reading the code at the tip or, for M10-1, by executing it. **CONFIRMED** marks what was
+re-verified, **REVIEWER** what only a reviewer read. Ids `M10-n` are shared with the audit section of the same date
+in `REFACTOR-AUDIT.md`. Line numbers are as of `83cbfbb1b`. The hashes are this squash's and change with the next
+history rewrite; the subjects do not.
+
+| Hash | Subject |
+|---|---|
+| `3933b10aa` | `milestone(java): ServerPackCreator requires and targets Java 25` |
+| `16fefd722` | `fix(deps): every dependency to its newest release, the advisories open against develop included` |
+| `fef7852c1` | `feat(web): an optional scheduled reset wipes everything the webservice has produced` |
+| `2012ea8b1` | `feat(web): limit uploads per client address, five an hour by default` |
+| `e98322f2f` | `feat(web): ClamAV scans every upload, and a threat pauses its address for a day` |
+| `e52fc7c33` | `feat(web): an IP whitelist that is never banned and a blacklist that may never upload` |
+| `1f2ec9582` | `fix(api): a Fabric configuration check decides from the manifests, not from a request that fails offline` |
+| `5804c211b` | `breaking(api): remove the seven deprecated API members` |
+| `d5e41d2e5` | `breaking(api): plugins log through PluginsLogger alone` |
+| `33eb9c746` | `breaking(api): published utilities declare what they throw and say what they answer` |
+| `5ec64a643` | `breaking(api): a configuration check reads a manifest's icon and fetches nothing` |
+| `b22008510` | `breaking(web): a vote on a server pack is a POST` |
+| `59baa055a` | `fix(web): the published API description lists required properties again` |
+| `aa919eb43` | `breaking(web): an upload is answered at once and scanned in the background` |
+
+The three docs-only commits (`c771d2109`, `4a63088ce`, `83cbfbb1b`) gave no finding.
+
+## HIGH
+
+- **M10-1 — CONFIRMED (executed) — on Java 25 an empty modpack directory is checked as the working directory.**
+  `ConfigurationHandler.checkConfiguration` (`ConfigurationHandler.kt:305`) branches on
+  `File(packConfig.modpackDir).isDirectory` with no emptiness check. A one-file probe measured `File("").isDirectory()`
+  as `false` on JDK 21.0.6 and `true` on 25.0.5.1 (`exists()` likewise). Since the Java 25 milestone an empty
+  `modpackDir`, which is `PackConfig`'s default, no longer reports `configuration_log_error_checkmodpackdir` ("Modpack
+  directory not specified"). It runs `isDir` instead, which checks only the inclusions, so whether the check passes
+  depends on them alone. The milestone's empty-path sweep guarded the later calls (`scanModpackForInfections`,
+  `checkForProjectInformation`, `suggestInclusions`) but not this branch.
+  - Fix: `packConfig.modpackDir.isNotEmpty() && modpack.isDirectory`, so an empty value reaches the existing error.
+    Same class, PLAUSIBLE: `CommandlineParser.pathAfter` turns `-cgen ""`, `-config ""` and `-feelinglucky ""` into
+    `File("")`.
+  - Pin: `checkConfiguration` on a `PackConfig()` with the empty default fails the modpack check with that error;
+    red on the Java 25 toolchain before the fix.
+- **M10-2 — CONFIRMED (code), pre-existing — `MigrationManager` skips a migration whose minor or patch is above the
+  running version's.** `getMigrationMethods` (`MigrationManager.kt:157`) keeps a method when
+  `isNewer(previous, method) && isOlderOrSame(current, method)`, and `oldOrSame` (`:266`) compares component by
+  component: `method[0] <= current[0] && method[1] <= current[1] && method[2] <= current[2]`. For a current 10.0.0
+  the 3.15.0 method fails on `15 <= 0`. Of the five migrations only `ThreePointOneFivePointZero` has a non-zero minor,
+  so a home upgrading from before 3.15.0 to any release whose minor is below 15 (every release since 4.0.0) never
+  gets it. Every future migration with a non-zero minor or patch is skipped the same way as soon as the running
+  version's own minor or patch is lower, which any later major makes so. `newer` is lexicographic, so the two
+  disagree. The comparison predates the batch: `breaking(api): remove the seven deprecated API members` rewrote the
+  sort beside it, and its ordering tests (8.1.1 → 10.0.0, 9.5.1 → 10.0.0) never cross the case.
+  - Fix: decide "not newer than current" with the class's own `versionOrder` comparator; delete `oldOrSame` and the
+    unused `isNewerOrSame`, `newOrSame` and `toText`.
+  - Pin: previous 3.0.0 and current 10.0.0 run `ThreePointOneFivePointZero`; red today.
+
+## MEDIUM
+
+- **M10-3 — CONFIRMED (source) — under the `framework` forwarded-header strategy any client chooses its address,
+  behind the documented proxy too.** `ForwardedHeaderHandling.isOn` (`ForwardedHeaderHandling.kt:45`) treats every
+  strategy but `none` as handled. Under `framework` the address comes from Spring's
+  `ForwardedHeaderUtils.parseForwardedFor`, which in spring-web 7.1.0 (the version `-app` resolves; read from its
+  sources jar) reads `Forwarded` first, then `X-Forwarded-For`, takes the **leftmost** value of either and checks no
+  peer. HELP.md's nginx block replaces only `X-Forwarded-For`, so a client-sent `Forwarded: for=10.8.0.5` still
+  decides the address. A client can claim a whitelisted address and is then never banned, can escape the blacklist,
+  and can escape the hourly limit by claiming a new address per request. The deprecated
+  `server.forward-headers-strategy=framework` is the same filter. HELP.md documents `web-server`, Tomcat's
+  `RemoteIpValve`, which reads only `X-Forwarded-For` and only from internal proxies, so it is not affected.
+  - Fix, Griefed's call: warn at startup, or refuse to start the limiter, under `framework`; or document that it
+    trusts every client and needs `proxy_set_header Forwarded "";` as well.
+  - Pin: a `ForwardedHeaderHandling` test for the chosen behaviour.
+- **M10-4 — CONFIRMED (code) — vote and download counters read, change and `save` the whole document.**
+  `ServerPackService.voteForServerPack` (`ServerPackService.kt:106`), the server-pack download count in the same
+  class (`:75-77`, `:93-94`) and `ModPackService.updateDownloadStats` do `findById`, `++`/`--`, `save`. (a)
+  Concurrent votes or downloads lose updates (pre-existing). (b) Since the scheduled reset, a vote or download that
+  read its document just before the reset's database wipe writes it back afterwards: neither entity has `@Version`,
+  so `save` inserts a missing document. The result is a row whose files the reset's file step then deletes. These
+  routes are outside the maintenance gate (`MaintenanceFilter.GUARDED_PATHS` holds only upload and generate), and a
+  download also inserts a `ServerPackDownload`/`ModPackDownload` row.
+  - Fix: one atomic `$inc` through `MongoTemplate.updateFirst`, which never inserts, recording the download only when
+    it matched. This closes both.
+  - Pin: a Mongo IT casting N votes in parallel expects N; a vote for a deleted id creates nothing.
+- **M10-5 — CONFIRMED (code) — a reset that fails after its database step escapes unreported.** `ResetService.wipe`
+  catches only `store.wipe` (`ResetService.kt:87`). An exception from `StorageWipe.wipe` (`:98`), `queue.pause`,
+  `awaitIdle` or `cancelRunning` leaves `reset()` with no `ResetOutcome`, so `report` never runs and only the
+  scheduler logs the bare exception. The gate and the queue are restored by their `finally` blocks, and the next
+  reset completes the files, which bounds the damage.
+  - Fix: catch per directory and fold failures into an incomplete outcome.
+  - Pin: `ResetServiceTest` with a throwing `StorageWipe` double expects the gate open, the queue resumed and the
+    failure reported.
+- **M10-6 — CONFIRMED (code) — design decision: a reset proceeds when the gate did not drain.**
+  `closeFor(DRAIN_TIMEOUT)` passes `drained` to `wipe` only as a report flag, so work still inside the gate after the
+  timeout, such as an `UploadCommit` writing its row and file, can land during or after the wipe. REVIEWER: a
+  cancelled generation is similar, since `TaskExecutionServiceImpl`'s `save`/`record` check `cancelled` and then
+  write, not atomically. The window is narrow.
+  - Decide: abort and retry at the next cron when not drained, or proceed as now. Pin the choice with a gate that
+    cannot drain.
+- **M10-7 — CONFIRMED (code) — an `Error` during a background scan leaves the upload SCANNING forever.**
+  `UploadIntake.process` (`UploadIntake.kt:93`) catches `RuntimeException` (`:96`). The terminal write
+  `uploads[uploadId] = Tracked(…, clock.instant())` (`:104`) comes after the `try`/`finally`, so an
+  `OutOfMemoryError` or `NoClassDefFoundError` skips it. `forgetEndedBefore` (`:107`) evicts only entries that have
+  an `endedAt`, so the entry is never removed and the page polls it forever. The `finally` still deletes the file.
+  - Fix: write a terminal state in the `finally`, a failure when no answer was produced, then rethrow.
+  - Pin: a commit double that throws an `Error`; the state ends terminal and is evicted after the hour.
+- **M10-8 — CONFIRMED (code) — a failed landing leaves a partial file in the quarantine until restart.**
+  `StorageSystem.land`'s two `catch` blocks (`StorageSystem.kt:85-93`) return `Optional.empty()` without deleting
+  `destination`. Since the background scan the destination is `<home>/quarantine`, which the 00:30 sweep
+  deliberately skips; only `UploadQuarantine.prepare` empties it, at startup. A disk-full copy failure, the likeliest
+  cause, therefore keeps its partial file until a restart.
+  - Fix: `Files.deleteIfExists(destination)` in both blocks.
+  - Pin: a `MultipartFile` double whose `transferTo` writes bytes, then throws; the directory ends empty.
+    `UploadIntakeTest` stubs `land`, so nothing exercises the real one today.
+- **M10-9 — CONFIRMED (code) — the upload page reports a refusal on any failed status poll.**
+  `SubmitModPackForm.followUpload` (`SubmitModPackForm.vue:769`) hands every rejection except a 404 to
+  `uploadRefused`. A network blip, or a proxy's 502, during a scan of several minutes tells the user the upload
+  failed while the server goes on to store it. A re-upload is then refused as a duplicate and uses another hourly
+  slot. The `.catch` also receives exceptions thrown by `uploadStored` in the `.then`.
+  - Fix: retry transient failures (no response, 5xx) at the same interval a few times, then say the status is
+    unknown and point at the modpack list; keep `.then` errors out of the refusal path.
+  - Pin: the first poll rejects with 500, the second answers STORED; the form reports a stored upload.
+- **M10-10 — CONFIRMED (code) — the error-page settings were deleted, not moved to their Boot 4 names.** The
+  dependency commit removed `server.error.whitelabel.enabled=false`, `server.error.include-message=ALWAYS` (its
+  comment: the messages "are what the SPA shows the user") and `server.error.include-stacktrace=NEVER`. Boot 4.0
+  stopped binding `server.error.*`: its metadata deprecates them at level `error`, with `spring.web.error.*` as
+  replacements. So the commit changed nothing at runtime. Since the Boot 4 move the defaults have applied: the
+  whitelabel page is on, and the message and stack trace are omitted. What was lost is the recorded intent of the
+  first two.
+  - Decide: `spring.web.error.include-message=always` and `spring.web.error.whitelabel.enabled=false`, with an
+    explicit `spring.web.error.include-stacktrace=never`; or record that the defaults are intended.
+    `ShippedSpringPropertiesTest` validates whichever keys ship.
+  - With it: `StorageSystem.land`'s comment (`StorageSystem.kt:87`) still says the shipped properties set
+    `include-stacktrace=ALWAYS`, and `serverpackcreator-api/src/test/resources/application.properties` still sets the
+    dead `server.error.*` keys.
+- **M10-11 — CONFIRMED (code) — an exported call changed behaviour without a row in `API-BEHAVIOUR-CHANGES.md`.**
+  `JsonUtilities.getJson(URL)` (`JsonUtilities.kt:193`) was `objectMapper.readTree(url)`, with the JDK's unbounded
+  timeouts. Since the Fabric commit it opens a timed connection with the `NetworkConfig` defaults, so a slow host
+  now fails with `IOException` instead of hanging. The row that commit added covers only the Fabric validator.
+  - Fix: one row. Optional (LOW): rows for the deprecated `StringUtilities` predicates and their replacements, the
+    additive `-api` settings (reset, upload limit, ClamAV, IP lists), and the exported dependency moves:
+    `api(libs.jacksonDatabind)` 2.23.0, `api(libs.bouncycastle)` 1.87, and Kotlin 2.5 metadata. The Kotlin floor this
+    sets for plugin builds has not been checked here.
+- **M10-12 — REVIEWER — most of the Java 25 empty-path guards have no pin.** The milestone pinned `deleteQuietly`,
+  `ConsolePrompt` and `CommandlineParser`'s `-scan`. The guards in `suggestInclusions("")`,
+  `checkForProjectInformation`, the Nekodetector branch, `PathsConfig.tomcatLogsDirectory` with an empty property,
+  `InteractiveCommandLine`, `ConfigEditor` and `OpenModpackItem` can each be removed without a failing test, and
+  M10-1 shows this class of gap is real.
+  - Pin each on the Java 25 toolchain, observed red with its guard removed.
+- **M10-13 — CONFIRMED (code) — docs that now mislead.** `serverpackcreator-api/CLAUDE.md:337-338` still calls
+  `PackConfig.save(destination)` a deprecated facade, but `breaking(api): remove the seven deprecated API members`
+  removed it. The vote route's KDoc (`ServerPackController.kt:171`) says it is a POST because "a GET could be sent
+  from any page a visitor opens". That is true, but the controller is `@CrossOrigin(origins = ["*"])` and has no
+  CSRF protection, so a cross-site form POST still votes. POST stops link previews, prefetchers and `<img>` tags,
+  not forgery. Forged and repeated votes stay with B42's open authentication question.
+  - Fix: reword both.
+
+## LOW
+
+- **M10-14 — CONFIRMED (code) — the reset countdown can stick on "resetting".** `ResetCountdown.refetchAfter`
+  (`ResetCountdown.vue:70`) retries only after a 503. A network error or a 500 leaves `resetting` set until the page
+  is reloaded. Fix: back off on any failure. Pin: the refetch rejects without a response, then succeeds.
+- **M10-15 — CONFIRMED (code) — following an upload outlives the form.** `beforeUnmount` clears only the pending
+  timer. A poll in flight at unmount reschedules itself, polls every 3 s until the scan ends, then notifies from the
+  unmounted form. The frontend `CLAUDE.md`'s "stops on unmount" holds only between polls. Fix: an unmounted flag, or
+  an `AbortController`, checked before rescheduling. Pin: unmount with a pending `get`, resolve it SCANNING, and
+  expect no further `get`.
+- **M10-16 — CONFIRMED (code) — quarantine names are not unique.** `StorageSystem.land` names the file
+  `<currentTimeMillis>-orig-<client base name>`. Two same-named uploads that land in the same millisecond share a
+  path that now lives for minutes: one replaces the other's file, and one task's `finally` deletes the other's.
+  REVIEWER: an over-long name fails with `IOException` and a 400; a disk-full landing is answered 400 for a server
+  fault; a NUL in the name would throw `InvalidPathException` outside the `try` (PLAUSIBLE, if the container passes
+  one through). Fix: land under the intake's UUID, which already exists, truncate the name, and answer an I/O
+  failure with a 5xx.
+- **M10-17 — REVIEWER — `clamav.max-concurrent-scans` is bounded only by `Int.MAX_VALUE`.**
+  `workers * WAITING_PER_WORKER` (`UploadIntakeConfiguration.kt:49`) overflows above about 536 million and the
+  queue's constructor throws at boot; any large value starts that many threads. Fix: cap the range, with a
+  `WebserviceConfigTest` case.
+- **M10-18 — REVIEWER — address-list and allowance edges.** A malformed blacklist entry is skipped with a WARN, so a
+  mistyped ban fails open (consider ERROR, or refusing to start). A single IPv6 blacklist entry matches the whole
+  address while limits and bans key on the /64; HELP.md documents this, and a startup hint could suggest the /64.
+  `UploadAllowanceController` turns an unreachable database into a 500 where the filter answers 503 (cosmetic: the
+  store swallows it). `upload-allowance-store` keeps `Date.parse` of a malformed instant as `NaN` and then never
+  refreshes.
+- **M10-19 — the 10.0.0 log4j2.xml migration's string edit.** REVIEWER: in `withPluginsLogger`, a commented-out
+  `PluginsLogger` suppresses the migration, a commented-out `AddonsLogger` is copied, a self-closing `AddonsLogger`
+  returns `null` silently, and a CRLF file gets LF lines; none of these is tested. CONFIRMED: the new message key
+  `tenpointzeropointzero.pluginslogger` exists only in `Translations_en_GB.properties`, as
+  `ninepointzeropointzero.databaseuri` already did. i18n4k's fallback to the source locale was not re-checked.
+- **M10-20 — dead code and hidden coupling.** CONFIRMED: `ClamdClient.ping()` (`ClamdClient.kt:84`) has no caller in
+  `src/main`, so either wire it to a startup WARN when scanning is on but clamd is silent, or delete it.
+  `MigrationManager.isNewerOrSame`, `newOrSame` and `toText` are unused; delete them with M10-2. PLAUSIBLE: the scan
+  pool's `ThreadPoolExecutor` bean is an `Executor`, which makes Boot's `applicationTaskExecutor` back off. Nothing
+  in `-app` uses async MVC or `@Async` (CONFIRMED by grep), so this only affects a future one.
+- **M10-21 — CONFIRMED (code) — documentation in the past tense.** The KDoc of `UploadProgress`
+  (`UploadProgress.kt:36`, "the answer the upload route used to give itself") and those of `UploadResponsesTest` and
+  `UploadIntakeTest` describe the route's former behaviour. Reword them in the present tense; the history is in the
+  commit.
+- **M10-22 — REVIEWER — tests worth adding**, each observed red against a mutation:
+  - clamd replies truncated without a NUL, longer than 4096 bytes, and split across reads;
+  - a real `ThreadPoolExecutor` rejection with a full queue, which must delete the file and drop the entry;
+  - the status route with an uppercase or garbage id;
+  - `MaintenanceGate` under many concurrent `runUnlessClosed` calls racing `closeFor`;
+  - `docker/tests/init-spc-config-test.sh` with `SPC_SECURITY_IP_WHITELIST=` set empty;
+  - POST `/api/v2/modpacks/upload/` (trailing slash) never reaching the controller;
+  - `checkForIllegalCharacters`, which has no test, and `+`, which is legal in a path but not in a file name;
+  - `downloadModpackIcon` with `HTTP://`, a blank or null name, a malformed URL, and an ATLauncher manifest;
+  - `JavaReferencesTest` asserting `enable-native-access=ALL-UNNAMED` per launcher;
+  - a buildSrc or `dependencyInsight` guard for the build-time advisory constraints, since
+    `configurations.matching` by name silently matches nothing after a rename;
+  - `GrindPoolShutdownTest` asserting that the stopper finished.
+- **M10-23, M10-24 — commit grouping.** Recorded in `REFACTOR-AUDIT.md` under the same date.
+
+## Decided and recorded; questioned by a reviewer, not a finding
+
+- **The shipped `log4j2.xml` lost its `AddonsLogger` route** (B43, under "Do them all"; recorded in
+  `API-BEHAVIOUR-CHANGES.md`). Existing homes keep theirs through the 10.0.0 migration. On a new home, a plugin that
+  calls `LogManager.getLogger("AddonsLogger")` itself logs to `serverpackcreator.log`. The shipped file's own comment
+  gave the reason for keeping the route: "the name is baked into the published API and into every third-party plugin
+  compiled against it". Three lines routed to the plugins appender would restore it at no cost. To re-confirm.
+- **A threat's ban lands when its scan ends**, minutes after the request. Until then the address can queue further
+  uploads up to its hourly limit, each taking a scan slot.
+- **An IPv6 blacklist entry matches the whole address**; HELP.md says so.
+
+## Verified clean — do not re-litigate
+
+- **The 6.0.0 migration's guard works on a real upgrade.** A reviewer suspected that startup writes per-type
+  template keys before `migrate()` runs, so that "skip when any per-type key is stored" always skipped. It does not:
+  the jar's default `serverpackcreator.properties` holds no per-type key, the getter of
+  `ScriptTemplatesConfig.startScriptTemplates` falls back by setting only its backing field, and nothing calls the
+  setter before `migrate()`. So the save in `ApiProperties`' `init` writes no per-type key ahead of the migration.
+- **Reset:** the gate counts before it checks and loses no wakeup. The database goes first, and a database failure
+  touches no file. `MongoResetStore` removes documents, so indexes survive. `ResetCollections` is an explicit
+  WIPE/KEEP list. `StorageWipe` refuses symlink roots, filesystem roots and anything containing the home, and
+  follows no link. No route can trigger a reset, and `ResetTimer` matches `@Scheduled`'s trigger.
+- **Upload limit and IP lists:** `ClientKey` handles IPv4-mapped addresses, the /64, zones and brackets, and
+  resolves nothing. `AddressRange` rejects `10.8`, `/33`, `/129`, `/-1` and mapped prefixes, and masks host bits
+  with a warning. The narrower entry wins, and a tie blacklists. Check and record share a striped lock. The filter
+  order is blacklist, ban, limit, and it fails closed with a 503. Early refusals carry CORS, and the docker s6 lines
+  are guarded.
+- **ClamAV and the intake:** the INSTREAM framing, the early-reply check, the deadline and the 4096-byte reply cap
+  are correct. In `ScanOutcome`'s mapping only a signature bans, and fail-open admits only Unavailable. The rejection
+  path deletes the file and drops the entry, and every `process` outcome deletes in its `finally`. Client names are
+  reduced to a base name, the status-id pattern leaves `allowance` alone, and the 202 carries a `Location`.
+- **API:** the seven members are gone along with their callers, and `PLUGINS_LOGGER_NAME` is used everywhere. The
+  new predicates keep the old character sets, and their call sites were inverted correctly. `unzipArchive`'s
+  zip-slip rejection is unchanged. `downloadModpackIcon` accepts only http(s), reduces the name, and is called only
+  from the GUI and CLI paths, so the web SSRF stays closed. The vote route, the frontend, api-docs and Writerside
+  are in step, and the response shapes are compared as trees.
+- **Java 25 and dependencies:** every Java reference agrees with the catalog, and `JavaReferencesTest`'s patterns
+  are anchored. Native access is set in every launcher. The `Locale.of` conversions are mechanical. The Dokka
+  javadoc output moved and nothing consumed the old location. The grinder's `awaitStop` keeps the interrupt, and the
+  `val _` additions are behaviour-neutral. `ShippedSpringPropertiesTest` reads Boot's own metadata.
+- **Boundaries:** in none of the 17 commits does `-api` gain a dependency on Spring web, the frontend, or Swing
+  beyond the carve-out, and no reviewer found a new `!!`.
+
+# 2026-12-13 — resolution of M10-1 to M10-24
+
+Every finding of the analysis above is resolved, with Griefed's six decisions applied, on top of `develop` after the
+M10-23/M10-24 split. Each repair's pin was run red before its fix and failed for the reason quoted; a guard pinning
+behaviour that was already right was shown to bite with a named mutation. The repairs were then folded into the goal
+commits they repair (Griefed's call): each goal commit's message lists the repairs it absorbed with their red, and the
+repair commits survive one by one under `archive/develop-before-fold-2026-12-13`. M10-2 and M10-4 fix shipped behaviour and stay their own commits.
+
+| Id | Resolution | Lives in |
+|---|---|---|
+| M10-1 | `checkConfiguration` and `-cgen` test emptiness first | `milestone(java): ServerPackCreator requires and targets Java 25` |
+| M10-2 | The filter asks `versionOrder`; 3.0.0 → 10.0.0 runs 3.15.0 first; the unused helpers go | `fix(app): an upgrade runs every migration newer than the home, whatever its minor or patch`, its own commit: it fixes shipped behaviour |
+| M10-3 | `framework` refused at startup under both properties (decision 1) | `feat(web): an IP whitelist that is never banned and a blacklist that may never upload` |
+| M10-4 | One atomic `$inc` that never inserts; 100 concurrent votes counted 11 before | `fix(web): every vote and download is counted, and none brings back a pack a reset deleted`, its own commit: the lost update predates the batch |
+| M10-5, M10-6 | Every step attempted and recorded; an undrained reset goes on, its summary a warning (decision 2) | `feat(web): an optional scheduled reset wipes everything the webservice has produced` |
+| M10-7, M10-8, M10-16 | An `Error` ends the upload; a partial landing is deleted; names unique and cut to 150 bytes; a disk failure is 500 | `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-9, M10-15 | Non-404 poll failures retried, five in a row say the state is unknown; unmount aborts the poll in flight | `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-10 | `spring.web.error.include-message=always` and `whitelabel.enabled=false`, read by `ErrorRedirect` (decision 3) | `fix(web): the shipped configuration sets only Spring keys that act, its error settings under Boot 4's names` |
+| M10-11 | The rows for the exported dependencies, `getJson(URL)`, the predicates and `WebserviceConfig`'s settings | `fix(deps): every dependency to its newest release, the advisories open against develop included`, `fix(api): a Fabric configuration check decides from the manifests, not from a request that fails offline`, `feat(api): the character predicates say what they answer`, `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-12 | Six guards pinned, each red under its mutation; `ConfigEditor`'s chooser guard pinned with the chooser fix | `milestone(java): ServerPackCreator requires and targets Java 25`; `fix(app): the modpack chooser opens beside a bare archive name instead of failing, and its start folder is pinned` |
+| M10-13 | `-api` context without `save(destination)`; the vote KDoc without the forgery claim | `breaking(api): remove the seven deprecated API members`, `breaking(web): a vote on a server pack is a POST` |
+| M10-14 | Backs off on any failure, 5 s doubling to 60 s | `feat(web): an optional scheduled reset wipes everything the webservice has produced` |
+| M10-17 | 1 to `MAX_SCAN_CONCURRENCY`, 64, else the default with a warning | `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-18 | Malformed blacklist entry an ERROR naming it, start goes on (decision 6); allowance 503; the store's NaN | `feat(web): an IP whitelist that is never banned and a blacklist that may never upload`, `feat(web): ClamAV scans every upload, and a threat pauses its address for a day` |
+| M10-19 | Comments, a self-closing entry and CRLF; the migration messages in pt_BR and zn_GB | `breaking(api): plugins log through PluginsLogger, and AddonsLogger reaches the same file` |
+| `AddonsLogger` | Routed to the plugins appender in both configurations (decision 5) | `breaking(api): plugins log through PluginsLogger, and AddonsLogger reaches the same file` |
+| M10-20 | Unused helpers with M10-2; `ping()` had no caller; the executor note confirmed in Boot 4.2's sources and fixed | `fix(app): an upgrade runs every migration newer than the home, whatever its minor or patch`, `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`, `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-21 | `UploadProgress` and two test KDocs in the present tense | `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-22 | Every listed guard, each observed red; one found the blank icon-name defect, fixed | `milestone(java): ServerPackCreator requires and targets Java 25`, `fix(grinder): stopping the pool no longer swallows the stopper's interrupt`, `fix(deps): every dependency to its newest release, the advisories open against develop included`, `feat(web): an optional scheduled reset wipes everything the webservice has produced`, `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`, `feat(web): an IP whitelist that is never banned and a blacklist that may never upload`, `feat(api): the character predicates say what they answer`, `breaking(api): a configuration check reads a manifest's icon and fetches nothing`, `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-23, M10-24 | Split by tree replay (decision 4) | `fix(web): the shipped configuration sets only Spring keys that act, its error settings under Boot 4's names`, `fix(grinder): stopping the pool no longer swallows the stopper's interrupt`, `fix(deps): every dependency to its newest release, the advisories open against develop included`; `breaking(api): unzipArchive declares the IOException it throws`, `feat(api): the character predicates say what they answer` |
+
+## Found on the way
+
+- **`downloadModpackIcon` fetched an icon into a hidden `.png`** for a blank name or one ending in a separator; it answers
+  `false` now (folded into `breaking(api): a configuration check reads a manifest's icon and fetches nothing`). Found by an M10-22 guard.
+- **Restoring the error keys alone would have changed nothing:** `ErrorRedirect` replaced `BasicErrorController` in 2024,
+  so `include-message` had no reader even before Boot 4. Recorded in `REFACTOR-STATE.md`.
+- **The modpack chooser threw for a bare archive name** (`File(File(path).parent)` with no parent), older than the
+  batch, found while pinning its Java 25 guard: `fix(app): the modpack chooser opens beside a bare archive name instead of failing, and its start folder is pinned`.
+
+## Left as they are, with the reason
+
+Each is a `BACKLOG.md` entry of the same date with the context to pick it up.
+- **`ClamdClient.readReply` returns the text that arrived when clamd closes without its NUL** (B64). Pinned as it stands:
+  a partial threat name reads as Unavailable in `ScanOutcome.of`, which fails safe. A strict reading would make it an
+  `IOException`; Griefed's call.
+- **The upload page's `.then` error path is unpinned** (B65). An exception thrown inside `uploadStored` no longer reaches
+  the refusal path; pinning it leaves an unhandled rejection that fails Vitest.
+- **B62's scan measurement on a production-like host** (B66), which sizing `max-concurrent-scans` was to rest on.
+- **Forged and repeated votes** stay with B42's open authentication question; the vote KDoc says so.
+
+## Verified clean — do not re-litigate
+
+- The split chain's tip tree equals the 17-commit tip's; `ShippedSpringPropertiesTest` and `GrindPoolShutdownTest` pass at
+  the split-out commits, `FileUtilitiesTest` and `StringUtilitiesTest` at the `unzipArchive` one.
+- Against the unfolded tip under `archive/develop-before-fold-2026-12-13` plus the chooser fix, the folded tip holds
+  every production source, resource, build script, HELP.md and `CLAUDE.md` byte for byte. `MigrationManagerTest`,
+  `WebServiceContextTest` and `UploadLimitWiringTest` hold the same lines in another order; otherwise only `claude-docs`
+  differs.
+- No warning in the gate falls on a line this work wrote; the four core modules' main sources stay at 25.
