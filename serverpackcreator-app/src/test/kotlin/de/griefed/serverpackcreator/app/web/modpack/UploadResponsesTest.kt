@@ -48,8 +48,8 @@ import java.util.concurrent.Executor
 /**
  * The answers an upload gets, pinned whole through the real controller, intake and commit with the services mocked:
  * accepted at once with its id, invalid, and once it has ended, stored or refused as a duplicate of a stored modpack.
- * Each body is compared field by field and by its set of keys. The answer an upload ends with is the one the upload
- * route used to give itself, so a client reading `answer` reads what it always read.
+ * Each body is compared field by field and by its set of keys. The answer an upload ends with has the keys of a refusal
+ * the route gives at once, so a client reads both alike.
  */
 class UploadResponsesTest {
     @TempDir

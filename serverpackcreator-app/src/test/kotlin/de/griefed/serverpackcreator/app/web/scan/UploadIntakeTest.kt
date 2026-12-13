@@ -58,9 +58,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pins the upload's way through the intake: accepted at once with an id, scanned in the background, then stored or
- * refused with the answer the upload route used to give itself, every waiting file deleted whatever the outcome, and
- * what an upload came to kept for an hour after it ended. An executor that runs each task inline makes the background
- * deterministic; one that keeps the task makes the waiting visible.
+ * refused with a `ZipResponse` as its answer, every waiting file deleted whatever the outcome, and what an upload came
+ * to kept for an hour after it ended. An executor that runs each task inline makes the background deterministic; one
+ * that keeps the task makes the waiting visible.
  */
 internal class UploadIntakeTest {
     @TempDir

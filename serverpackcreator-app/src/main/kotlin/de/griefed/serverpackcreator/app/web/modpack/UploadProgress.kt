@@ -33,7 +33,7 @@ enum class UploadState {
 
 /**
  * What the upload route answers at once and the status route reports afterwards: the upload's id, its state, and once
- * it has ended, the [answer] the upload came to, the same answer the upload route used to give itself.
+ * it has ended, the [answer] the upload came to, stored or refused and why.
  */
 data class UploadProgress(
     /** The id the status route knows the upload by. */

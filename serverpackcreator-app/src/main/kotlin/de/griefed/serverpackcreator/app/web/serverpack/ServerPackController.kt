@@ -168,8 +168,9 @@ class ServerPackController @Autowired constructor(
     }
 
     /**
-     * POST request for voting whether a server pack works or not. A POST because it changes the count: a GET could be
-     * sent from any page a visitor opens.
+     * POST request for voting whether a server pack works or not. A POST because it changes the count, so a link
+     * preview, a prefetch or an `<img>` on another page cannot cast one. It does not stop a forged vote: the controller
+     * allows every origin and the route asks for no token, so a form on any page can still post one.
      *
      * [id] — The id of the server pack to vote for. [vote] — `up` or `down`, as in `/vote/42&up`. Returns
      * responseEntity OK/BadRequest/NotFound.
