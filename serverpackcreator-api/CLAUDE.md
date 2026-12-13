@@ -294,6 +294,9 @@
   - **Known benign exceptions:** `ServerPackCreatorPlugin.kt` and `ClassUtilities.kt` open **`jar:` URLs** (no
     socket). Before adding a call, grep `openStream()`/`openConnection()` across `-api` and `-app` rather than
     trusting this list.
+  - **That grep misses Jackson reading a URL itself.** `objectMapper.readValue(URL, …)` and `readTree(URL)` open the
+    connection inside Jackson with the JDK's defaults; `FabricLoaderDetails` and `JsonUtilities.getJson(URL)` did so
+    unnoticed. Grep for a URL handed to `readValue(`/`readTree(` as well, and read from a timed stream instead.
   - **The opener returns `URLConnection` — do not narrow it.** `downloadFile` is published and takes any `URL`; a
     `file:` URL yields `FileURLConnection`, and the resulting `ClassCastException` escapes every `IOException`
     catch. Pinned by `WebUtilitiesTimeoutTest.aNonHttpUrlCanStillBeDownloaded`.
@@ -302,6 +305,12 @@
     turns it green untouched.
   - **A hang guard's bound must not equal the timeout it measures** (`VersionCheckerTimeoutTest`: 45 s vs a 15 s
     default) — equal bounds race. A guard may not depend on the setting it guards, which is why that test is slow.
+- **The modloader check decides from the manifests and asks no network.** Fabric's is the loader list plus Fabric's
+  intermediary manifest, as Quilt's always was: the meta service accepts any listed loader for any game version with
+  intermediary mappings (measured), so asking it per combination only added a failure that read "not compatible" to
+  anyone offline. `ModloaderValidatorFabricTest` fails outright if the check calls `FabricMeta.getLoaderDetails`.
+  `checkConfiguration` as a whole is not network-free: it downloads the icon a CurseForge or ATLauncher manifest
+  names (B46).
 - **`ManifestUpdater` owns the manifest refresh, and a check must cost exactly one request.** It exists as a
   testable seam (`VersionMeta` resolves its URLs internally). It sends `If-Modified-Since` and returns on `304`
   without parsing. **Do not re-add a reachability pre-check** (a second full request, plus a fresh handshake because
