@@ -339,16 +339,8 @@ class ConfigEditor(
     }
 
     private fun selectModpackDirectory() {
-        val chooser = if (guiProps.getPreference("lastmodpackchooserdir").isPresent) {
-            ModpackChooser(File(guiProps.getPreference("lastmodpackchooserdir").get()), guiProps.defaultFileChooserDimension)
-        } else if (getModpackDirectory().isNotEmpty() && File(getModpackDirectory()).isDirectory) {
-            // The emptiness check: Java 25 reads an empty path as the working directory.
-            ModpackChooser(File(getModpackDirectory()), guiProps.defaultFileChooserDimension)
-        } else if (File(getModpackDirectory()).isFile) {
-            ModpackChooser(File(File(getModpackDirectory()).parent), guiProps.defaultFileChooserDimension)
-        } else {
-            ModpackChooser(guiProps.defaultFileChooserDimension)
-        }
+        val start = modpackChooserStart(guiProps.getPreference("lastmodpackchooserdir").orElse(null), getModpackDirectory())
+        val chooser = ModpackChooser(start, guiProps.defaultFileChooserDimension)
 
         if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
             val filesInFolder = chooser.selectedFile.listFiles() ?: arrayOf()
@@ -1446,5 +1438,23 @@ class ConfigEditor(
     override fun removeNotify() {
         componentScope.cancel()
         super.removeNotify()
+    }
+
+    internal companion object {
+        /**
+         * The directory the modpack chooser opens in: the one it was last closed in, else the configured modpack
+         * directory, else the directory holding the configured modpack archive, a bare file name's being the working
+         * directory; `null` for the chooser's default. An empty setting names nothing, though Java 25 reads `File("")` as
+         * the working directory.
+         */
+        internal fun modpackChooserStart(remembered: String?, modpackDirectory: String, file: (String) -> File = ::File): File? {
+            val configured = file(modpackDirectory)
+            return when {
+                remembered != null -> file(remembered)
+                modpackDirectory.isNotEmpty() && configured.isDirectory -> configured
+                configured.isFile -> configured.absoluteFile.parentFile
+                else -> null
+            }
+        }
     }
 }
