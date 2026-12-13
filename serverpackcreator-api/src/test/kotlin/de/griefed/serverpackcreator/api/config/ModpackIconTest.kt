@@ -153,6 +153,32 @@ internal class ModpackIconTest {
         Assertions.assertEquals("", packConfig.serverIconPath)
     }
 
+    /** A manifest names the URL, so only the schemes a thumbnail is served over are fetched; `file:` is not one. */
+    @Test
+    fun anIconUrlThatIsNotHttpIsNotFetched() {
+        for (url in listOf("file:///etc/hosts", "jar:file:///tmp/a.jar!/icon.png", "ftp://example.com/icon.png")) {
+            val packConfig = PackConfig().apply {
+                name = "IconPack"
+                modpackIconUrl = url
+            }
+
+            Assertions.assertFalse(parserWith(noNetwork).downloadModpackIcon(packConfig), url)
+            Assertions.assertEquals("", packConfig.serverIconPath, url)
+        }
+    }
+
+    /** A manifest names the modpack too, and the icon's file takes its name, so a path in it must not escape. */
+    @Test
+    fun anIconNamedWithAPathStaysInTheIconsDirectory() {
+        val packConfig = PackConfig().apply {
+            name = "../../escaped"
+            modpackIconUrl = "https://example.com/icon.png"
+        }
+
+        Assertions.assertTrue(parserWith(downloadSucceeding(true)).downloadModpackIcon(packConfig))
+        Assertions.assertEquals(iconNamed("escaped"), packConfig.serverIconPath)
+    }
+
     /** Generating a configuration from a modpack is where the GUI's modpack scan and `-cgen` get the icon from. */
     @Test
     fun generatingAConfigurationFromAModpackStillFetchesItsIcon(@TempDir directory: File) {
