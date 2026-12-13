@@ -129,7 +129,9 @@ the "do not tidy that away, here is what it cost last time".
     constraints*, which no module depends on;
   - **Dokka's generator classpaths**: a `platform` on `dokkaPlugin`, the declarable root both generator
     resolvers extend (`serverpackcreator.dokka-conventions`);
-  - **the Kotlin plugin's `kotlinBouncyCastleConfiguration`**: constraints in `serverpackcreator.kotlin-conventions`.
+  - **the Kotlin plugin's `kotlinBouncyCastleConfiguration`**: constraints in `serverpackcreator.kotlin-conventions`,
+    which fail the configuration of a module that signs when they no longer reach it (a matcher on a name
+    constrains nothing, silently, after a rename). The other two places fail loudly on a rename already.
 
   Each carries a `because` naming its advisory. Remove one only after resolving without it: on Kotlin 2.5.0 the
   Kotlin plugin's configuration still resolves bcprov 1.84 unconstrained.
