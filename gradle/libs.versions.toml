@@ -116,6 +116,9 @@ jacksonDatabind = { module = "com.fasterxml.jackson.core:jackson-databind", vers
 jacksonModuleKotlin = { module = "com.fasterxml.jackson.module:jackson-module-kotlin", version.ref = "jackson" }
 jacksonJsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }
 jacksonBom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
+# Jackson 3, the line Spring Boot's MVC serialises with. No version on purpose: Boot's BOM, imported as a platform,
+# manages `tools.jackson`, and the Kotlin module has to match the `jackson-databind` that BOM brings.
+jackson3ModuleKotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 log4jApiKotlin = { module = "org.apache.logging.log4j:log4j-api-kotlin", version.ref = "log4jApiKotlin" }
 log4jCore = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }

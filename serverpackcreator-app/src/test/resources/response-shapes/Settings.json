@@ -1,0 +1,32 @@
+{
+  "clientsideMods": [
+    "oculus-"
+  ],
+  "whitelistMods": [
+    "lazydfu-"
+  ],
+  "supportedModloaders": [
+    "Forge",
+    "Fabric"
+  ],
+  "version": "10.0.0",
+  "devBuild": false,
+  "directoriesToInclude": [
+    "mods"
+  ],
+  "directoriesToExclude": [
+    "logs"
+  ],
+  "zipArchiveExclusions": [
+    "minecraft_server.jar"
+  ],
+  "exclusionFilter": "START",
+  "isZipFileExclusionEnabled": true,
+  "isAutoExcludingModsEnabled": false,
+  "isMinecraftPreReleasesAvailabilityEnabled": true,
+  "aikarsFlags": "-XX:+UseG1GC",
+  "language": "en_GB",
+  "resetEnabled": true,
+  "nextReset": "2026-12-14T00:00:00Z",
+  "serverTime": "2026-12-13T12:00:00Z"
+}
