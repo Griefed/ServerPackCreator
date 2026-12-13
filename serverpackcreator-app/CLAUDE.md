@@ -214,7 +214,9 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
     `Error` included, before rethrowing: an upload left SCANNING is polled forever and never forgotten.
   - **The workers are as many as `max-concurrent-scans` (1 to `WebserviceConfig.MAX_SCAN_CONCURRENCY`, 64), with room
     for four times as many to wait** (`UploadIntakeConfiguration.WAITING_PER_WORKER`). A full queue refuses at once
-    with 503 `SCANNER_UNAVAILABLE`, which bounds the disk waiting uploads hold.
+    with 503 `SCANNER_UNAVAILABLE`, which bounds the disk waiting uploads hold. The pool is an `Executor` bean, which
+    alone makes Boot drop its `applicationTaskExecutor`; `spring.task.execution.mode=force` in `application.properties`
+    keeps it, and `WebServiceContextTest` checks that both exist.
   - **What an upload came to lives in memory for an hour after it ended** (`UploadIntake.KEPT`) and is read through
     `GET /api/v2/modpacks/upload/{uploadId}`. A restart loses it and any scan in flight, so the page reports a 404 as
     an upload to send again. One instance, like the upload limit. The route's id pattern `[0-9a-f-]+` is what keeps

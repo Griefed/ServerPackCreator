@@ -259,4 +259,15 @@ internal class WebServiceContextTest {
         )
         Assertions.assertEquals(shipped.sorted(), errorSettings("src/test/resources/application.properties").sorted())
     }
+
+    /**
+     * The upload scan's pool is an `Executor` bean, which on its own makes Spring Boot leave out its
+     * `applicationTaskExecutor`, so asynchronous request handling or an `@Async` method would run on the scan pool, or on
+     * no pool at all. The application keeps both.
+     */
+    @Test
+    fun springBootsTaskExecutorExistsBesideTheUploadScanPool() {
+        Assertions.assertTrue(context.containsBean("applicationTaskExecutor"), "Spring Boot's applicationTaskExecutor is missing")
+        Assertions.assertTrue(context.containsBean("uploadScanExecutor"), "the upload scan's pool is missing")
+    }
 }
