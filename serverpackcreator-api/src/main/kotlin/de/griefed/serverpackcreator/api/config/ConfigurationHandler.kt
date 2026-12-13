@@ -989,6 +989,7 @@ class ConfigurationHandler(
                 val files = modpackDirectory.listFiles()
 
                 packConfig.name = checkManifests(modpackDirectory.absolutePath, packConfig)
+                downloadModpackIcon(packConfig)
 
                 if (files != null && files.isNotEmpty()) {
                     for (file in files) {
