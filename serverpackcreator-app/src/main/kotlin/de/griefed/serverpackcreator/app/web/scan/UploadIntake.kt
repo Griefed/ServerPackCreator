@@ -67,7 +67,7 @@ class UploadIntake(
     /**
      * Quarantines [file], sent from [remoteAddress] with [form], and queues its scan: 202 with the upload's id and a
      * `Location` to follow its status at. 503 with nothing kept when every scan and every place in the queue is
-     * taken, and 400 when the part cannot be put on disk.
+     * taken, and 500 when the part cannot be put on disk.
      */
     fun accept(file: MultipartFile, form: UploadForm, remoteAddress: String): ResponseEntity<*> {
         forgetEndedBefore(clock.instant().minus(KEPT))
@@ -89,17 +89,27 @@ class UploadIntake(
     /** Where the upload with [uploadId] stands; `null` when this instance never took it, or forgot it after [KEPT]. */
     fun progress(uploadId: String): UploadProgress? = uploads[uploadId]?.progress
 
-    /** Scans and stores, or refuses, the upload waiting in [waiting], and records what it came to. */
+    /**
+     * Scans and stores, or refuses, the upload waiting in [waiting], and records what it came to. Whatever goes wrong,
+     * the upload ends, as a failure: a status left at SCANNING keeps its page waiting and is never forgotten. An
+     * `Error` is rethrown once the upload has ended.
+     */
     private fun process(uploadId: String, waiting: File, form: UploadForm, remoteAddress: String) {
-        val answer = try {
-            screening.screen(FileSystemResource(waiting), remoteAddress) ?: commit(waiting, form)
-        } catch (failure: RuntimeException) {
-            // Whatever went wrong, the upload has to end: a status left at SCANNING keeps its page waiting forever.
+        var answer: ResponseEntity<ZipResponse>? = null
+        try {
+            answer = screening.screen(FileSystemResource(waiting), remoteAddress) ?: commit(waiting, form)
+        } catch (failure: Exception) {
             log.error("Scanning or storing the upload from ${ClientKey.of(remoteAddress)} failed.", failure)
-            failed()
+        } catch (failure: Error) {
+            log.error("Scanning or storing the upload from ${ClientKey.of(remoteAddress)} failed.", failure)
+            throw failure
         } finally {
             waiting.deleteQuietly()
+            end(uploadId, answer ?: failed())
         }
+    }
+
+    private fun end(uploadId: String, answer: ResponseEntity<ZipResponse>) {
         val state = if (answer.body?.success == true) UploadState.STORED else UploadState.REFUSED
         uploads[uploadId] = Tracked(UploadProgress(uploadId, state, answer.body), clock.instant())
     }
@@ -108,9 +118,10 @@ class UploadIntake(
         uploads.values.removeIf { tracked -> tracked.endedAt?.isBefore(cutoff) == true }
     }
 
-    private fun notLanded(): ResponseEntity<ZipResponse> = ResponseEntity.badRequest()
+    /** The server could not write the part to its own disk, a full one say, which is no fault of the client's. */
+    private fun notLanded(): ResponseEntity<ZipResponse> = ResponseEntity.internalServerError()
         .contentType(MediaType.APPLICATION_JSON)
-        .body(ended("The modpack you uploaded could not be stored. Please try again."))
+        .body(ended("The modpack you uploaded could not be stored. Please try again later."))
 
     private fun failed(): ResponseEntity<ZipResponse> = ResponseEntity.internalServerError()
         .contentType(MediaType.APPLICATION_JSON)

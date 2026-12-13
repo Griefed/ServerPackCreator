@@ -25,6 +25,7 @@ import org.springframework.data.mongodb.gridfs.GridFsTemplate
 import org.springframework.web.multipart.MultipartFile
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.*
@@ -71,7 +72,9 @@ class StorageSystem(
     fun land(file: MultipartFile, directory: Path = fsStorageService.rootLocation): Optional<File> {
         val uploadName = landingName(file)
         val root = directory.toAbsolutePath().normalize()
-        val destination = root.resolve("${System.currentTimeMillis()}-orig-$uploadName").normalize()
+        // Unique per landing: an upload waits minutes for its scan, and its task deletes its file when it ends, so two
+        // uploads of one name sharing a path would replace and then delete each other's file.
+        val destination = root.resolve("${System.currentTimeMillis()}-${UUID.randomUUID()}-orig-$uploadName").normalize()
         if (destination.parent != root) {
             // Belt and braces. landingName already reduces the client's string to a base name, so this
             // cannot trigger today; it is here because the thing it guards is an arbitrary path built
@@ -79,17 +82,19 @@ class StorageSystem(
             log.error("Refusing to store an upload outside $root.")
             return Optional.empty()
         }
+        // A failed write is answered here rather than thrown, and leaves nothing behind: the quarantine is emptied only at
+        // startup.
         return try {
             file.transferTo(destination.toFile())
             Optional.of(destination.toFile())
         } catch (failure: IOException) {
-            // ModPackController catches StorageException only, so anything else escaping here is an
-            // unhandled 500 -- and the shipped application.properties sets include-stacktrace=ALWAYS.
             log.error("Could not store the uploaded file $uploadName.", failure)
+            discard(destination)
             Optional.empty()
         } catch (failure: IllegalStateException) {
             // The other half of MultipartFile.transferTo's contract: the part has already been moved.
             log.error("The upload $uploadName was no longer available to store.", failure)
+            discard(destination)
             Optional.empty()
         }
     }
@@ -105,8 +110,42 @@ class StorageSystem(
      */
     private fun landingName(file: MultipartFile): String {
         val candidate = file.originalFilename ?: file.name
-        val baseName = candidate.replace('\\', '/').substringAfterLast('/').trim()
-        return baseName.ifBlank { file.name.ifBlank { "upload" } }
+        val baseName = candidate.replace('\\', '/').substringAfterLast('/').filterNot { it.isISOControl() }.trim()
+        return fitted(baseName.ifBlank { file.name.ifBlank { "upload" } })
+    }
+
+    /**
+     * [name] cut to at most [MAX_NAME_BYTES] UTF-8 bytes, keeping a short extension, so that the landing name with its
+     * prefix stays within the 255 bytes most filesystems allow a file name.
+     */
+    private fun fitted(name: String): String {
+        if (name.toByteArray(Charsets.UTF_8).size <= MAX_NAME_BYTES) {
+            return name
+        }
+        val extension = name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 8 }?.let { ".$it" } ?: ""
+        val stem = name.removeSuffix(extension)
+        val budget = MAX_NAME_BYTES - extension.toByteArray(Charsets.UTF_8).size
+        var end = 0
+        var used = 0
+        while (end < stem.length) {
+            val codePoint = stem.codePointAt(end)
+            val size = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).size
+            if (used + size > budget) {
+                break
+            }
+            used += size
+            end += Character.charCount(codePoint)
+        }
+        return stem.substring(0, end) + extension
+    }
+
+    /** Delete what a failed landing wrote to [partial], if anything. */
+    private fun discard(partial: Path) {
+        try {
+            Files.deleteIfExists(partial)
+        } catch (failure: IOException) {
+            log.error("Could not delete the partly written upload $partial.", failure)
+        }
     }
 
     /** The SHA-256 of a file, for a caller that needs it before deciding whether to keep the file. */
@@ -155,5 +194,10 @@ class StorageSystem(
     @Suppress("unused")
     fun deleteAll() {
         fsStorageService.deleteAll()
+    }
+
+    private companion object {
+        /** The most UTF-8 bytes of the client's file name a landing name keeps. */
+        const val MAX_NAME_BYTES = 150
     }
 }

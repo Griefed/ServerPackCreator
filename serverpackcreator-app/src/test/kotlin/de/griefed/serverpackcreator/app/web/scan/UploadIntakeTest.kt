@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.app.web.scan
 
+import de.griefed.serverpackcreator.api.settings.WebserviceConfig
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
@@ -32,12 +33,14 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.mock.env.MockEnvironment
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.web.multipart.MultipartFile
 import java.io.File
@@ -47,8 +50,11 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pins the upload's way through the intake: accepted at once with an id, scanned in the background, then stored or
@@ -238,13 +244,14 @@ internal class UploadIntakeTest {
         assertEquals(UploadState.STORED, ended?.state, "The gate opens again once maintenance ends")
     }
 
+    /** A part the server cannot put on its own disk, a full one say, is the server's failure, not the client's. */
     @Test
     fun aPartThatCannotBePutOnDiskIsRefusedWithoutAScan() {
         val intake = intake(ScanOutcome.Clean, land = { null })
 
         val answer = intake.accept(part, form, address)
 
-        assertEquals(HttpStatus.BAD_REQUEST, answer.statusCode)
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, answer.statusCode)
         assertFalse((answer.body as ZipResponse).success)
         assertTrue(committed.isEmpty())
     }
@@ -277,5 +284,67 @@ internal class UploadIntakeTest {
 
         assertEquals(emptyList<String>(), quarantine.list()?.filter { it != missing.name })
         assertTrue(missing.isDirectory, "A missing quarantine is created")
+    }
+
+    /**
+     * An `Error` while scanning or storing ends the upload too, as a failure, before it reaches the worker: otherwise
+     * the status stays SCANNING, the page polls it forever, and it is never forgotten.
+     */
+    @Test
+    fun anErrorWhileScanningOrStoringStillEndsTheUpload() {
+        val waiting = mutableListOf<Runnable>()
+        val broken: (File, UploadForm) -> ResponseEntity<ZipResponse> = { _, _ -> throw NoClassDefFoundError("simulated") }
+        val intake = intake(ScanOutcome.Clean, commit = broken, executor = Executor { task -> waiting += task })
+        val uploadId = accepted(intake.accept(part, form, address)).uploadId
+
+        assertThrows(NoClassDefFoundError::class.java) { waiting.single().run() }
+
+        val ended = intake.progress(uploadId)
+        assertEquals(UploadState.REFUSED, ended?.state, "Progress after an Error: $ended")
+        assertFalse(ended?.answer?.success ?: true)
+        assertQuarantineEmpty()
+        now = now.plus(UploadIntake.KEPT).plus(Duration.ofSeconds(1))
+        intake.accept(part, form, address)
+        assertNull(intake.progress(uploadId), "An upload ended by an Error is forgotten an hour later like any other")
+    }
+
+    /**
+     * With its worker busy and every waiting place taken, the executor the application builds refuses the next upload:
+     * the refused file is deleted and never stored, and every upload that got a place is stored once the worker is
+     * free.
+     */
+    @Test
+    fun theRealExecutorRefusesAnUploadBeyondItsPlacesAndKeepsNothingOfIt() {
+        val executor = UploadIntakeConfiguration().uploadScanExecutor(
+            MockEnvironment().withProperty(WebserviceConfig.SCAN_CONCURRENCY_KEY, "1")
+        )
+        val release = CountDownLatch(1)
+        val scanner = FileScanner {
+            release.await()
+            ScanOutcome.Clean
+        }
+        val landings = AtomicInteger()
+        val unique: (MultipartFile) -> File? = { upload ->
+            File(quarantine, "${landings.incrementAndGet()}-orig-${upload.originalFilename}").apply { writeBytes(upload.bytes) }
+        }
+        val intake = UploadIntake(unique, UploadScreening(scanner, bans, false), storing, executor, clock)
+        try {
+            val places = 1 + UploadIntakeConfiguration.WAITING_PER_WORKER
+            val placed = (1..places).map { accepted(intake.accept(part, form, address)).uploadId }
+
+            val refused = intake.accept(part, form, address)
+
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE, refused.statusCode)
+            assertEquals(places, quarantine.list()?.size, "The refused upload's file was kept")
+            release.countDown()
+            executor.shutdown()
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS))
+            assertEquals(List(places) { UploadState.STORED }, placed.map { intake.progress(it)?.state })
+            assertEquals(places, committed.size, "The refused upload was stored")
+            assertQuarantineEmpty()
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
     }
 }

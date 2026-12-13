@@ -199,7 +199,9 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   - **The quarantine is outside the modpacks root on purpose:** the 00:30 file sweep deletes every file there no row
     names, landing copies included. Each quarantined file belongs to its task, which deletes it in a `finally`
     whatever the outcome; startup empties the directory (`UploadQuarantine.prepare`), and the reset leaves in-flight
-    files to their tasks.
+    files to their tasks. So a landing name is unique (`<millis>-<uuid>-orig-<name>`, the name cut to 150 bytes), a
+    failed landing deletes what it wrote and is answered 500, and a task ends its upload whatever it throws, an
+    `Error` included, before rethrowing: an upload left SCANNING is polled forever and never forgotten.
   - **The workers are as many as `max-concurrent-scans` (1 to `WebserviceConfig.MAX_SCAN_CONCURRENCY`, 64), with room
     for four times as many to wait** (`UploadIntakeConfiguration.WAITING_PER_WORKER`). A full queue refuses at once
     with 503 `SCANNER_UNAVAILABLE`, which bounds the disk waiting uploads hold.
