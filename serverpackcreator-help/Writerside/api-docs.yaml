@@ -85,7 +85,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ZipResponse"
+                type: object
   /api/v2/modpacks/generate:
     post:
       tags:
@@ -716,6 +716,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ModPack"
+  /api/v2/modpacks/upload/{uploadId}:
+    get:
+      tags:
+      - mod-pack-controller
+      operationId: uploadProgress
+      parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadProgress"
   /api/v2/modpacks/upload/allowance:
     get:
       tags:
@@ -1326,6 +1344,24 @@ components:
       - version
       - whitelistMods
       - zipArchiveExclusions
+    UploadProgress:
+      type: object
+      properties:
+        uploadId:
+          type: string
+        state:
+          type: string
+          enum:
+          - SCANNING
+          - STORED
+          - REFUSED
+        answer:
+          oneOf:
+          - $ref: "#/components/schemas/ZipResponse"
+          - type: "null"
+      required:
+      - state
+      - uploadId
     UploadAllowance:
       type: object
       properties:

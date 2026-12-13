@@ -13,35 +13,22 @@
         --form 'whiteListMods="modx-, mody, modz"'
         </sample>
     </request>
-    <response type="200">
+    <response type="202">
         <sample>
         {
-            "message": "File is being stored and will be queued for checks.",
-            "success": true,
-            "modPackId": 2,
-            "runConfigId": 52,
-            "serverPackId": null,
-            "status": "QUEUED"
+            "uploadId": "0b5c3a1e-7d2f-4c4e-9a51-2f1d0c3b8e77",
+            "state": "SCANNING",
+            "answer": null
         }
         </sample>
     </response>
     <response type="400">
         <sample>
         {
-            "message": "Modpack already exists. Not storing. Match found with hash 54c60e2cc5655eb81e007b12fde1030ed1efd74caa2f965008beff298b787931 in Survive Create Prosper 4.zip (1)",
-            "success": false,
-            "modPackId": 1,
-            "runConfigId": 1,
-            "serverPackId": null,
-            "status": "ERROR"
-        }
-        </sample>
-        <sample>
-        {
-            "message": "The modpack you uploaded did not pass validation: The ZIP-file you specified only contains one directory: overrides/. ZIP-files for ServerPackCreator must be full modpacks, with all their contents being in the root of the ZIP-file.",
+            "message": "Invalid ZIP-file, Minecraft version, Modloader or Modloader version configuration.",
             "success": false,
             "modPackId": null,
-            "runConfigId": 1,
+            "runConfigId": null,
             "serverPackId": null,
             "status": "ERROR"
         }
@@ -70,31 +57,6 @@
             "serverPackId": null,
             "status": "ERROR",
             "rejection": "BLACKLISTED"
-        }
-        </sample>
-    </response>
-    <response type="422">
-        <sample>
-        {
-            "message": "The upload was discarded on security grounds. Uploads from this address are paused until 2026-12-07T08:01:00.589Z.",
-            "success": false,
-            "modPackId": null,
-            "runConfigId": null,
-            "serverPackId": null,
-            "status": "ERROR",
-            "rejection": "THREAT",
-            "bannedUntil": "2026-12-07T08:01:00.589Z"
-        }
-        </sample>
-        <sample>
-        {
-            "message": "The virus scanner could not check this archive in full, because it is too large, too deeply nested or encrypted, so it was not accepted.",
-            "success": false,
-            "modPackId": null,
-            "runConfigId": null,
-            "serverPackId": null,
-            "status": "ERROR",
-            "rejection": "NOT_SCANNABLE"
         }
         </sample>
     </response>
@@ -134,6 +96,87 @@
             "rejection": "SCANNER_UNAVAILABLE",
             "retryAfterSeconds": 60
         }
+        </sample>
+    </response>
+</api-endpoint>
+
+<api-endpoint openapi-path="./../api-docs.yaml" endpoint="/api/v2/modpacks/upload/{uploadId}" method="GET">
+    <request>
+        <sample lang="bash">
+        curl --location 'http://localhost:8080/api/v2/modpacks/upload/0b5c3a1e-7d2f-4c4e-9a51-2f1d0c3b8e77'
+        </sample>
+    </request>
+    <response type="200">
+        <sample>
+        {
+            "uploadId": "0b5c3a1e-7d2f-4c4e-9a51-2f1d0c3b8e77",
+            "state": "SCANNING",
+            "answer": null
+        }
+        </sample>
+        <sample>
+        {
+            "uploadId": "0b5c3a1e-7d2f-4c4e-9a51-2f1d0c3b8e77",
+            "state": "STORED",
+            "answer": {
+                "message": "File is being stored and will be queued for checks.",
+                "success": true,
+                "modPackId": "6750c9c1e4b0a92d3c8f1a2b",
+                "runConfigId": "6750c9c1e4b0a92d3c8f1a2c",
+                "serverPackId": null,
+                "status": "QUEUED"
+            }
+        }
+        </sample>
+        <sample>
+        {
+            "uploadId": "0b5c3a1e-7d2f-4c4e-9a51-2f1d0c3b8e77",
+            "state": "REFUSED",
+            "answer": {
+                "message": "Modpack already exists. Not storing. Match found with hash 54c60e2cc5655eb81e007b12fde1030ed1efd74caa2f965008beff298b787931 in Survive Create Prosper 4.zip (6750c9c1e4b0a92d3c8f1a2b)",
+                "success": false,
+                "modPackId": "6750c9c1e4b0a92d3c8f1a2b",
+                "runConfigId": "6750c9c1e4b0a92d3c8f1a2c",
+                "serverPackId": null,
+                "status": "ERROR"
+            }
+        }
+        </sample>
+        <sample>
+        {
+            "uploadId": "0b5c3a1e-7d2f-4c4e-9a51-2f1d0c3b8e77",
+            "state": "REFUSED",
+            "answer": {
+                "message": "The upload was discarded on security grounds. Uploads from this address are paused until 2026-12-07T08:01:00.589Z.",
+                "success": false,
+                "modPackId": null,
+                "runConfigId": null,
+                "serverPackId": null,
+                "status": "ERROR",
+                "rejection": "THREAT",
+                "bannedUntil": "2026-12-07T08:01:00.589Z"
+            }
+        }
+        </sample>
+        <sample>
+        {
+            "uploadId": "0b5c3a1e-7d2f-4c4e-9a51-2f1d0c3b8e77",
+            "state": "REFUSED",
+            "answer": {
+                "message": "The virus scanner could not check this archive in full, because it is too large, too deeply nested or encrypted, so it was not accepted.",
+                "success": false,
+                "modPackId": null,
+                "runConfigId": null,
+                "serverPackId": null,
+                "status": "ERROR",
+                "rejection": "NOT_SCANNABLE"
+            }
+        }
+        </sample>
+    </response>
+    <response type="404">
+        <sample>
+        An upload this instance never took, or forgot an hour after it ended or when it restarted.
         </sample>
     </response>
 </api-endpoint>

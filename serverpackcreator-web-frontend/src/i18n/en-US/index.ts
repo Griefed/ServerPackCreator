@@ -18,6 +18,9 @@ export default {
     notScannable: 'The virus scanner could not check this archive in full, because it is too large, too deeply nested ' +
       'or encrypted, so it was not accepted.',
     scannerUnavailable: 'The virus scanner is not available right now, so the upload was not accepted. ' +
-      'Try again in a few minutes.'
+      'Try again in a few minutes.',
+    scanning: 'The upload arrived and is being checked for viruses. This can take a few minutes; this page says so ' +
+      'when it is done.',
+    lost: 'The server no longer knows this upload, perhaps because it restarted. Please upload it again.'
   }
 }

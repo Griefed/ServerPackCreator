@@ -19,7 +19,6 @@
  */
 package de.griefed.serverpackcreator.app.web
 
-import de.griefed.serverpackcreator.app.web.scan.admittingScreening
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackController
@@ -68,7 +67,7 @@ class ArchiveStreamingTest {
     @Test
     fun downloadingAModpackStreamsTheArchiveInsteadOfCopyingItIntoTheHeap() {
         val controller = ModPackController(
-            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), admittingScreening()
+            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), mockk()
         )
         val modpack = ModPack().apply { assignEntityId(this, "known"); name = "Test Pack" }
         every { modpackService.getModpack("known") } returns Optional.of(modpack)
@@ -101,7 +100,7 @@ class ArchiveStreamingTest {
         // `file.size == 0L` already answers "is this empty". Calling getBytes() as well materialises
         // the entire upload, and does so on every non-empty upload because of the || short-circuit.
         val controller = ModPackController(
-            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), admittingScreening()
+            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), mockk()
         )
         val upload = object : MockMultipartFile("file", "pack.zip", "application/zip", ByteArray(8)) {
             override fun getBytes(): ByteArray =
@@ -120,7 +119,7 @@ class ArchiveStreamingTest {
         // path separators and nothing else. Interpolating it into a quoted header lets a `"` close the
         // string early and a `;` append a parameter, on a route with no authentication and CORS "*".
         val controller = ModPackController(
-            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), admittingScreening()
+            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), mockk()
         )
         val modpack = ModPack().apply {
             assignEntityId(this, "known")
@@ -149,7 +148,7 @@ class ArchiveStreamingTest {
         // Tomcat writes headers as ISO-8859-1 and drops one it cannot encode, so a `™` in the upload's name
         // lost the whole header. Pure ASCII on the wire, the exact name through RFC 5987's `filename*`.
         val controller = ModPackController(
-            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), admittingScreening()
+            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), mockk()
         )
         val name = "Prominence™ II: Hasturian Era.zip"
         val modpack = ModPack().apply {
@@ -169,7 +168,7 @@ class ArchiveStreamingTest {
     @Test
     fun downloadingServesTheArchivesActualBytesAndLength() {
         val controller = ModPackController(
-            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), admittingScreening()
+            modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), mockk()
         )
         val modpack = ModPack().apply { assignEntityId(this, "known"); name = "Test Pack" }
         val file = archive()
