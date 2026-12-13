@@ -175,6 +175,11 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   (`server.request.header.forwarded.strategy`). `ForwardedHeaderHandling` decides whether it is, as Boot 4.2 does
   (strategy, deprecated strategy, cloud platform), and only to warn once about a loopback or private peer. **Never
   exempt loopback**: behind a misconfigured proxy that switches the limit off for everyone.
+- **The `framework` forwarded-header strategy stops the webservice starting** (`ForwardedHeaderHandling.refuseFramework`,
+  called where the upload filter is built). Spring's `ForwardedHeaderFilter` takes the leftmost `Forwarded` or
+  `X-Forwarded-For` value and checks no peer, so a client could choose its address behind the documented nginx block
+  too. Only `web-server`, Tomcat's `RemoteIpValve`, which believes the header only from internal proxies, is safe.
+  `UploadLimitWiringTest` starts the real configuration under both properties.
 - **One `UploadAdmission` document per admitted upload, with a one-hour TTL from `@Indexed(expireAfter = "1h")`**, which
   `UploadAdmissionIndexTest` holds equal to `UploadLimiter.WINDOW`. The TTL is housekeeping only: every count filters
   by time itself, strictly after `now - WINDOW`, so an upload exactly an hour old no longer counts. Admission times are

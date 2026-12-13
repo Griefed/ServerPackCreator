@@ -1179,6 +1179,12 @@ Tomcat then trusts proxies on loopback and private addresses: `server.tomcat.rem
 `fc00::/7` and `fe80::/10`. A proxy on any other address has to be added there. On a cloud platform Spring Boot
 detects, such as Kubernetes, the handling is already on.
 
+The webservice does not start with `server.request.header.forwarded.strategy=framework`, nor with the older
+`server.forward-headers-strategy=framework`, and its log says why. That strategy reads the client's address from the
+first `Forwarded` or `X-Forwarded-For` value without asking whether a proxy set it, so every client could choose the
+address its uploads count against, escape a ban or the blacklist, or claim a whitelisted address, even behind a proxy
+that replaces `X-Forwarded-For`.
+
 **The proxy has to replace the `X-Forwarded-For` header a client sends, not pass it on.** Tomcat believes what a trusted
 proxy puts there, so a header passed through lets any user choose the address their uploads count against, or get
 another address banned. nginx passes the client's header on unchanged unless told otherwise. Where users connect to

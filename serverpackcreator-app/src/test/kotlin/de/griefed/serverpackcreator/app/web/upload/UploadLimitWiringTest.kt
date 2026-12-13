@@ -26,6 +26,7 @@ import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
 import de.griefed.serverpackcreator.app.web.shippedProperties
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -141,6 +142,33 @@ class UploadLimitWiringTest {
                 assertTrue(bans.blacklisted(blacklisted), blacklisted)
             }
             assertFalse(bans.whitelisted("203.0.113.7") || bans.blacklisted("203.0.113.7"))
+        }
+    }
+
+    /**
+     * Spring's `framework` strategy takes the client's address from a header the client may send itself, so the
+     * webservice refuses to start with it, under the strategy property and under the deprecated one it replaced, and the
+     * refusal names the property and the strategy to use instead.
+     */
+    @Test
+    fun theFrameworkForwardedHeaderStrategyStopsTheStart() {
+        for (key in listOf(ForwardedHeaderHandling.STRATEGY_KEY, ForwardedHeaderHandling.DEPRECATED_STRATEGY_KEY)) {
+            val failure = assertThrows(Exception::class.java, { start("--$key=framework").close() }, "$key=framework started")
+            val reasons = generateSequence<Throwable>(failure) { it.cause }.map { it.message.orEmpty() }.toList()
+            assertTrue(reasons.any { it.contains(key) && it.contains("web-server") }, "$key: $reasons")
+        }
+    }
+
+    /** The strategy HELP.md documents behind a reverse proxy, its deprecated spelling, and none at all, still start. */
+    @Test
+    fun theWebServerStrategyAndNoStrategyStillStart() {
+        val safe = listOf(
+            "--${ForwardedHeaderHandling.STRATEGY_KEY}=web-server",
+            "--${ForwardedHeaderHandling.STRATEGY_KEY}=none",
+            "--${ForwardedHeaderHandling.DEPRECATED_STRATEGY_KEY}=native"
+        )
+        for (argument in safe) {
+            start(argument).use { context -> assertTrue(context.isActive, "$argument did not start") }
         }
     }
 }

@@ -60,7 +60,10 @@ class UploadLimitConfiguration {
         return UploadBans(settings.banUploaderIp, store, Clock.systemUTC(), addresses)
     }
 
-    /** The registration, with the filter's order and a pattern that covers every request. */
+    /**
+     * The registration, with the filter's order and a pattern that covers every request. Refused under the `framework`
+     * forwarded-header strategy, which would let each client choose the address the filter judges.
+     */
     @Bean
     fun uploadLimitFilter(
         limiter: UploadLimiter,
@@ -68,6 +71,7 @@ class UploadLimitConfiguration {
         environment: Environment,
         objectMapper: ObjectMapper
     ): FilterRegistrationBean<UploadLimitFilter> {
+        ForwardedHeaderHandling.refuseFramework(environment)
         val filter = UploadLimitFilter(limiter, bans, ForwardedHeaderHandling.isOn(environment), objectMapper)
         val registration = FilterRegistrationBean(filter)
         registration.order = UploadLimitFilter.ORDER
