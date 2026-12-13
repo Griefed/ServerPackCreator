@@ -23,7 +23,6 @@ import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.config.ConfigurationHandler
 import de.griefed.serverpackcreator.api.config.ModpackSource
 import de.griefed.serverpackcreator.api.config.PackConfig
-import de.griefed.serverpackcreator.api.utilities.common.deleteQuietly
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackRepository
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
@@ -85,7 +84,7 @@ class ModPackService @Autowired constructor(
      * The already-stored modpack whose contents hash to [sha256], if there is one.
      *
      * This is how a re-upload is recognised, so it runs on every upload. Extracted from
-     * [saveUploadedFile] to be testable on its own — that method also wants GridFS, a storage system
+     * [saveLandedUpload] to be testable on its own — that method also wants GridFS, a storage system
      * and the API's ConfigurationHandler, none of which duplicate-detection depends on.
      */
     fun existingUploadOf(sha256: String?): Optional<ModPack> =
@@ -99,36 +98,31 @@ class ModPackService @Autowired constructor(
         }
 
     /**
-     * Store the multipart-file to disk. If a match in SHA256 hashes is found, a [StorageException] is thrown to prevent
-     * duplicates and save storage.
-     *
-     * @author Griefed
+     * Land [file] in [directory] under a landing copy's name, as [saveLandedUpload] takes it; empty when it cannot be
+     * written.
+     */
+    fun landUpload(file: MultipartFile, directory: Path): Optional<File> = storage.land(file, directory)
+
+    /**
+     * Validate, de-duplicate and commit an upload already on disk under a landing copy's name, as [StorageSystem.land]
+     * writes one. The caller owns [landed] and deletes it.
      */
     @Throws(StorageException::class)
-    fun saveUploadedFile(file: MultipartFile): ModPack {
-        val landed = storage.land(file).orElseThrow {
+    fun saveLandedUpload(landed: File): ModPack {
+        rejectIfInvalid(landed)
+        rejectIfDuplicate(storage.sha256Of(landed))
+
+        val savedFile = storage.store(landed).orElseThrow {
             StorageException("The modpack you uploaded could not be stored. Please try again.")
         }
-        try {
-            rejectIfInvalid(landed)
-            rejectIfDuplicate(storage.sha256Of(landed))
-
-            val savedFile = storage.store(landed).orElseThrow {
-                StorageException("The modpack you uploaded could not be stored. Please try again.")
-            }
-            val modpack = ModPack()
-            modpack.status = ModPackStatus.QUEUED
-            modpack.source = ModpackSource.ZIP
-            modpack.fileID = savedFile.id
-            modpack.sha256 = savedFile.sha256
-            modpack.name = savedFile.originalName
-            modpack.size = savedFile.size
-            return modpackRepository.save(modpack)
-        } finally {
-            // Always, including on the accepted path: the landing copy is a second full copy of the
-            // archive, and leaving it made every upload wait on the 00:30 sweep to halve its own cost.
-            landed.deleteQuietly()
-        }
+        val modpack = ModPack()
+        modpack.status = ModPackStatus.QUEUED
+        modpack.source = ModpackSource.ZIP
+        modpack.fileID = savedFile.id
+        modpack.sha256 = savedFile.sha256
+        modpack.name = savedFile.originalName
+        modpack.size = savedFile.size
+        return modpackRepository.save(modpack)
     }
 
     /** Refuse an archive that is not a usable modpack, naming what was wrong with it. */

@@ -5,7 +5,9 @@ import de.griefed.serverpackcreator.api.config.ModpackSource
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
+import de.griefed.serverpackcreator.app.web.modpack.UploadProgress
 import de.griefed.serverpackcreator.app.web.modpack.UploadRejection
+import de.griefed.serverpackcreator.app.web.modpack.UploadState
 import de.griefed.serverpackcreator.app.web.modpack.ZipResponse
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
@@ -161,6 +163,22 @@ internal class ResponseShapesTest {
     fun zipResponseWithoutARefusal() = assertShape(
         "ZipResponseWithoutARefusal",
         ZipResponse("Queued", true, "mp1", "rc1", null, ModPackStatus.QUEUED)
+    )
+
+    @Test
+    fun uploadProgress() = assertShape(
+        "UploadProgress",
+        UploadProgress(
+            "0b5c3a1e-0000-4000-8000-000000000000", UploadState.STORED,
+            ZipResponse("Stored.", true, "mp1", "rc1", null, ModPackStatus.QUEUED)
+        )
+    )
+
+    /** A scanning upload has no answer yet, and says so with an explicit `null`. */
+    @Test
+    fun uploadProgressWhileScanning() = assertShape(
+        "UploadProgressWhileScanning",
+        UploadProgress("0b5c3a1e-0000-4000-8000-000000000000", UploadState.SCANNING, null)
     )
 
     @Test

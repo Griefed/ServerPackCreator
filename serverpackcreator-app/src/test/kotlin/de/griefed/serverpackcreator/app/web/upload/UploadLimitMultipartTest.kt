@@ -20,18 +20,16 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
-import de.griefed.serverpackcreator.app.web.scan.admittingScreening
+import de.griefed.serverpackcreator.app.web.scan.UploadIntake
 import com.fasterxml.jackson.databind.ObjectMapper
-import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
-import de.griefed.serverpackcreator.app.web.modpack.ModPack
+import de.griefed.serverpackcreator.app.web.modpack.UploadProgress
+import de.griefed.serverpackcreator.app.web.modpack.UploadState
 import de.griefed.serverpackcreator.app.web.modpack.ModPackController
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
-import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
 import io.mockk.every
-import io.mockk.justRun
 import io.mockk.mockk
 import jakarta.servlet.http.HttpServletRequest
 import org.junit.jupiter.api.AfterEach
@@ -39,6 +37,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.ResponseEntity
 import org.springframework.mock.web.MockPart
 import org.springframework.mock.web.MockServletContext
 import org.springframework.test.web.servlet.MockMvc
@@ -84,6 +83,7 @@ class UploadLimitMultipartTest {
     private val modpackService: ModPackService = mockk()
     private val runConfigurationService: RunConfigurationService = mockk()
     private val taskExecutionService: TaskExecutionServiceImpl = mockk()
+    private val uploadIntake: UploadIntake = mockk()
     private val clock = MutableClock(on27th("11:55:00"))
     private val store = InMemoryAdmissionStore()
     private val context = GenericWebApplicationContext(MockServletContext())
@@ -93,7 +93,7 @@ class UploadLimitMultipartTest {
         context.registerBean(DispatcherServlet.MULTIPART_RESOLVER_BEAN_NAME, MultipartResolver::class.java, Supplier { resolver })
         context.registerBean(ModPackController::class.java, Supplier {
             ModPackController(
-                modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), admittingScreening()
+                modpackService, runConfigurationService, taskExecutionService, MaintenanceGate(), uploadIntake
             )
         })
         context.refresh()
@@ -110,10 +110,8 @@ class UploadLimitMultipartTest {
     }
 
     private fun acceptEveryUpload() {
-        every { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) } returns
-                RunConfiguration().apply { assignEntityId(this, "rc") }
-        every { modpackService.saveUploadedFile(any()) } returns ModPack().apply { assignEntityId(this, "mp") }
-        justRun { taskExecutionService.submitTaskInQueue(any()) }
+        every { uploadIntake.accept(any(), any(), any()) } returns
+                ResponseEntity.accepted().body(UploadProgress("u1", UploadState.SCANNING, null))
     }
 
     /** An upload as a browser sends it: a multipart body the servlet container has not parsed yet. */
@@ -135,7 +133,7 @@ class UploadLimitMultipartTest {
     fun aRefusedUploadNeverReachesTheMultipartResolver() {
         acceptEveryUpload()
         val admitted = mockMvc.perform(rawUpload()).andReturn().response
-        assertEquals(200, admitted.status, admitted.contentAsString)
+        assertEquals(202, admitted.status, admitted.contentAsString)
         assertEquals(1, resolver.resolved.get(), "the admitted upload never reached the resolver, so this proves nothing")
 
         val refused = mockMvc.perform(rawUpload()).andReturn().response

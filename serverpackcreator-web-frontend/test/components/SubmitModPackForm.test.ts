@@ -44,6 +44,14 @@ vi.mock('@/boot/axios', () => ({
  * component lacked when it was migrated to TypeScript. Mounts the real SFC against a mocked axios
  * boot-module and exercises its methods through the component instance.
  */
+/** The allowance the mocked server answers with: five of five uploads left. */
+const fullAllowance = { enabled: true, limit: 5, remaining: 5, resetsAt: null, retryAfterSeconds: null }
+
+/** The server's answer to an upload it took: 202 with the id its status is followed by. */
+function accepted(uploadId: string) {
+  return { status: 202, data: { uploadId, state: 'SCANNING', answer: null } }
+}
+
 describe('SubmitModPackForm', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -54,6 +62,30 @@ describe('SubmitModPackForm', () => {
     const wrapper = mount(SubmitModPackForm)
     await flushPromises() // let setup()/mounted() axios promises settle before assertions
     return wrapper
+  }
+
+  /**
+   * Submits an upload the server accepts and whose status, the first time it is asked, has ended in [state] with
+   * [answer]; returns what the page told the user.
+   */
+  async function endedWith(state: string, answer: Record<string, unknown>) {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted('u-1'))
+    vi.mocked(modpacks.get).mockImplementation((url?: string) => Promise.resolve({
+      data: url === 'upload/u-1'
+        ? {
+            uploadId: 'u-1', state, answer: {
+              success: false, modPackId: null, runConfigId: null, serverPackId: null, status: 'ERROR', ...answer
+            }
+          }
+        : url === 'upload/allowance' ? fullAllowance : []
+    }))
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+    const messages = notify.mock.calls.map(([options]) => String((options as { message?: unknown }).message))
+    return { wrapper, messages }
   }
 
   /**
@@ -202,21 +234,69 @@ describe('SubmitModPackForm', () => {
     expect(wrapper.vm.progress).toBe(0)
   })
 
-  it('reports the message of an upload the server refused, naming the modpack it matched', async () => {
+  it('reports the message of an upload that ended refused, naming the modpack it matched', async () => {
+    const { messages } = await endedWith('REFUSED', { message: 'Modpack already exists.', modPackId: 'mp-1' })
+
+    expect(messages).toContain('Upload failed: Modpack already exists. See Modpack ID: mp-1')
+  })
+
+  it('follows an accepted upload while it is scanned, and names its ids once it is stored', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { modpacks } = await import('@/boot/axios')
+      vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted('u-2'))
+      let asked = 0
+      vi.mocked(modpacks.get).mockImplementation((url?: string) => {
+        if (url !== 'upload/u-2') {
+          return Promise.resolve({ data: url === 'upload/allowance' ? fullAllowance : [] })
+        }
+        asked++
+        return Promise.resolve({
+          data: asked < 2
+            ? { uploadId: 'u-2', state: 'SCANNING', answer: null }
+            : {
+                uploadId: 'u-2', state: 'STORED', answer: {
+                  message: 'File is being stored and will be queued for checks.', success: true, modPackId: 'mp-2',
+                  runConfigId: 'rc-2', serverPackId: null, status: 'QUEUED'
+                }
+              }
+        })
+      })
+      const wrapper = await mountForm()
+      const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+
+      await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+      await flushPromises()
+
+      expect(asked, 'the status was not asked once the upload was accepted').toBe(1)
+      expect(wrapper.vm.uploading, 'the form stopped waiting while the upload was still scanned').toBe(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(asked).toBe(2)
+      expect(notify).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('ModPack ID: mp-2') })
+      )
+      expect(wrapper.vm.uploading).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says so when the server no longer knows an accepted upload', async () => {
     const { modpacks } = await import('@/boot/axios')
-    vi.mocked(modpacks.postForm).mockRejectedValueOnce({
-      message: 'Request failed with status code 400',
-      response: { status: 400, data: { message: 'Modpack already exists.', modPackId: 'mp-1', runConfigId: null } }
-    })
+    vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted('u-3'))
+    vi.mocked(modpacks.get).mockImplementation((url?: string) => url === 'upload/u-3'
+      ? Promise.reject({ message: 'Request failed with status code 404', response: { status: 404, data: '' } })
+      : Promise.resolve({ data: url === 'upload/allowance' ? fullAllowance : [] }))
     const wrapper = await mountForm()
     const notify = vi.spyOn(wrapper.vm.$q, 'notify')
 
     await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
     await flushPromises()
 
-    expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'Upload failed: Modpack already exists. See Modpack ID: mp-1' })
-    )
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'The server no longer knows this upload, perhaps because it restarted. Please upload it again.'
+    }))
+    expect(wrapper.vm.uploading).toBe(false)
   })
 
   // --- upload allowance --------------------------------------------------------------------------
@@ -294,7 +374,7 @@ describe('SubmitModPackForm', () => {
 
   // --- the virus scan ----------------------------------------------------------------------------
 
-  /** Submits an upload the server refuses with [status] and [data], and returns what the page told the user. */
+  /** Submits an upload the server refuses at once with [status] and [data], and returns what the page told the user. */
   async function refusedWith(status: number, data: Record<string, unknown>) {
     const { modpacks } = await import('@/boot/axios')
     vi.mocked(modpacks.postForm).mockRejectedValueOnce({
@@ -315,7 +395,7 @@ describe('SubmitModPackForm', () => {
   it('a threat that paused the address says so, until when, and takes the upload off offer', async () => {
     const until = '2027-03-28T12:00:00Z'
 
-    const { wrapper, messages } = await refusedWith(422, {
+    const { wrapper, messages } = await endedWith('REFUSED', {
       message: 'The upload was discarded on security grounds.', rejection: 'THREAT', bannedUntil: until
     })
 
@@ -327,7 +407,7 @@ describe('SubmitModPackForm', () => {
   })
 
   it('a threat that paused nothing claims no pause', async () => {
-    const { messages } = await refusedWith(422, {
+    const { messages } = await endedWith('REFUSED', {
       message: 'The upload was discarded on security grounds.', rejection: 'THREAT'
     })
 
@@ -337,14 +417,14 @@ describe('SubmitModPackForm', () => {
   })
 
   it('an archive the scanner could not check in full is explained and refused without a pause', async () => {
-    const { messages } = await refusedWith(422, { message: 'Not scannable.', rejection: 'NOT_SCANNABLE' })
+    const { messages } = await endedWith('REFUSED', { message: 'Not scannable.', rejection: 'NOT_SCANNABLE' })
 
     expect(messages.join(' ')).toContain('could not check this archive in full')
     expect(uploadAllowanceStore().banned).toBe(false)
   })
 
   it('a scanner that gave no answer accuses nobody', async () => {
-    const { messages } = await refusedWith(503, {
+    const { messages } = await endedWith('REFUSED', {
       message: 'The virus scanner is not available right now.', rejection: 'SCANNER_UNAVAILABLE', retryAfterSeconds: 60
     })
 
