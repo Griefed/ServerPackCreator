@@ -26,7 +26,9 @@ import de.griefed.serverpackcreator.api.utilities.common.Utilities
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import java.io.File
 import java.io.IOException
+import java.net.MalformedURLException
 import java.net.URI
+import java.net.URISyntaxException
 import java.util.*
 
 /**
@@ -306,16 +308,7 @@ class ModpackManifestParser(
         //even Fabric, Quilt, and NeoForge have the modloader version under this JSON tag
         packConfig.modloaderVersion = base.get("forgeVersion").asText()
         packConfig.minecraftVersion = base.get("minecraftVersion").asText()
-        val urlPath = arrayOf("installedModpack", "thumbnailUrl")
-        val namePath = arrayOf("name")
-        try {
-            getAndSetIcon(json, packConfig, urlPath, namePath)
-        } catch (_: NullPointerException) {
-            // The manifest declares no icon URL/name, so there is no icon to download; leave the
-            // server-icon path unset and continue parsing the rest of the manifest.
-        } catch (ex: Exception) {
-            log.error("Error acquiring icon.", ex)
-        }
+        packConfig.modpackIconUrl = nestedTextOrNull(json, "installedModpack", "thumbnailUrl")
         packConfig.name = packConfig.modpackJson!!.get("name").asText()
         packConfig.projectID = packConfig.modpackJson!!.get("projectID").asText()
         packConfig.versionID = packConfig.modpackJson!!.get("fileID").asText()
@@ -381,16 +374,7 @@ class ModpackManifestParser(
         val loaderVersion = launcher.get("loaderVersion")
         packConfig.modloader = loaderVersion.get("type").asText()
         packConfig.modloaderVersion = loaderVersion.get("version").asText()
-        val urlPath = arrayOf("launcher", "curseForgeProject", "logo", "thumbnailUrl")
-        val namePath = arrayOf("launcher", "name")
-        try {
-            getAndSetIcon(json, packConfig, urlPath, namePath)
-        } catch (_: NullPointerException) {
-            // The manifest declares no icon URL/name, so there is no icon to download; leave the
-            // server-icon path unset and continue parsing the rest of the manifest.
-        } catch (ex: Exception) {
-            log.error("Error acquiring icon.", ex)
-        }
+        packConfig.modpackIconUrl = nestedTextOrNull(json, "launcher", "curseForgeProject", "logo", "thumbnailUrl")
         packConfig.name = packConfig.modpackJson!!.get("launcher").get("name").asText()
         try {
             packConfig.projectID = packConfig.modpackJson!!.get("launcher").get("curseForgeProject").get("id").asText()
@@ -401,14 +385,48 @@ class ModpackManifestParser(
         }
     }
 
-    @Throws(NullPointerException::class)
-    private fun getAndSetIcon(json: JsonNode, packConfig: PackConfig, urlPath: Array<String>, namePath: Array<String>) {
-        val iconUrl = URI(utilities.jsonUtilities.getNestedText(json, *urlPath)).toURL()
-        val iconName = utilities.jsonUtilities.getNestedText(json, *namePath) + ".png"
-        val iconFile = File(apiProperties.iconsDirectory.absolutePath, iconName)
-        if (utilities.webUtilities.downloadFile(iconFile, iconUrl)) {
-            packConfig.serverIconPath = iconFile.absolutePath
+    /**
+     * Downloads the icon [PackConfig.modpackIconUrl] names into the icons directory, named after the modpack, and
+     * points [PackConfig.serverIconPath] at it. `false`, changing nothing, when the manifest named no icon or no usable
+     * name (absent, blank, or ending in a separator), named an icon that is not served over http or https, or the
+     * download failed. Both the URL and the name come from the
+     * manifest, so the icon's file keeps only the name's last part and lands in the icons directory whatever it holds.
+     */
+    fun downloadModpackIcon(packConfig: PackConfig): Boolean {
+        val iconUrl = packConfig.modpackIconUrl ?: return false
+        val iconFileName = File("${packConfig.name ?: return false}.png").name
+        if (iconFileName.removeSuffix(".png").isBlank()) return false
+        val icon = File(apiProperties.iconsDirectory.absolutePath, iconFileName)
+        val downloaded = try {
+            val uri = URI(iconUrl)
+            if (uri.scheme?.lowercase() in setOf("http", "https")) {
+                utilities.webUtilities.downloadFile(icon, uri.toURL())
+            } else {
+                log.warn("Not downloading the modpack icon $iconUrl: only http and https are fetched.")
+                false
+            }
+        } catch (ex: URISyntaxException) {
+            log.error("The modpack icon's URL $iconUrl is malformed.", ex)
+            false
+        } catch (ex: MalformedURLException) {
+            log.error("The modpack icon's URL $iconUrl is malformed.", ex)
+            false
+        } catch (ex: IllegalArgumentException) {
+            log.error("The modpack icon's URL $iconUrl is not absolute.", ex)
+            false
         }
+        if (downloaded) {
+            packConfig.serverIconPath = icon.absolutePath
+        }
+        return downloaded
+    }
+
+    /** The text at [path] in [json], or `null` when the manifest has no element there. */
+    private fun nestedTextOrNull(json: JsonNode, vararg path: String): String? = try {
+        utilities.jsonUtilities.getNestedText(json, *path)
+    } catch (_: NullPointerException) {
+        // getNestedText reports an absent element this way; a manifest that names no icon is not an error.
+        null
     }
 
     /**
