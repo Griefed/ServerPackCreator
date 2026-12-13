@@ -42,27 +42,22 @@ class FileUtilitiesTest internal constructor() {
     }
 
     /**
-     * Pins that `unzipArchive` declares no checked exception to Java.
+     * Pins that `unzipArchive` declares the `IOException` it throws to Java.
      *
-     * It briefly carried `@Throws(IOException::class)`, which Kotlin callers cannot notice — Kotlin has no
-     * checked exceptions — while `javap` showed it emitting
-     * `throws java.io.IOException`, so every existing **Java** caller of this published method stopped
-     * compiling. That is a source-incompatible change inside a major version, and nothing in the suite
-     * saw it: the behaviour the annotation was added for (letting an extraction failure surface) works
-     * without it, so every functional guard stayed green.
+     * Kotlin propagates a failed extraction either way. Without the declaration a Java caller is not told that
+     * extracting can fail, and cannot catch `IOException` around the call without catching `Exception`, because
+     * javac rejects a catch of a checked exception nothing in the block declares.
      *
-     * Asserted through reflection rather than by reading the source, because the annotation is exactly the
-     * kind of thing that gets re-added as a tidy-up.
+     * Asserted through reflection, because the compiled signature is what a Java caller compiles against.
      */
     @Test
-    fun unzipArchiveDeclaresNoCheckedExceptionToJavaCallers() {
+    fun unzipArchiveDeclaresTheIOExceptionItThrowsToJavaCallers() {
         val method = FileUtilities.Companion::class.java
             .getMethod("unzipArchive", String::class.java, String::class.java)
 
         Assertions.assertArrayEquals(
-            emptyArray<Class<*>>(), method.exceptionTypes,
-            "unzipArchive declares ${method.exceptionTypes.map { it.simpleName }} to Java; a checked " +
-                    "exception here breaks every existing Java caller of a published method"
+            arrayOf<Class<*>>(IOException::class.java), method.exceptionTypes,
+            "unzipArchive declares ${method.exceptionTypes.map { it.simpleName }} to Java"
         )
     }
 }

@@ -391,7 +391,7 @@ class InclusionsEditor(
      */
     fun destinationWasEdited() {
         if (inclusionList.model.size > 0 && !inclusionList.isSelectionEmpty) {
-            if (StringUtilities.checkForInvalidPathCharacters(destination.text)) {
+            if (!StringUtilities.containsInvalidPathCharacters(destination.text)) {
                 inclusionList.selectedValue.destination = destination.text
                 destinationIcon.info()
                 inclusionList.updateUI()
