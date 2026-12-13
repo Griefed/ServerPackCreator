@@ -32,6 +32,11 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
+import org.springframework.data.mongodb.core.FindAndModifyOptions
+import org.springframework.data.mongodb.core.MongoOperations
+import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
 import org.springframework.data.mongodb.gridfs.GridFsOperations
 import org.springframework.data.mongodb.gridfs.GridFsTemplate
 import org.springframework.stereotype.Service
@@ -51,6 +56,7 @@ class ModPackService @Autowired constructor(
     private val configurationHandler: ConfigurationHandler,
     private val modPackDownloadRepository: ModPackDownloadRepository,
     private val serverPackRepository: ServerPackRepository,
+    private val mongoOperations: MongoOperations,
     gridFsTemplate: GridFsTemplate,
     gridFsOperations: GridFsOperations,
     apiProperties: ApiProperties,
@@ -63,21 +69,17 @@ class ModPackService @Autowired constructor(
     )
 
     /**
-     * Increment the download counter for a given modpack entry in the database identified by the
-     * database id.
-     *
-     * @author Griefed
+     * Count one download of [modPack] and record it, answering the counted modpack; empty when it is no longer stored.
+     * The count is one atomic increment that never inserts, so concurrent downloads are all counted and a modpack
+     * deleted meanwhile, by a reset say, stays deleted.
      */
     fun updateDownloadStats(modPack: ModPack): Optional<ModPack> {
-        val request = modpackRepository.findById(modPack.id!!)
-        if (request.isPresent) {
-            val pack = request.get()
-            pack.downloads = pack.downloads!! + 1
-            modPackDownloadRepository.save(ModPackDownload(modPack))
-            return Optional.of(modpackRepository.save(pack))
-        } else {
-            return Optional.empty()
-        }
+        val counted = mongoOperations.findAndModify(
+            Query.query(Criteria.where("id").`is`(modPack.id)), Update().inc("downloads", 1),
+            FindAndModifyOptions.options().returnNew(true), ModPack::class.java
+        ) ?: return Optional.empty()
+        modPackDownloadRepository.save(ModPackDownload(counted))
+        return Optional.of(counted)
     }
 
     /**

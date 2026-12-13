@@ -73,7 +73,7 @@ class ModPackUploadStorageTest {
                 ObjectId("651f3c0e9a1b2c3d4e5f6071")
         return ModPackService(
             modpackRepository, configurationHandler, modPackDownloadRepository,
-            serverPackRepository, gridFsTemplate, gridFsOperations, apiProperties
+            serverPackRepository, mockk(), gridFsTemplate, gridFsOperations, apiProperties
         )
     }
 
