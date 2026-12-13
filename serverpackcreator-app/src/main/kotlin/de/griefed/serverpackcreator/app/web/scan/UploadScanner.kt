@@ -19,20 +19,20 @@
  */
 package de.griefed.serverpackcreator.app.web.scan
 
-import org.springframework.web.multipart.MultipartFile
+import org.springframework.core.io.InputStreamSource
 import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
-/** Scans one uploaded file. */
+/** Scans one upload, read from the request's part or from the file it waits in. */
 fun interface FileScanner {
-    /** What scanning [file] found. */
-    fun scan(file: MultipartFile): ScanOutcome
+    /** What scanning [upload] found. */
+    fun scan(upload: InputStreamSource): ScanOutcome
 }
 
 /**
- * Scans an upload with clamd, streaming it from the request's part. At most [maxConcurrent] scans run at once, which
+ * Scans an upload with clamd, streaming it as it is read. At most [maxConcurrent] scans run at once, which
  * must not exceed clamd's `MaxThreads`; a scan that cannot start within [slotWait] is [ScanOutcome.Unavailable].
  */
 class UploadScanner(
@@ -44,7 +44,7 @@ class UploadScanner(
 ) : FileScanner {
     private val slots = Semaphore(maxConcurrent, true)
 
-    override fun scan(file: MultipartFile): ScanOutcome {
+    override fun scan(upload: InputStreamSource): ScanOutcome {
         if (!enabled) {
             return ScanOutcome.Clean
         }
@@ -58,7 +58,7 @@ class UploadScanner(
             return ScanOutcome.Unavailable("all $maxConcurrent scans are busy")
         }
         try {
-            return file.inputStream.use { stream -> ScanOutcome.of(client.scan(stream)) }
+            return upload.inputStream.use { stream -> ScanOutcome.of(client.scan(stream)) }
         } catch (ex: IOException) {
             return ScanOutcome.Unavailable(ex.message ?: ex.javaClass.simpleName)
         } finally {

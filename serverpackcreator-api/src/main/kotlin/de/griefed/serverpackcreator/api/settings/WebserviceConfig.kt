@@ -119,6 +119,12 @@ class WebserviceConfig(private val store: PropertyStore) {
         /** Property-key holding how many uploads are scanned at once, which must not exceed clamd's `MaxThreads`. */
         const val SCAN_CONCURRENCY_KEY = "de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans"
 
+        /**
+         * The most uploads [SCAN_CONCURRENCY_KEY] may scan at once. Each scan is a thread and four more uploads may
+         * wait per scan, so an unbounded count would start that many threads, or overflow the waiting room's size.
+         */
+        const val MAX_SCAN_CONCURRENCY = 64
+
         /** Property-key deciding whether an address that uploaded a threat is barred from uploading for a day. */
         const val BAN_UPLOADER_KEY = "de.griefed.serverpackcreator.spring.security.ban-uploader-ip"
 
@@ -348,10 +354,10 @@ class WebserviceConfig(private val store: PropertyStore) {
             store.setBool(SCAN_FAIL_OPEN_KEY, value)
         }
 
-    /** How many uploads are scanned at once, stored under [SCAN_CONCURRENCY_KEY]. */
+    /** How many uploads are scanned at once, from 1 to [MAX_SCAN_CONCURRENCY], stored under [SCAN_CONCURRENCY_KEY]. */
     var scanMaxConcurrent: Int
         get() = wholeNumber(
-            SCAN_CONCURRENCY_KEY, fallbackScanMaxConcurrent, 1..Int.MAX_VALUE,
+            SCAN_CONCURRENCY_KEY, fallbackScanMaxConcurrent, 1..MAX_SCAN_CONCURRENCY,
             "Scanning $fallbackScanMaxConcurrent uploads at once."
         )
         set(value) {

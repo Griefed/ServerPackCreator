@@ -391,7 +391,11 @@ internal class WebserviceConfigTest {
         }
     }
 
-    /** A port, timeout or scan count outside its range falls back to its default and is reported. */
+    /**
+     * A port, timeout or scan count outside its range falls back to its default and is reported. The scan count's
+     * range ends at 64: each scan is a thread and four more uploads may wait per scan, so a huge count would start
+     * that many threads, or overflow the waiting room's size and stop the application from starting.
+     */
     @Test
     fun aScanNumberOutsideItsRangeFallsBackAndIsReported() {
         val store = PropertyStore()
@@ -399,7 +403,7 @@ internal class WebserviceConfigTest {
         val cases = listOf(
             Triple(WebserviceConfig.SCAN_PORT_KEY, { webserviceConfig.scanPort }, listOf("0", "65536", "-1", "abc")) to 3310,
             Triple(WebserviceConfig.SCAN_TIMEOUT_KEY, { webserviceConfig.scanTimeoutSeconds }, listOf("0", "-5", "1.5", "x")) to 900,
-            Triple(WebserviceConfig.SCAN_CONCURRENCY_KEY, { webserviceConfig.scanMaxConcurrent }, listOf("0", "-1", "ten")) to 10
+            Triple(WebserviceConfig.SCAN_CONCURRENCY_KEY, { webserviceConfig.scanMaxConcurrent }, listOf("0", "-1", "ten", "65", "1000000000")) to 10
         )
         for ((case, fallback) in cases) {
             val (key, read, invalid) = case
@@ -413,7 +417,9 @@ internal class WebserviceConfigTest {
         warnings.clear()
         store.define(WebserviceConfig.SCAN_PORT_KEY, "65535")
         Assertions.assertEquals(65535, webserviceConfig.scanPort)
-        Assertions.assertTrue(warnings.isEmpty(), "a valid port was reported")
+        store.define(WebserviceConfig.SCAN_CONCURRENCY_KEY, "64")
+        Assertions.assertEquals(64, webserviceConfig.scanMaxConcurrent)
+        Assertions.assertTrue(warnings.isEmpty(), "a valid port or scan count was reported")
     }
 
     /** A blank host means the default one, not an empty name nothing can connect to. */

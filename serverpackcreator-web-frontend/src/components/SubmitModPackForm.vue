@@ -209,6 +209,10 @@
                    :loading="uploading"/>
           </q-item-section>
         </q-item>
+
+        <q-item v-if="scanning">
+          <q-item-section class="text-caption">{{ $t('upload.scanning') }}</q-item-section>
+        </q-item>
       </q-form>
     </q-tab-panel>
 
@@ -559,7 +563,13 @@ import {uploadAllowanceStore} from '@/stores/upload-allowance-store';
 import {formatInstant} from '@/utils/format';
 import UploadAllowanceNotice from '@/components/UploadAllowanceNotice.vue';
 import {date, useQuasar, type QRejectedEntry} from 'quasar';
-import type {ModPack, RunConfiguration} from '@/types/api';
+import type {ModPack, RunConfiguration, UploadAnswer, UploadProgress} from '@/types/api';
+
+/** How often an accepted upload's status is asked while it is scanned. */
+const UPLOAD_FOLLOW_INTERVAL_MS = 3000;
+
+/** How many status polls in a row may fail before the page stops asking and says the upload's state is unknown. */
+const UPLOAD_FOLLOW_MAX_FAILURES = 5;
 
 export default defineComponent({
   name: 'SubmitModPackForm',
@@ -605,6 +615,9 @@ export default defineComponent({
     const submitResult = ref([]);
     const progress = ref(0);
     const uploading = ref(false);
+    const scanning = ref(false);
+    // Not reactive: the pending pause, the request in flight and whether the form has gone are read only by the poll.
+    const follow: {timer?: ReturnType<typeof setTimeout>, request?: AbortController, ended: boolean} = {ended: false};
     const modPackID = ref<string | number>(0);
     const runConfigID = ref<string | number>(0);
     const tab = ref('upload');
@@ -640,6 +653,8 @@ export default defineComponent({
       submitResult,
       progress,
       uploading,
+      scanning,
+      follow,
       modPackID,
       runConfigID,
       tab,
@@ -744,38 +759,107 @@ export default defineComponent({
           this.progress = progressEvent.loaded / (progressEvent.total ? progressEvent.total : progressEvent.loaded)
         }
       }).then(response => {
-        this.$q.notify({
-          timeout: 5000,
-          progress: true,
-          position: 'center',
-          icon: 'check',
-          color: 'positive',
-          message: response.data.message + '  ModPack ID: ' + response.data.modPackId + '. RunConfiguration ID: ' + response.data.runConfigId
-        });
-        this.progress = 0;
-        this.resetForm();
-        this.delayedRegenPrep(response.data.modPackId, response.data.runConfigId);
-        void this.allowance.refresh();
+        this.followUpload((response.data as UploadProgress).uploadId);
       }).catch(error => {
         // A failure without a response (a network error, or a connection the server closed before
         // answering) has no `response`, so every read of the body goes through it optionally.
-        const body = error.response?.data;
-        const suffix = body?.modPackId == null ? '' : ' See Modpack ID: ' + body.modPackId;
-        this.$q.notify({
-          timeout: 10000,
-          progress: true,
-          position: 'center',
-          icon: 'error',
-          color: 'negative',
-          message: this.answerRefusal(body) ?? 'Upload failed: ' + (body?.message ?? error.message) + suffix
-        });
-        this.progress = 0;
-        this.resetForm();
-        if (body?.modPackId != null && body?.runConfigId != null) {
-          this.delayedRegenPrep(body.modPackId, body.runConfigId);
-          this.tab = 'regeneration';
-        }
+        this.uploadRefused(error.response?.data, error.message);
       })
+    },
+    /**
+     * Asks where the accepted upload [uploadId] stands, again after a pause while it is scanned, and once it has ended
+     * reports its answer as the upload's own. The server forgets an upload an hour after it ended, or when it restarts.
+     * A poll that fails says nothing about the upload, which the server goes on with: it is asked again, up to
+     * [UPLOAD_FOLLOW_MAX_FAILURES] failures in a row, and only a 404 says the server no longer knows it.
+     */
+    followUpload(uploadId: string, failures = 0) {
+      this.scanning = true;
+      const request = new AbortController();
+      this.follow.request = request;
+      modpacks.get('upload/' + uploadId, {signal: request.signal}).then(response => {
+        if (this.follow.ended) {
+          return;
+        }
+        const progress = response.data as UploadProgress;
+        if (progress.state === 'SCANNING') {
+          this.followAgain(uploadId, 0);
+          return;
+        }
+        this.scanning = false;
+        if (progress.state === 'STORED' && progress.answer) {
+          this.uploadStored(progress.answer);
+        } else {
+          this.uploadRefused(progress.answer ?? undefined, 'The upload was not accepted.');
+        }
+      }, error => {
+        if (this.follow.ended) {
+          return;
+        }
+        if (error.response?.status === 404) {
+          this.uploadAbandoned('upload.lost');
+        } else if (failures + 1 < UPLOAD_FOLLOW_MAX_FAILURES) {
+          this.followAgain(uploadId, failures + 1);
+        } else {
+          this.uploadAbandoned('upload.statusUnknown');
+        }
+      });
+    },
+    /** Asks for the status of [uploadId] again after the pause, [failures] polls having failed in a row. */
+    followAgain(uploadId: string, failures: number) {
+      this.follow.timer = setTimeout(() => this.followUpload(uploadId, failures), UPLOAD_FOLLOW_INTERVAL_MS);
+    },
+    /** Stops following an upload whose outcome the page cannot learn, tells the user why by [messageKey], and frees the form. */
+    uploadAbandoned(messageKey: string) {
+      this.scanning = false;
+      this.$q.notify({
+        timeout: 10000,
+        progress: true,
+        position: 'center',
+        icon: 'error',
+        color: 'negative',
+        message: this.$t(messageKey)
+      });
+      this.progress = 0;
+      this.resetForm();
+      void this.allowance.refresh();
+    },
+    /** Reports a stored upload, and offers its modpack and run configuration for a regeneration. */
+    uploadStored(answer: UploadAnswer) {
+      this.$q.notify({
+        timeout: 5000,
+        progress: true,
+        position: 'center',
+        icon: 'check',
+        color: 'positive',
+        message: answer.message + '  ModPack ID: ' + answer.modPackId + '. RunConfiguration ID: ' + answer.runConfigId
+      });
+      this.progress = 0;
+      this.resetForm();
+      if (answer.modPackId != null && answer.runConfigId != null) {
+        this.delayedRegenPrep(answer.modPackId, answer.runConfigId);
+      }
+      void this.allowance.refresh();
+    },
+    /**
+     * Reports an upload refused at once or once it had ended, from [body], its answer when there is one, or else from
+     * [fallback], the failure's own message. A duplicate's modpack is offered for a regeneration.
+     */
+    uploadRefused(body: UploadAnswer | undefined, fallback: string) {
+      const suffix = body?.modPackId == null ? '' : ' See Modpack ID: ' + body.modPackId;
+      this.$q.notify({
+        timeout: 10000,
+        progress: true,
+        position: 'center',
+        icon: 'error',
+        color: 'negative',
+        message: this.answerRefusal(body) ?? 'Upload failed: ' + (body?.message ?? fallback) + suffix
+      });
+      this.progress = 0;
+      this.resetForm();
+      if (body?.modPackId != null && body?.runConfigId != null) {
+        this.delayedRegenPrep(body.modPackId, body.runConfigId);
+        this.tab = 'regeneration';
+      }
     },
     /**
      * Takes in what a refused upload's answer says about the allowance, and returns the page's own words for a refusal
@@ -931,6 +1015,11 @@ export default defineComponent({
         message: 'Could not retrieve versions: ' + error
       });
     });
+  },
+  beforeUnmount() {
+    this.follow.ended = true;
+    clearTimeout(this.follow.timer);
+    this.follow.request?.abort();
   }
 });
 </script>

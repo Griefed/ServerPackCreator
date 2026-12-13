@@ -67,6 +67,13 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
 - **The countdown never polls.** It counts against the server's clock (`serverTime` and the offset the store
   measures) and fetches the settings again only at zero, backing off for as long as that fetch fails, whatever the
   failure. A periodic settings fetch would put every open tab on a timer against the backend.
+- **An accepted upload is followed, which is the one poll the page makes.** The upload route answers 202 with an
+  `uploadId` before the virus scan runs; `SubmitModPackForm.followUpload` asks `upload/{id}` every 3 s while the state
+  is `SCANNING`, and hands the ended upload's `answer` to the same success or refusal path a synchronous answer took.
+  Unmounting aborts the request in flight and ends the follow, so a late answer is dropped unreported. A 404 means the
+  server forgot or lost the upload and is reported as one to send again. Any other failed poll is retried at the same
+  interval, and five in a row say the state is unknown: a poll that fails never reports the upload as failed, because
+  the server goes on to store it.
 - **Neither does the upload allowance.** `upload-allowance-store` asks the allowance route when the upload form opens,
   after every upload and after every failure but a 429, whose `retryAfterSeconds` it takes from the body;
   `UploadAllowanceNotice` asks again only once `availableAt` has come. A failure to ask offers the upload, because the

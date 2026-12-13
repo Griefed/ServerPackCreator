@@ -1,9 +1,9 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
-import de.griefed.serverpackcreator.app.web.scan.admittingScreening
 import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
+import de.griefed.serverpackcreator.app.web.scan.UploadIntake
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
@@ -32,9 +32,10 @@ internal class ModPackControllerTest {
     private val runConfigurationService: RunConfigurationService = mockk()
     private val taskExecutionService: TaskExecutionServiceImpl = mockk()
     private val maintenanceGate = MaintenanceGate()
+    private val uploadIntake: UploadIntake = mockk()
     private val mockMvc: MockMvc = MockMvcBuilders
         .standaloneSetup(ModPackController(
-            modpackService, runConfigurationService, taskExecutionService, maintenanceGate, admittingScreening()
+            modpackService, runConfigurationService, taskExecutionService, maintenanceGate, uploadIntake
         ))
         .build()
 
@@ -102,71 +103,7 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("ERROR"))
     }
 
-    /**
-     * Pins the happy upload-path: the file is stored, a task is queued, and the response carries
-     * modpack- and runconfig-IDs with QUEUED-status.
-     */
-    @Test
-    fun uploadWithValidFileQueuesGeneration() {
-        val zipFile = MockMultipartFile("file", "pack.zip", "application/zip", "zipzipzip".toByteArray())
-        val modpack = modPack("modpack1", "pack.zip")
-        every {
-            runConfigurationService.createRunConfig("1.20.1", "Forge", "47.2.0", "", "", "")
-        } returns runConfig("runconfig1")
-        every { modpackService.saveUploadedFile(any()) } returns modpack
-        justRun { taskExecutionService.submitTaskInQueue(any()) }
-        mockMvc.perform(
-            MockMvcRequestBuilders.multipart("/api/v2/modpacks/upload")
-                .file(zipFile)
-                .param("minecraftVersion", "1.20.1")
-                .param("modloader", "Forge")
-                .param("modloaderVersion", "47.2.0")
-                .param("startArgs", "")
-                .param("clientMods", "")
-                .param("whiteListMods", "")
-        )
-            .andExpect(MockMvcResultMatchers.status().isOk)
-            .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(true))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("QUEUED"))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.modPackId").value("modpack1"))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.runConfigId").value("runconfig1"))
-    }
-
-    /**
-     * An upload whose body was still arriving when maintenance began reaches the controller only once maintenance holds
-     * the gate. It is refused there with the same 503 the filter gives, and writes nothing: no run configuration, no
-     * stored archive, no queued task.
-     */
-    @Test
-    fun anUploadReachingTheControllerDuringMaintenanceIsRefusedAndWritesNothing() {
-        every { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) } returns runConfig("rc")
-        every { modpackService.saveUploadedFile(any()) } returns modPack("modpack1", "pack.zip")
-        justRun { taskExecutionService.submitTaskInQueue(any()) }
-
-        maintenanceGate.closeFor(Duration.ofSeconds(1)) {
-            mockMvc.perform(
-                MockMvcRequestBuilders.multipart("/api/v2/modpacks/upload")
-                    .file(MockMultipartFile("file", "pack.zip", "application/zip", "zipzipzip".toByteArray()))
-                    .param("minecraftVersion", "1.20.1")
-                    .param("modloader", "Forge")
-                    .param("modloaderVersion", "47.2.0")
-                    .param("startArgs", "")
-                    .param("clientMods", "")
-                    .param("whiteListMods", "")
-            )
-                .andExpect(MockMvcResultMatchers.status().isServiceUnavailable)
-                .andExpect(MockMvcResultMatchers.header().string("Retry-After", MaintenanceRefusal.RETRY_AFTER_SECONDS.toString()))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(false))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(MaintenanceRefusal.MESSAGE))
-            true
-        }
-
-        verify(exactly = 0) { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) }
-        verify(exactly = 0) { modpackService.saveUploadedFile(any()) }
-        verify(exactly = 0) { taskExecutionService.submitTaskInQueue(any()) }
-    }
-
-    /** The same for a generation request: refused during maintenance, and nothing is queued or created. */
+    /** A generation request is refused during maintenance, and nothing is queued or created. */
     @Test
     fun aGenerationRequestReachingTheControllerDuringMaintenanceIsRefusedAndQueuesNothing() {
         every { modpackService.getModpack("modpack1") } returns Optional.of(modPack("modpack1"))

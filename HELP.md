@@ -989,7 +989,7 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.spring.security.clamav.enabled          | Web-only. `true` or `false`, default `false`. Whether ClamAV scans every upload before it is stored. See [Scanning Uploads](#scanning-uploads). |
 | de.griefed.serverpackcreator.spring.security.clamav.fail-open        | Web-only. `true` or `false`, default `false`. Whether an upload is stored unscanned while clamd cannot be reached, instead of being refused. |
 | de.griefed.serverpackcreator.spring.security.clamav.host             | Web-only. The host clamd listens on, default `localhost`.                                                                              |
-| de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans | Web-only. How many uploads are scanned at once, default `10`. Must not exceed clamd's `MaxThreads`.                              |
+| de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans | Web-only. How many uploads are scanned at once, `1` to `64`, default `10`. Must not exceed clamd's `MaxThreads`.                 |
 | de.griefed.serverpackcreator.spring.security.clamav.port             | Web-only. The TCP port clamd listens on, default `3310`.                                                                               |
 | de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds  | Web-only. How many seconds one scan may take in total, the transfer included, default `900`.                                         |
 | de.griefed.serverpackcreator.spring.security.ip-blacklist            | Web-only. Comma-separated addresses and CIDR ranges that may never upload, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
@@ -1240,7 +1240,7 @@ at a clamd that listens on TCP.
 | `de.griefed.serverpackcreator.spring.security.clamav.port`                   | `3310`      | The TCP port clamd listens on.                                                                              |
 | `de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds`        | `900`       | How long one scan may take in total, the transfer included. Keep it above clamd's `MaxScanTime`.           |
 | `de.griefed.serverpackcreator.spring.security.clamav.fail-open`              | `false`     | `true` stores uploads unscanned while clamd cannot be reached, instead of refusing them.                   |
-| `de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans`   | `10`        | How many uploads are scanned at once. Must not exceed clamd's `MaxThreads`.                                 |
+| `de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans`   | `10`        | How many uploads are scanned at once, `1` to `64`. Must not exceed clamd's `MaxThreads`.                    |
 | `de.griefed.serverpackcreator.spring.security.ban-uploader-ip`               | `true`      | `true` bars an address that uploaded a threat from uploading for 24 hours.                                  |
 
 A switch that is neither `true` nor `false`, and a number outside its range, keep their default and log a warning.
@@ -1249,14 +1249,17 @@ Changes take effect on the next start. In the Docker image, the variables `SPC_S
 `SPC_SECURITY_CLAMAV_FAIL_OPEN`, `SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS` and `SPC_SECURITY_BAN_UPLOADER_IP` set
 them.
 
-Every upload ends in one of four ways:
+An upload is answered at once with `202`, its `uploadId` and a `Location` to follow its status at,
+`GET /api/v2/modpacks/upload/{uploadId}`. The scan runs afterwards, as described under
+[Scans take minutes](#scans-take-minutes), and the upload ends in one of four ways, which its status reports as its
+`state` and its `answer`:
 
-| Outcome                                                                      | Answer                                               | Ban                       |
-|------------------------------------------------------------------------------|------------------------------------------------------|---------------------------|
-| Clean                                                                        | Stored and queued as before                          | No                        |
-| A signature matched                                                          | Discarded, `422`, `rejection` `THREAT`                | Yes, unless switched off  |
-| Not scannable in full: too large, too deep, encrypted, any `Heuristics.*` name | Refused, `422`, `rejection` `NOT_SCANNABLE`           | No                        |
-| clamd gave no answer: refused, timed out, anything else                      | Refused, `503`, `rejection` `SCANNER_UNAVAILABLE`     | No                        |
+| Outcome                                                                      | State and answer                                      | Ban                       |
+|------------------------------------------------------------------------------|-------------------------------------------------------|---------------------------|
+| Clean                                                                        | `STORED`, stored and queued as before                 | No                        |
+| A signature matched                                                          | `REFUSED`, discarded, `rejection` `THREAT`            | Yes, unless switched off  |
+| Not scannable in full: too large, too deep, encrypted, any `Heuristics.*` name | `REFUSED`, `rejection` `NOT_SCANNABLE`                | No                        |
+| clamd gave no answer: refused, timed out, anything else                      | `REFUSED`, `rejection` `SCANNER_UNAVAILABLE`          | No                        |
 
 A threat's answer carries `bannedUntil` only when the address was banned, and never names the signature, which is
 logged with the address at WARN instead. An upload that clamd could not be asked about is never reported as malicious.
@@ -1309,32 +1312,38 @@ modpacks.
 
 ### Scans take minutes
 
-The scan runs while the upload's request waits, and scanning a modpack is slow: one of 214 MiB, 238 jars, took about
-five and a half minutes on one processor core. Larger modpacks take proportionally longer and may run out of
-`MaxScanTime`. While the request waits, the web UI shows the upload as done and being checked.
+Scanning a modpack is slow: one of 214 MiB, 238 jars, took about five and a half minutes on one processor core. Larger
+modpacks take proportionally longer and may run out of `MaxScanTime`. So the upload's request does not wait for its scan.
+ServerPackCreator answers as soon as the upload has arrived and is in its `quarantine` directory, inside its home
+directory, then scans it in the background and stores or refuses it. The web UI shows the upload as being checked and
+says when it was stored, or why it was refused.
 
-**Behind a reverse proxy, the proxy's read timeout has to outlast the scan.** ServerPackCreator sends nothing back until
-the scan is done, and a proxy that stops waiting first answers the browser with an error while the scan is still
-running. By default nginx waits 60 seconds for the answer, then sends `504 Gateway Timeout`. Set its
-`proxy_read_timeout` above `timeout-seconds`, so that ServerPackCreator's own answer arrives first, in the `location`
-that proxies ServerPackCreator:
+As many uploads are scanned at once as `max-concurrent-scans` allows, at most 64, and four times as many may wait their
+turn in the quarantine; a value outside `1` to `64` is reported in the log, and the default of 10 applies instead.
+An upload arriving beyond that is refused at once with `503`, `rejection` `SCANNER_UNAVAILABLE` and a
+`Retry-After` header. What an upload came to stays available for an hour after it ended. A restart loses it, along
+with any scan still running, and empties the quarantine, so such an upload has to be sent again.
+
+**Behind a reverse proxy, the proxy has to accept large uploads, and wait while ServerPackCreator takes one in.** nginx
+refuses a request body over 1 MB by default. It also waits 60 seconds by default for ServerPackCreator's answer, which
+comes once the upload is in the quarantine. For an upload of several gigabytes on a slow disk that can take longer, so
+give it room in the `location` that proxies ServerPackCreator:
 
 ```nginx
 location / {
     proxy_pass http://localhost:8080;
     proxy_set_header X-Forwarded-For $remote_addr;
 
-    # Longer than de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds (900 by default),
-    # with room left for storing the modpack after its scan.
-    proxy_read_timeout 1200s;
+    # Room for ServerPackCreator to put a large upload into its quarantine before it answers.
+    # The virus scan runs afterwards, in the background, so it needs no room here.
+    proxy_read_timeout 300s;
 
     # nginx refuses a request body over 1 MB by default. This matches spring.servlet.multipart.max-request-size.
     client_max_body_size 5000m;
 }
 ```
 
-When you raise `timeout-seconds`, raise `proxy_read_timeout` with it. The `proxy_set_header` line is the one the upload
-limit needs, explained under Limiting Uploads.
+The `proxy_set_header` line is the one the upload limit needs, explained under Limiting Uploads.
 
 ## Whitelisting and Blacklisting Addresses
 

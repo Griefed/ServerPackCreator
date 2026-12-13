@@ -201,10 +201,27 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
 
 ## The virus scan (`web/scan`) and bans
 
-- **`UploadScreening` decides from a scan whether an upload may be stored.** `ModPackController.uploadModPack` calls it
-  after the cheap validation and before the maintenance gate's write section: a scan of a large modpack takes minutes
-  (214 MiB, 238 jars: 323 s on one core), and inside the gate it would hold up a reset.
-  `ModPackControllerScanTest.theScanRunsOutsideTheMaintenanceGate` pins it.
+- **An upload is scanned in the background, never inside its request.** `ModPackController.uploadModPack` checks the
+  form and hands the upload to `UploadIntake`, which lands it in `<home>/quarantine`, answers 202 with an
+  `UploadProgress`, and runs `UploadScreening` and then `UploadCommit` on a worker. A scan of a large modpack takes
+  minutes (214 MiB, 238 jars: 323 s on one core), so it holds neither the request nor the maintenance gate; only
+  `UploadCommit` enters the gate. `UploadIntakeTest.theScanRunsOutsideTheMaintenanceGate` pins it.
+  - **The quarantine is outside the modpacks root on purpose:** the 00:30 file sweep deletes every file there no row
+    names, landing copies included. Each quarantined file belongs to its task, which deletes it in a `finally`
+    whatever the outcome; startup empties the directory (`UploadQuarantine.prepare`), and the reset leaves in-flight
+    files to their tasks. So a landing name is unique (`<millis>-<uuid>-orig-<name>`, the name cut to 150 bytes), a
+    failed landing deletes what it wrote and is answered 500, and a task ends its upload whatever it throws, an
+    `Error` included, before rethrowing: an upload left SCANNING is polled forever and never forgotten.
+  - **The workers are as many as `max-concurrent-scans` (1 to `WebserviceConfig.MAX_SCAN_CONCURRENCY`, 64), with room
+    for four times as many to wait** (`UploadIntakeConfiguration.WAITING_PER_WORKER`). A full queue refuses at once
+    with 503 `SCANNER_UNAVAILABLE`, which bounds the disk waiting uploads hold. The pool is an `Executor` bean, which
+    alone makes Boot drop its `applicationTaskExecutor`; `spring.task.execution.mode=force` in `application.properties`
+    keeps it, and `WebServiceContextTest` checks that both exist.
+  - **What an upload came to lives in memory for an hour after it ended** (`UploadIntake.KEPT`) and is read through
+    `GET /api/v2/modpacks/upload/{uploadId}`. A restart loses it and any scan in flight, so the page reports a 404 as
+    an upload to send again. One instance, like the upload limit. The route's id pattern `[0-9a-f-]+` is what keeps
+    `upload/allowance` from being read as an id; `ModPackUploadRouteTest` pins both.
+- **`UploadScreening` decides from a scan whether an upload may be stored**, and its refusal is the upload's `answer`.
 - **Four outcomes, and a signature is the only threat.** `ScanOutcome.of` reads clamd's reply: a signature is `Threat`,
   any `Heuristics.*` name or clamd's size-limit `ERROR` is `NotScannable`, anything else `Unavailable`. Only a threat
   bans, and fail-open lets only `Unavailable` through. Never report a scanner that failed as a malicious file.
