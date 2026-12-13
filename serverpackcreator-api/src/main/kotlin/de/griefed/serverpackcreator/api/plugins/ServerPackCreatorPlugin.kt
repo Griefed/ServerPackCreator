@@ -59,7 +59,8 @@ abstract class ServerPackCreatorPlugin(val context: PluginContext) : Plugin(), B
     /** The plugin's id. Used as the key its configuration is stored under, so it must be stable across releases. */
     val id: String
 
-    protected val pluginsLog = logger("PluginsLogger")
+    /** Writes `plugins.log`, through the logger [PLUGINS_LOGGER_NAME] names. */
+    protected val pluginsLog = logger(PLUGINS_LOGGER_NAME)
 
     init {
         val classPath = this.javaClass.getResource(this.javaClass.simpleName + ".class")!!.toString()
@@ -104,7 +105,7 @@ abstract class ServerPackCreatorPlugin(val context: PluginContext) : Plugin(), B
     /**
      * This method is called by the application when the plugin is stopped. See [PluginManager.stopPlugin].
      *
-     * If you intend on overwriting this method, make sure to call `super.start()` first.
+     * If you intend on overwriting this method, make sure to call `super.stop()` first.
      *
      * @throws PluginRuntimeException if something goes wrong.
      * @author Griefed
@@ -114,5 +115,13 @@ abstract class ServerPackCreatorPlugin(val context: PluginContext) : Plugin(), B
         super.stop()
         logger.info("Stopped: $name ($id)")
         pluginsLog.info("Stopped: $name ($id)")
+    }
+
+    companion object {
+        /**
+         * The name of the log4j logger every plugin writes through, which ServerPackCreator routes to `plugins.log`.
+         * An extension that is no [ServerPackCreatorPlugin] asks log4j for it by this name.
+         */
+        const val PLUGINS_LOGGER_NAME = "PluginsLogger"
     }
 }
