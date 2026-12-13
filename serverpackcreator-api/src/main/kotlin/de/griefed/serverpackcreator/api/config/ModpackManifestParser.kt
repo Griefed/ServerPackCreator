@@ -387,15 +387,22 @@ class ModpackManifestParser(
 
     /**
      * Downloads the icon [PackConfig.modpackIconUrl] names into the icons directory, named after the modpack, and
-     * points [PackConfig.serverIconPath] at it. `false`, changing nothing, when the manifest named no icon or the
-     * download failed.
+     * points [PackConfig.serverIconPath] at it. `false`, changing nothing, when the manifest named no icon, named one
+     * that is not served over http or https, or the download failed. Both the URL and the name come from the
+     * manifest, so the icon's file keeps only the name's last part and lands in the icons directory whatever it holds.
      */
     fun downloadModpackIcon(packConfig: PackConfig): Boolean {
         val iconUrl = packConfig.modpackIconUrl ?: return false
         val name = packConfig.name ?: return false
-        val icon = File(apiProperties.iconsDirectory.absolutePath, "$name.png")
+        val icon = File(apiProperties.iconsDirectory.absolutePath, File("$name.png").name)
         val downloaded = try {
-            utilities.webUtilities.downloadFile(icon, URI(iconUrl).toURL())
+            val uri = URI(iconUrl)
+            if (uri.scheme?.lowercase() in setOf("http", "https")) {
+                utilities.webUtilities.downloadFile(icon, uri.toURL())
+            } else {
+                log.warn("Not downloading the modpack icon $iconUrl: only http and https are fetched.")
+                false
+            }
         } catch (ex: URISyntaxException) {
             log.error("The modpack icon's URL $iconUrl is malformed.", ex)
             false
