@@ -154,7 +154,7 @@ class MigrationManager(
         migrationMethods.javaClass.declaredMethods
             .filterNot { it.isSynthetic }
             .map { method -> toSemantic(method.name.replace(LAMBDA_SUFFIX, "")) to method }
-            .filter { (version, _) -> isNewer(oldVersion, version) && isOlderOrSame(currentVersion, version) }
+            .filter { (version, _) -> isNewer(oldVersion, version) && versionOrder.compare(version, currentVersion) <= 0 }
             .sortedWith(compareBy(versionOrder) { it.first })
             .map { (_, method) -> method }
 
@@ -229,17 +229,6 @@ class MigrationManager(
     }
 
     /**
-     * Whether [old] is the same version as [checkAgainst], the version currently in use, or older.
-     *
-     * @author Griefed
-     */
-    private fun isOlderOrSame(old: String, checkAgainst: String): Boolean {
-        return oldOrSame(
-            semantics(old), semantics(checkAgainst)
-        )
-    }
-
-    /**
      * Whether the semantic version numbers [checkAgainst] represent a newer version than [old].
      *
      * @author Griefed
@@ -255,60 +244,6 @@ class MigrationManager(
                 checkAgainst[0] == old[0] && checkAgainst[1] > old[1])
                 // Method MAJOR equal, method MINOR equal, method PATCH bigger?
                 || (checkAgainst[0] == old[0] && checkAgainst[1] == old[1] && checkAgainst[2] > old[2])
-    }
-
-    /**
-     * Whether the semantic version numbers [checkAgainst] represent the same version as [old] or an
-     * older one.
-     *
-     * @author Griefed
-     */
-    private fun oldOrSame(old: IntArray, checkAgainst: IntArray): Boolean {
-        return checkAgainst[0] <= old[0] && checkAgainst[1] <= old[1] && checkAgainst[2] <= old[2]
-    }
-
-    /**
-     * Whether [current] is the same version as [checkAgainst] or newer.
-     *
-     * @author Griefed
-     */
-    private fun isNewerOrSame(current: String, checkAgainst: String): Boolean {
-        return newOrSame(semantics(current), semantics(checkAgainst))
-    }
-
-    /**
-     * Whether the semantic version numbers [checkAgainst] represent the same version as [current] or
-     * a newer one.
-     *
-     * @author Griefed
-     */
-    private fun newOrSame(current: IntArray, checkAgainst: IntArray): Boolean {
-        return checkAgainst[0] >= current[0] && checkAgainst[1] >= current[1] && checkAgainst[2] >= current[2]
-    }
-
-    /**
-     * Convert a semantic version to text-based representation.
-     *
-     * @author Griefed
-     */
-    private fun toText(version: String): String {
-        val textVersion = StringBuilder()
-        for (character in version.toCharArray()) {
-            when (character.toString()) {
-                "0" -> textVersion.append("Zero")
-                "1" -> textVersion.append("One")
-                "2" -> textVersion.append("Two")
-                "3" -> textVersion.append("Three")
-                "4" -> textVersion.append("Four")
-                "5" -> textVersion.append("Five")
-                "6" -> textVersion.append("Six")
-                "7" -> textVersion.append("Seven")
-                "8" -> textVersion.append("Eight")
-                "9" -> textVersion.append("Nine")
-                "." -> textVersion.append("Point")
-            }
-        }
-        return textVersion.toString()
     }
 
     /**
