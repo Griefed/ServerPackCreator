@@ -387,4 +387,29 @@ internal class MigrationManagerTest {
             Assertions.assertTrue(manager.migrationMessages.isEmpty())
         }
     }
+
+    /**
+     * Pins that migrations run in version order. As text, 10.0.0 sorts before 9.0.0, so an upgrade from 8.1.1 to
+     * 10.0.0 that needs both must still run 9.0.0's migration first.
+     */
+    @Test
+    fun migrationsRunInVersionOrderAcrossATwoDigitMajor(@TempDir home: File) {
+        File(home, "log4j2.xml").writeText(log4j2XmlWithoutPluginsLogger)
+        val store = PropertyStore()
+        store.define(WebserviceConfig.LEGACY_DATABASE_URI_KEY, "mongodb://dbhost:27017/spcdb")
+        val apiProperties = mockk<ApiProperties>()
+        every { apiProperties.oldVersion() } returns "8.1.1"
+        every { apiProperties.apiVersion } returns "10.0.0"
+        justRun { apiProperties.setOldVersion(any()) }
+        every { apiProperties.webserviceConfig } returns WebserviceConfig(store)
+        every { apiProperties.homeDirectory } returns home
+        val manager = MigrationManager(apiProperties, tomlParser)
+
+        manager.migrate()
+
+        val reported = manager.migrationMessages.map { it.changes().joinToString() }
+        Assertions.assertEquals(2, reported.size, "Reported: $reported")
+        Assertions.assertTrue(reported[0].contains(WebserviceConfig.DATABASE_URI_KEY), "9.0.0 runs first: $reported")
+        Assertions.assertTrue(reported[1].contains("log4j2.xml"), "10.0.0 runs second: $reported")
+    }
 }
