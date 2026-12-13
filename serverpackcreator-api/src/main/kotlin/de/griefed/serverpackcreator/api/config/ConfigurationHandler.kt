@@ -302,7 +302,8 @@ class ConfigurationHandler(
             log.error("No read-permission for ${packConfig.serverPropertiesPath}")
         }
 
-        if (modpack.isDirectory) {
+        // Java 25 reads an empty path as the working directory.
+        if (packConfig.modpackDir.isNotEmpty() && modpack.isDirectory) {
             isDir(packConfig, configCheck)
         } else if (modpack.isFile && modpack.name.endsWith("zip")) {
             packConfig.source = ModpackSource.ZIP

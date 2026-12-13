@@ -225,10 +225,11 @@
   `copyTo` of it creates an empty directory under the target's name, and `deleteRecursively()` of it empties the
   directory the process runs in. Settings use `""` for "not set", so test emptiness **before** asking `File`
   anything; `isFile` alone is safe, since it stays false. `deleteQuietly()` refuses an empty path, and
-  `copyIcon`/`copyProperties`, `suggestInclusions`, `checkForProjectInformation`, the Nekodetector scan and
-  `tomcatLogsDirectory` check emptiness first. Pinned by the `ServerPackHandlerCharacterizationTest` and
-  `ServerPackUpdateSafetyTest` icon/properties cases and by `DeleteQuietlyEmptyPathTest`, which runs the call in
-  a JVM of its own with a scratch working directory. **Never call `File("").deleteQuietly()` in-process from a
+  `copyIcon`/`copyProperties`, `checkConfiguration`'s modpack branch, `suggestInclusions`,
+  `checkForProjectInformation`, the Nekodetector scan and `tomcatLogsDirectory` check emptiness first. Pinned by the
+  `ServerPackHandlerCharacterizationTest` and `ServerPackUpdateSafetyTest` icon/properties cases,
+  `ConfigurationHandlerTest.anEmptyModpackDirectoryIsReportedAsNotSpecified` and `DeleteQuietlyEmptyPathTest`,
+  which runs the call in a JVM of its own with a scratch working directory. **Never call `File("").deleteQuietly()` in-process from a
   test:** the test JVM's working directory is this module.
 - **LANDMINE — a path derived from the home directory must be computed on access, never captured.**
   `PathsConfig.homeDirectory` re-reads on every access (honouring `-Dde.griefed.serverpackcreator.home` first), so
