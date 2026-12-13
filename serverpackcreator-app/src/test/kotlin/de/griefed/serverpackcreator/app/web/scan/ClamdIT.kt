@@ -21,7 +21,6 @@ package de.griefed.serverpackcreator.app.web.scan
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.io.ByteArrayInputStream
@@ -61,11 +60,6 @@ class ClamdIT {
     }
 
     private fun scan(content: ByteArray): ScanOutcome = ScanOutcome.of(client.scan(ByteArrayInputStream(content)))
-
-    @Test
-    fun clamdAnswersPing() {
-        assertTrue(client.ping())
-    }
 
     @Test
     fun aHarmlessArchiveIsClean() {

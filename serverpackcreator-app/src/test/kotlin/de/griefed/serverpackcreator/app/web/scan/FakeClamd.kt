@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
- * A clamd on a loopback port, speaking as much of its protocol as [ClamdClient] uses: `zPING` and `zINSTREAM`. What it
+ * A clamd on a loopback port, speaking as much of its protocol as [ClamdClient] uses: `zINSTREAM`. What it
  * does with an `INSTREAM` is scripted through [behaviour]; what it received is recorded, the stream's bytes counted and
  * discarded so a large stream costs no memory here either.
  */
@@ -105,7 +105,6 @@ internal class FakeClamd : AutoCloseable {
         val command = readUntilNul(input) ?: return
         commands += command
         when (command) {
-            "zPING" -> output.answer("PONG")
             "zINSTREAM" -> instream(input, output)
             else -> output.answer("UNKNOWN COMMAND")
         }

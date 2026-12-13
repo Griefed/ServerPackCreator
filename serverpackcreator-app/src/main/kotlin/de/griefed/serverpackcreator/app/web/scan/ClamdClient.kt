@@ -80,17 +80,6 @@ class ClamdClient(
         reply ?: throw (interrupted ?: IOException("clamd closed the connection without a reply"))
     }
 
-    /** Whether clamd answers `PING` with `PONG` within [timeout]. */
-    fun ping(): Boolean = try {
-        exchange("zPING") { socket, output ->
-            output.flush()
-            readReply(socket) == "PONG"
-        }
-    } catch (_: IOException) {
-        // Unreachable, refused or silent: not answering is the answer.
-        false
-    }
-
     /** Opens a connection, sends [command] and hands both to [conversation], closing the socket once [timeout] runs out. */
     private fun <T> exchange(command: String, conversation: (Socket, DataOutputStream) -> T): T {
         val socket = Socket()

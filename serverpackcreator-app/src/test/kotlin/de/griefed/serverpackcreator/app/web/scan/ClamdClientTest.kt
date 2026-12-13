@@ -23,7 +23,6 @@ import de.griefed.serverpackcreator.app.web.scan.ClamdClient.Companion.CHUNK_BYT
 import de.griefed.serverpackcreator.app.web.scan.FakeClamd.Behaviour
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -158,16 +157,5 @@ class ClamdClientTest {
     @Test
     fun aRefusedConnectionIsAnError() {
         assertThrows<ConnectException> { client(port = FakeClamd.refusingPort()).scan(zeros(10)) }
-    }
-
-    @Test
-    fun pingIsAnsweredWithPong() {
-        assertTrue(client().ping())
-        assertEquals(listOf("zPING"), clamd.commands)
-    }
-
-    @Test
-    fun aClamdThatCannotBeReachedDoesNotAnswerPing() {
-        assertFalse(client(port = FakeClamd.refusingPort()).ping())
     }
 }
