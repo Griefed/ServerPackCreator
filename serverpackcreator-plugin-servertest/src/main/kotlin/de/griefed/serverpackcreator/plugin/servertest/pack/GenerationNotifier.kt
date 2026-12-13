@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.plugin.servertest.pack
 
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import java.io.File
@@ -89,5 +90,5 @@ object GenerationNotifier {
     }
 
     /** Logged through the name ServerPackCreator routes to `plugins.log`. */
-    private val log: Logger = LogManager.getLogger("AddonsLogger")
+    private val log: Logger = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
 }
