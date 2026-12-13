@@ -285,7 +285,9 @@ checkConfiguration -> isZip -> checkManifests -> ModpackManifestParser.checkMani
 
 `getAndSetIcon` fetches the pack's icon from a third-party host. A call whose whole contract is *check
 this configuration* therefore performs network I/O against CurseForge, and an embedder calling the
-published `checkConfiguration` has no way to know that from its signature or its documentation.
+published `checkConfiguration` has no way to know that from its signature or its documentation. An
+ATLauncher `instance.json` takes the same route: `updateConfigModelFromATLauncherInstance` is the second
+caller of `getAndSetIcon`, beside `updateConfigModelFromMinecraftInstance`.
 
 **It is not a hang** — the call is bounded by `NetworkConfig`'s timeouts, and the manifest landmine in
 `serverpackcreator-api/CLAUDE.md` covers the rest of that path — so this is a responsibility leak
