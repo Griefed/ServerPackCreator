@@ -9,6 +9,29 @@ info:
     version and localhost servers entry are replaced by it.
   version: v2
 paths:
+  /api/v2/serverpacks/vote/{id}&{vote}:
+    post:
+      tags:
+      - server-pack-controller
+      operationId: voteForServerPack
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: vote
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
   /api/v2/modpacks/upload:
     post:
       tags:
@@ -547,29 +570,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ServerPack"
-  /api/v2/serverpacks/vote/{id}&{vote}:
-    get:
-      tags:
-      - server-pack-controller
-      operationId: voteForServerPack
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: vote
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            '*/*':
-              schema:
-                type: object
   /api/v2/serverpacks/download/{modPackId}&{runConfigurationId}:
     get:
       tags:

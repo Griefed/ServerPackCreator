@@ -353,15 +353,14 @@ shape is not free.
 
 **What:** every API controller carries `@CrossOrigin(origins = ["*"])`, Spring Security is not on the
 classpath at all, there is no CSRF token, and nothing is rate-limited except modpack uploads.
-`GET /api/v2/serverpacks/vote/{id}&{vote}` mutates state on a GET, so any page can move the counter with
-an `<img>` tag. `/api/v2/modpacks/all`, `/serverpacks/all`, `/runconfigs/all` and `/events/all` return
+`/api/v2/modpacks/all`, `/serverpacks/all`, `/runconfigs/all` and `/events/all` return
 whole collections, and `queueEvent`, `modPackDownload`, `serverPackDownload` and `runConfiguration` grow
 without a TTL — `queueEvent` gains several rows per upload, with no index on the fields it is queried
 by — until an operator's opt-in scheduled reset wipes them along with everything else.
 
 **Why it waited.** None of it is a defect in the sense the rest of this pass dealt with; each is a
 deliberate-looking product decision that only Griefed can make. Adding authentication changes who can
-use a public instance at all. Making `vote` a POST breaks any existing client. Deleting old packs on a
+use a public instance at all. Deleting old packs on a
 schedule is a data-retention promise to the people who uploaded them. Limiting anything beyond uploads
 needs a number nobody has measured. Writing any of these in without that call would be choosing a product direction
 under cover of a bug fix.
@@ -369,10 +368,11 @@ under cover of a bug fix.
 **Pick it up when** there is a decision on each. What *was* fixed in the meantime is the part that is
 unambiguously a defect regardless of the policy: an anonymous caller no longer receives stack traces or
 absolute server paths, no longer costs the server three writes and a GridFS document for an upload that
-is then rejected, and can no longer steer the path an upload is written to. Two of the calls have since
+is then rejected, and can no longer steer the path an upload is written to. Three of the calls have since
 been made for part of the surface: uploads are limited per address, with bans, a whitelist, a blacklist
-and a virus scan (`UploadLimitFilter`, `UploadScreening`), and an operator can opt into a reset that
-wipes the web service's data on a schedule (`ResetSchedule`).
+and a virus scan (`UploadLimitFilter`, `UploadScreening`), an operator can opt into a reset that wipes
+the web service's data on a schedule (`ResetSchedule`), and a vote is a POST from 10.0.0 on, so a page
+can no longer cast one with an `<img>` tag.
 
 ## 2026-09-11 — from the UNVERIFIABLE pass
 
