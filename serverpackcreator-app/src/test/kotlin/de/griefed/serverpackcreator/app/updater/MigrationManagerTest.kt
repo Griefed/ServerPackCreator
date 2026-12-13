@@ -1,5 +1,6 @@
 package de.griefed.serverpackcreator.app.updater
 
+import Translations
 import com.electronwill.nightconfig.toml.TomlParser
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.PropertyStore
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -411,5 +413,37 @@ internal class MigrationManagerTest {
         Assertions.assertEquals(2, reported.size, "Reported: $reported")
         Assertions.assertTrue(reported[0].contains(WebserviceConfig.DATABASE_URI_KEY), "9.0.0 runs first: $reported")
         Assertions.assertTrue(reported[1].contains("log4j2.xml"), "10.0.0 runs second: $reported")
+    }
+
+    /**
+     * Pins that a migration runs when its version is newer than the home's and not newer than the running one, whatever
+     * its minor or patch: an upgrade from 3.0.0 to 10.0.0 runs 3.15.0's migration, first, and an upgrade from 3.15.0
+     * does not run it again.
+     */
+    @Test
+    fun anUpgradeAcrossMajorsRunsAMigrationWhoseMinorIsAboveTheRunningVersions(@TempDir home: File) {
+        for ((previousVersion, expectsThreeFifteen) in listOf("3.0.0" to true, "3.15.0" to false)) {
+            val log4j2Xml = File(home, "log4j2.xml").apply { writeText("<Configuration status=\"WARN\">\n</Configuration>\n") }
+            val apiProperties = mockk<ApiProperties>()
+            every { apiProperties.oldVersion() } returns previousVersion
+            every { apiProperties.apiVersion } returns "10.0.0"
+            justRun { apiProperties.setOldVersion(any()) }
+            every { apiProperties.homeDirectory } returns home
+            every { apiProperties.logsDirectory } returns File(home, "logs")
+            every { apiProperties.language } returns Locale.UK
+            every { apiProperties.serverPackCreatorPropertiesFile } returns File(home, "serverpackcreator.properties")
+            every { apiProperties.webserviceConfig } returns WebserviceConfig(PropertyStore())
+            val manager = MigrationManager(apiProperties, tomlParser)
+
+            manager.migrate()
+
+            val interval = Translations.migrationmanager_migration_threepointonefilepointzero_interval.toString()
+            val reported = manager.migrationMessages.map { it.changes() }
+            Assertions.assertEquals(
+                expectsThreeFifteen, reported.firstOrNull()?.contains(interval) == true,
+                "From $previousVersion, reported: $reported"
+            )
+            Assertions.assertEquals(expectsThreeFifteen, log4j2Xml.readText().contains("monitorInterval=\"30\""))
+        }
     }
 }
