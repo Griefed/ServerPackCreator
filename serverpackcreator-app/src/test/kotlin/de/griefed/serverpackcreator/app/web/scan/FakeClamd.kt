@@ -49,6 +49,12 @@ internal class FakeClamd : AutoCloseable {
         /** Answers as clamd does once more than [maxBytes] arrived, then closes; a shorter stream is clean. */
         data class SizeLimit(val maxBytes: Long) : Behaviour
 
+        /** Reads the whole stream, then sends [text] without the NUL that ends a reply, and closes. */
+        data class ReplyWithoutNul(val text: String) : Behaviour
+
+        /** Reads the whole stream, then sends each of [parts] as a write of its own, [pause] apart, and the NUL last. */
+        data class SplitReply(val parts: List<String>, val pause: Duration = Duration.ofMillis(100)) : Behaviour
+
         /** Reads the command and closes without a word. */
         data object CloseWithoutReply : Behaviour
 
@@ -143,6 +149,19 @@ internal class FakeClamd : AutoCloseable {
                 output.answer(script.text)
             }
             is Behaviour.SizeLimit -> output.answer("stream: OK")
+            is Behaviour.ReplyWithoutNul -> {
+                output.write(script.text.toByteArray(Charsets.US_ASCII))
+                output.flush()
+            }
+            is Behaviour.SplitReply -> {
+                for (part in script.parts) {
+                    output.write(part.toByteArray(Charsets.US_ASCII))
+                    output.flush()
+                    Thread.sleep(script.pause.toMillis())
+                }
+                output.write(0)
+                output.flush()
+            }
         }
     }
 

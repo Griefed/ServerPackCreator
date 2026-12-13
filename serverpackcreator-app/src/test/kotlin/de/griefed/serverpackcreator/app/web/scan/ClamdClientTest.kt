@@ -154,6 +154,40 @@ class ClamdClientTest {
         assertThrows<IOException> { client().scan(zeros(CHUNK_BYTES)) }
     }
 
+    /** clamd closing right after its text, the NUL never sent, leaves the text it did send as the reply. */
+    @Test
+    fun aReplyCutOffBeforeItsNulIsTheTextThatArrived() {
+        clamd.behaviour = Behaviour.ReplyWithoutNul("stream: Win.Test.EICAR_HDB-1 FOU")
+
+        assertEquals("stream: Win.Test.EICAR_HDB-1 FOU", client().scan(zeros(10)))
+    }
+
+    /** The reply is bounded at 4096 bytes before its NUL: that many are read, one more is an error. */
+    @Test
+    fun aReplyLongerThanTheCapIsAnErrorWithOrWithoutItsNul() {
+        val atTheCap = "x".repeat(4096)
+        clamd.behaviour = Behaviour.Reply(atTheCap)
+        assertEquals(atTheCap, client().scan(zeros(10)))
+
+        val tooLong = mapOf(
+            "with its NUL" to Behaviour.Reply("x".repeat(4097)),
+            "without its NUL" to Behaviour.ReplyWithoutNul("x".repeat(4097))
+        )
+        for ((description, behaviour) in tooLong) {
+            clamd.behaviour = behaviour
+            assertThrows<IOException>("a 4097-byte reply $description") { client().scan(zeros(10)) }
+        }
+    }
+
+    /** A reply arrives in as many reads as the network makes of it, the NUL possibly alone in the last. */
+    @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    fun aReplySplitAcrossSeveralReadsIsJoined() {
+        clamd.behaviour = Behaviour.SplitReply(listOf("stream: Win.", "Test.EICAR", "_HDB-1 FOUND"))
+
+        assertEquals("stream: Win.Test.EICAR_HDB-1 FOUND", client().scan(zeros(10)))
+    }
+
     @Test
     fun aRefusedConnectionIsAnError() {
         assertThrows<ConnectException> { client(port = FakeClamd.refusingPort()).scan(zeros(10)) }
