@@ -511,29 +511,30 @@ class MigrationManager(
 
     /**
      * [log4j2Xml] with a copy of its `AddonsLogger` entry, renamed `PluginsLogger`, added as its last logger; `null`
-     * when it already declares `PluginsLogger` or has no `AddonsLogger` entry to copy. The copy never reaches past the
-     * next `<Logger`, so a self-closing entry is not copied together with its neighbour.
+     * when it already declares `PluginsLogger` or has no `AddonsLogger` entry to copy. An entry inside a comment counts
+     * as absent, a self-closing entry is copied as one, and the copy of a full entry never reaches past the next
+     * `<Logger`. The added lines end the way the file's lines end.
      */
     private fun withPluginsLogger(log4j2Xml: String): String? {
-        if (Regex("""<Logger\s+name="PluginsLogger"""").containsMatchIn(log4j2Xml)) {
+        val comments = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL).findAll(log4j2Xml).map { it.range }.toList()
+        val uncommented = { match: MatchResult -> comments.none { comment -> match.range.first in comment } }
+        if (Regex("""<Logger\s+name="PluginsLogger"""").findAll(log4j2Xml).any(uncommented)) {
             return null
         }
         val addonsLoggerEntry = Regex(
-            """<Logger\s+name="AddonsLogger"(?:(?!<Logger).)*?</Logger>""",
+            """<Logger\s+name="AddonsLogger"(?:[^>]*?/>|(?:(?!<Logger).)*?</Logger>)""",
             RegexOption.DOT_MATCHES_ALL
         )
-        val addonsLogger = addonsLoggerEntry.find(log4j2Xml) ?: return null
-        val loggersEnd = log4j2Xml.lastIndexOf("</Loggers>")
-        if (loggersEnd < 0) {
-            return null
-        }
+        val addonsLogger = addonsLoggerEntry.findAll(log4j2Xml).firstOrNull(uncommented) ?: return null
+        val loggersEnd = Regex("</Loggers>").findAll(log4j2Xml).lastOrNull(uncommented)?.range?.first ?: return null
+        val lineEnd = if (log4j2Xml.contains("\r\n")) "\r\n" else "\n"
         val entry = addonsLogger.value.replaceFirst("name=\"AddonsLogger\"", "name=\"PluginsLogger\"")
         val entryLineStart = log4j2Xml.lastIndexOf('\n', addonsLogger.range.first) + 1
         val entryIndent = log4j2Xml.substring(entryLineStart, addonsLogger.range.first).takeIf { it.isBlank() } ?: ""
         val closingLineStart = log4j2Xml.lastIndexOf('\n', loggersEnd) + 1
         return if (log4j2Xml.substring(closingLineStart, loggersEnd).isBlank()) {
             val before = log4j2Xml.substring(0, closingLineStart)
-            before + "\n" + entryIndent + entry + "\n" + log4j2Xml.substring(closingLineStart)
+            before + lineEnd + entryIndent + entry + lineEnd + log4j2Xml.substring(closingLineStart)
         } else {
             log4j2Xml.substring(0, loggersEnd) + entry + log4j2Xml.substring(loggersEnd)
         }

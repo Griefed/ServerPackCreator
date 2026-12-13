@@ -446,4 +446,77 @@ internal class MigrationManagerTest {
             Assertions.assertEquals(expectsThreeFifteen, log4j2Xml.readText().contains("monitorInterval=\"30\""))
         }
     }
+
+    /** [log4j2Xml] without its comments, so an assertion cannot be satisfied by a commented-out entry. */
+    private fun withoutComments(log4j2Xml: String): String =
+        log4j2Xml.replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+
+    /**
+     * Pins that a commented-out `PluginsLogger` is no `PluginsLogger`: the migration still adds one, outside the
+     * comment, and leaves the comment as it was.
+     */
+    @Test
+    fun upgradingToTenZeroZeroIgnoresACommentedOutPluginsLogger(@TempDir home: File) {
+        val commented = log4j2XmlWithoutPluginsLogger.replace(
+            "  </Loggers>",
+            "    <!-- <Logger name=\"PluginsLogger\" level=\"ALL\"><AppenderRef ref=\"AddonsLogger\" /></Logger> -->\n  </Loggers>"
+        )
+        val (manager, file) = upgradingToTenZeroZero(home, commented)
+
+        manager.migrate()
+
+        val migrated = file.readText()
+        Assertions.assertNotNull(loggerNamed("PluginsLogger", withoutComments(migrated)), "Migrated:\n$migrated")
+        Assertions.assertTrue(migrated.contains("<!-- <Logger name=\"PluginsLogger\""), "The comment must stay")
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+    }
+
+    /**
+     * Pins that a commented-out `AddonsLogger` is nothing to copy: a file whose only `AddonsLogger` entry is commented
+     * out is left byte for byte as it was, and nothing is reported.
+     */
+    @Test
+    fun upgradingToTenZeroZeroCopiesNoCommentedOutAddonsLogger(@TempDir home: File) {
+        val commented = log4j2XmlWithoutPluginsLogger
+            .replace("    <Logger name=\"AddonsLogger\"", "    <!-- <Logger name=\"AddonsLogger\"")
+            .replace("    </Logger>\n  </Loggers>", "    </Logger> -->\n  </Loggers>")
+        Assertions.assertNotEquals(log4j2XmlWithoutPluginsLogger, commented)
+        val (manager, file) = upgradingToTenZeroZero(home, commented)
+
+        manager.migrate()
+
+        Assertions.assertEquals(commented, file.readText())
+        Assertions.assertTrue(manager.migrationMessages.isEmpty(), "Reported: ${manager.migrationMessages}")
+    }
+
+    /** Pins that a self-closing `AddonsLogger` entry is copied as a self-closing `PluginsLogger` one, and reported. */
+    @Test
+    fun upgradingToTenZeroZeroCopiesASelfClosingAddonsLogger(@TempDir home: File) {
+        val selfClosing = log4j2XmlWithoutPluginsLogger.replace(
+            Regex("""<Logger name="AddonsLogger".*?</Logger>""", RegexOption.DOT_MATCHES_ALL),
+            """<Logger name="AddonsLogger" level="INFO" />"""
+        )
+        val (manager, file) = upgradingToTenZeroZero(home, selfClosing)
+
+        manager.migrate()
+
+        val migrated = file.readText()
+        Assertions.assertTrue(migrated.contains("""<Logger name="PluginsLogger" level="INFO" />"""), "Migrated:\n$migrated")
+        Assertions.assertTrue(migrated.contains("""<Logger name="AddonsLogger" level="INFO" />"""), "AddonsLogger must stay")
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        Assertions.assertEquals(1, manager.migrationMessages.size)
+    }
+
+    /** Pins that the lines the migration adds to a file with Windows line endings end the same way. */
+    @Test
+    fun upgradingToTenZeroZeroKeepsWindowsLineEndings(@TempDir home: File) {
+        val crlf = log4j2XmlWithoutPluginsLogger.replace("\n", "\r\n")
+        val (manager, file) = upgradingToTenZeroZero(home, crlf)
+
+        manager.migrate()
+
+        val migrated = file.readText()
+        Assertions.assertNotNull(loggerNamed("PluginsLogger", migrated), "Migrated:\n$migrated")
+        Assertions.assertFalse(Regex("(?<!\r)\n").containsMatchIn(migrated), "A line ends in a bare LF:\n$migrated")
+    }
 }
