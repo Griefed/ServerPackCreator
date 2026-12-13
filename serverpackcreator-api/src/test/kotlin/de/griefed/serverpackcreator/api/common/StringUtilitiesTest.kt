@@ -24,6 +24,7 @@ class StringUtilitiesTest internal constructor() {
     /**
      * A path free of forbidden characters is considered valid.
      */
+    @Suppress("DEPRECATION")
     @Test
     fun checkForInvalidPathCharactersAcceptsCleanPath() {
         Assertions.assertTrue(StringUtilities.checkForInvalidPathCharacters("some/clean/path"))
@@ -35,6 +36,7 @@ class StringUtilitiesTest internal constructor() {
      * the former OR-of-negations logic, which only flagged a path that contained *every* forbidden
      * character at once.)
      */
+    @Suppress("DEPRECATION")
     @Test
     fun checkForInvalidPathCharactersRejectsAnySingleForbiddenCharacter() {
         for (forbidden in listOf("<", ">", ":", "\"", "|", "?", "*", "#", "%", "&", "{", "}", "$", "!", "@", "`", "´", "=")) {
