@@ -1000,7 +1000,7 @@ class ConfigEditor(
      */
     fun validateSuffix(): List<String> {
         val errors: MutableList<String> = ArrayList(10)
-        if (StringUtilities.checkForIllegalCharacters(suffixSetting.text)) {
+        if (!StringUtilities.containsIllegalCharacters(suffixSetting.text)) {
             suffixIcon.info()
         } else {
             errors.add(Translations.configuration_log_error_serverpack_suffix.toString())
