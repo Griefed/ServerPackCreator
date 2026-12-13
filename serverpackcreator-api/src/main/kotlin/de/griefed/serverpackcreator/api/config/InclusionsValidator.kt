@@ -99,7 +99,7 @@ class InclusionsValidator {
                     configCheck.inclusionErrors.add(Translations.configuration_log_error_checkcopydirs_filenotfound(inclusion.source))
                 }
                 if (inclusion.hasDestination()
-                    && !StringUtilities.checkForInvalidPathCharacters(inclusion.destination!!)) {
+                    && StringUtilities.containsInvalidPathCharacters(inclusion.destination!!)) {
                     log.warn("Invalid destination specified: ${inclusion.destination}.")
                     inclusion.destination = null
                     configCheck.inclusionErrors.add(Translations.configuration_log_error_checkcopydirs_destination(inclusion.source))
