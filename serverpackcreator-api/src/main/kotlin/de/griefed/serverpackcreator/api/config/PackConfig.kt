@@ -350,6 +350,12 @@ open class PackConfig() {
     /** The modpack's own manifest, when generation was driven from one (CurseForge/Modrinth export). */
     var modpackJson: JsonNode? = null
 
+    /**
+     * The icon the modpack's launcher manifest names, read with the manifest. Nothing fetches it but
+     * [ConfigurationHandler.downloadModpackIcon], on request.
+     */
+    var modpackIconUrl: String? = null
+
     /** Version of the config format this instance was read from, used to migrate older `.conf` files. */
     var configVersion: String? = null
 

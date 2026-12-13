@@ -308,8 +308,9 @@
   intermediary manifest, as Quilt's always was: the meta service accepts any listed loader for any game version with
   intermediary mappings (measured), so asking it per combination only added a failure that read "not compatible" to
   anyone offline. `ModloaderValidatorFabricTest` fails outright if the check calls `FabricMeta.getLoaderDetails`.
-  `checkConfiguration` as a whole is not network-free: it downloads the icon a CurseForge or ATLauncher manifest
-  names (B46).
+  Reading a launcher manifest records the icon it names in `PackConfig.modpackIconUrl` and fetches nothing; only
+  `downloadModpackIcon` fetches it, and `generateConfigFromModpack` is what asks. `ModpackIconTest` fails on any
+  download from a manifest read, because the web service runs the check on anonymous uploads.
 - **`ManifestUpdater` owns the manifest refresh, and a check must cost exactly one request.** It exists as a
   testable seam (`VersionMeta` resolves its URLs internally). It sends `If-Modified-Since` and returns on `304`
   without parsing. **Do not re-add a reachability pre-check** (a second full request, plus a fresh handshake because
