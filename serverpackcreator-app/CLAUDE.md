@@ -113,6 +113,11 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   forward: page URLs go to the SPA's `/#/error`, `/api/` URLs keep their status with a `ProblemDetail` body. A
   redirect ends in `index.html` with a 200, and the SPA's tables bind that string as rows — an unreachable
   database showed as "1–25 of 1179" empty entries (1179 = the size of `index.html`). Pinned by `ErrorRedirectTest`.
+- **`ErrorRedirect` replaces Boot's `BasicErrorController`, so Boot's error settings act only where it reads them.**
+  It reads `spring.web.error.include-message` (shipped `always`: the message becomes the `ProblemDetail`'s `detail`)
+  and never adds a stack trace; `spring.web.error.whitelabel.enabled=false` removes Boot's unused `error` view.
+  Boot 4 binds only `spring.web.error.*`, never `server.error.*`. `WebServiceContextTest` asks the running context,
+  and the shipped and test `application.properties` must set both alike.
 - **Already MVC-layered:** controllers delegate to services (`ModPackService`, `ServerPackService`,
   `RunConfigurationService`, `EventService`, the stats services); no controller is bloated;
   scheduling isolated in `web/scheduling`. No restructuring warranted here.

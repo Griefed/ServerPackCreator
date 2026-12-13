@@ -19,6 +19,11 @@
  */
 package de.griefed.serverpackcreator.app.web
 
+import org.springframework.web.context.WebApplicationContext
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+import jakarta.servlet.RequestDispatcher
 import de.griefed.serverpackcreator.app.web.index.DeclaredIndexCreator
 import de.griefed.serverpackcreator.app.web.index.IndexStore
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
@@ -225,5 +230,33 @@ internal class WebServiceContextTest {
         Assertions.assertNotNull(context.getBean(UploadScreening::class.java))
         Assertions.assertFalse(context.getBean(UploadScanner::class.java).enabled)
         Assertions.assertTrue(context.getBean(UploadBans::class.java).enabled)
+    }
+
+    /**
+     * The error settings the shipped configuration sets, asked of the running application: Spring Boot registers no
+     * default (whitelabel) error page, and a failed API request forwarded to `/error` answers with a `ProblemDetail`
+     * whose `detail` is the error's message. The test copy of `application.properties`, which this context reads, must
+     * set them as the shipped one does.
+     */
+    @Test
+    fun theErrorSettingsLeaveNoDefaultErrorPageAndShowTheMessage() {
+        Assertions.assertFalse(context.containsBean("error"), "Spring Boot's whitelabel error page is registered")
+        MockMvcBuilders.webAppContextSetup(context as WebApplicationContext).build()
+            .perform(
+                MockMvcRequestBuilders.get("/error")
+                    .requestAttr(RequestDispatcher.ERROR_REQUEST_URI, "/api/v2/modpacks/upload")
+                    .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 413)
+                    .requestAttr(RequestDispatcher.ERROR_MESSAGE, "Maximum upload size exceeded")
+            )
+            .andExpect(MockMvcResultMatchers.status().isContentTooLarge)
+            .andExpect(MockMvcResultMatchers.jsonPath("$.detail").value("Maximum upload size exceeded"))
+
+        val errorSettings = { file: String -> java.io.File(file).readLines().filter { it.startsWith("spring.web.error.") } }
+        val shipped = errorSettings("src/main/resources/application.properties")
+        Assertions.assertEquals(
+            listOf("spring.web.error.include-message=always", "spring.web.error.whitelabel.enabled=false"),
+            shipped.sorted()
+        )
+        Assertions.assertEquals(shipped.sorted(), errorSettings("src/test/resources/application.properties").sorted())
     }
 }

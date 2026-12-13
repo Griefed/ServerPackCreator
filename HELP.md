@@ -1026,6 +1026,13 @@ comment.
 | spring.servlet.multipart.max-request-size | Maximum request size for file uploads.                                    |
 | spring.config.import                      | Additional properties-file to import properties from.                     |
 
+The webservice's own `application.properties` decides what a failed request is answered with.
+`spring.web.error.include-message=always` gives a failed API request a `ProblemDetail` whose `detail` is the error's
+message, and `spring.web.error.whitelabel.enabled=false` keeps Spring Boot's own error page away, since a failed page
+request goes to ServerPackCreator's error page instead. A stack trace is never included. These replace
+`server.error.include-message` and `server.error.whitelabel.enabled`, which Spring Boot 4 no longer reads, so an
+`overrides.properties` that still sets the old names changes nothing.
+
 ## i18n in ServerPackCreator
 
 If you wish to run ServerPackCreator with your locale (if it is already supported), you can either:
