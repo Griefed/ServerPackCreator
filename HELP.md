@@ -989,7 +989,7 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.spring.security.clamav.enabled          | Web-only. `true` or `false`, default `false`. Whether ClamAV scans every upload before it is stored. See [Scanning Uploads](#scanning-uploads). |
 | de.griefed.serverpackcreator.spring.security.clamav.fail-open        | Web-only. `true` or `false`, default `false`. Whether an upload is stored unscanned while clamd cannot be reached, instead of being refused. |
 | de.griefed.serverpackcreator.spring.security.clamav.host             | Web-only. The host clamd listens on, default `localhost`.                                                                              |
-| de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans | Web-only. How many uploads are scanned at once, default `10`. Must not exceed clamd's `MaxThreads`.                              |
+| de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans | Web-only. How many uploads are scanned at once, `1` to `64`, default `10`. Must not exceed clamd's `MaxThreads`.                 |
 | de.griefed.serverpackcreator.spring.security.clamav.port             | Web-only. The TCP port clamd listens on, default `3310`.                                                                               |
 | de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds  | Web-only. How many seconds one scan may take in total, the transfer included, default `900`.                                         |
 | de.griefed.serverpackcreator.spring.security.ip-blacklist            | Web-only. Comma-separated addresses and CIDR ranges that may never upload, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
@@ -1227,7 +1227,7 @@ at a clamd that listens on TCP.
 | `de.griefed.serverpackcreator.spring.security.clamav.port`                   | `3310`      | The TCP port clamd listens on.                                                                              |
 | `de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds`        | `900`       | How long one scan may take in total, the transfer included. Keep it above clamd's `MaxScanTime`.           |
 | `de.griefed.serverpackcreator.spring.security.clamav.fail-open`              | `false`     | `true` stores uploads unscanned while clamd cannot be reached, instead of refusing them.                   |
-| `de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans`   | `10`        | How many uploads are scanned at once. Must not exceed clamd's `MaxThreads`.                                 |
+| `de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans`   | `10`        | How many uploads are scanned at once, `1` to `64`. Must not exceed clamd's `MaxThreads`.                    |
 | `de.griefed.serverpackcreator.spring.security.ban-uploader-ip`               | `true`      | `true` bars an address that uploaded a threat from uploading for 24 hours.                                  |
 
 A switch that is neither `true` nor `false`, and a number outside its range, keep their default and log a warning.
@@ -1305,8 +1305,9 @@ ServerPackCreator answers as soon as the upload has arrived and is in its `quara
 directory, then scans it in the background and stores or refuses it. The web UI shows the upload as being checked and
 says when it was stored, or why it was refused.
 
-As many uploads are scanned at once as `max-concurrent-scans` allows, and four times as many may wait their turn in the
-quarantine; an upload arriving beyond that is refused at once with `503`, `rejection` `SCANNER_UNAVAILABLE` and a
+As many uploads are scanned at once as `max-concurrent-scans` allows, at most 64, and four times as many may wait their
+turn in the quarantine; a value outside `1` to `64` is reported in the log, and the default of 10 applies instead.
+An upload arriving beyond that is refused at once with `503`, `rejection` `SCANNER_UNAVAILABLE` and a
 `Retry-After` header. What an upload came to stays available for an hour after it ended. A restart loses it, along
 with any scan still running, and empties the quarantine, so such an upload has to be sent again.
 
