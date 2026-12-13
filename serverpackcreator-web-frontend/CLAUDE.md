@@ -65,8 +65,8 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   carries it. `test/components/ResetCountdown.test.ts` is the template for a timer-driven component: fake timers,
   `vi.setSystemTime`, `advanceTimersByTimeAsync`, and answers built when they are fetched.
 - **The countdown never polls.** It counts against the server's clock (`serverTime` and the offset the store
-  measures) and fetches the settings again only at zero, backing off while the server answers 503. A periodic
-  settings fetch would put every open tab on a timer against the backend.
+  measures) and fetches the settings again only at zero, backing off for as long as that fetch fails, whatever the
+  failure. A periodic settings fetch would put every open tab on a timer against the backend.
 - **An accepted upload is followed, which is the one poll the page makes.** The upload route answers 202 with an
   `uploadId` before the virus scan runs; `SubmitModPackForm.followUpload` asks `upload/{id}` every 3 s while the state
   is `SCANNING`, and hands the ended upload's `answer` to the same success or refusal path a synchronous answer took.

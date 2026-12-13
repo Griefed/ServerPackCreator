@@ -15,7 +15,7 @@
 
 <script setup lang="ts">
 // Counts down to the webservice's next reset, against the server's clock rather than the browser's, and fetches the
-// settings again only once it reaches zero: after a short delay, backing off for as long as the server answers 503.
+// settings again only once it reaches zero: after a short delay, backing off for as long as a fetch fails.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { settingsStore } from '@/stores/setting-store'
 
@@ -66,10 +66,8 @@ function refetchAfter(delayMs: number) {
         now.value = Date.now()
         resetting.value = false
       })
-      .catch((error: { response?: { status?: number } }) => {
-        if (error.response?.status === 503) {
-          refetchAfter(Math.min(delayMs * 2, MAX_RETRY_MS))
-        }
+      .catch(() => {
+        refetchAfter(Math.min(delayMs * 2, MAX_RETRY_MS))
       })
   }, delayMs)
 }

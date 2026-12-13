@@ -133,4 +133,26 @@ describe('ResetCountdown', () => {
     expect(countdown(wrapper).text()).not.toContain('Resetting')
     expect(countdown(wrapper).text()).toMatch(/Reset in 23:59:\d\d/)
   })
+
+  it.each([
+    ['a network failure without a response', new Error('Network Error')],
+    ['a 500', failure(500)]
+  ])('leaves "resetting" once the settings are fetched again after %s', async (_name, error) => {
+    const wrapper = await mountWith(settingsResponse({ nextReset: '2027-03-27T20:00:02Z' }))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(countdown(wrapper).text(), 'precondition: the countdown is resetting').toContain('Resetting')
+
+    vi.mocked(settings.get).mockRejectedValueOnce(error)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(settings.get).toHaveBeenCalledTimes(2)
+
+    vi.mocked(settings.get).mockImplementationOnce(() => Promise.resolve(settingsResponse({
+      nextReset: '2027-03-28T20:00:00Z',
+      serverTime: new Date(Date.now()).toISOString()
+    })))
+    await vi.advanceTimersByTimeAsync(10000)
+
+    expect(settings.get, 'the countdown never asked again').toHaveBeenCalledTimes(3)
+    expect(countdown(wrapper).text()).not.toContain('Resetting')
+  })
 })
