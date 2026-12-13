@@ -5910,3 +5910,56 @@ lists (`Merge branch 'claude-ip-lists' into develop`).
   `readTree(URL)` and `readValue(URL, …)`, the very reads replaced. Dokka generated all eight publications.
 - **Not pinned:** the single request in `getLoaderDetails`, since `FabricMeta` builds its lookup with the service's
   address and making that injectable would change a published constructor.
+
+## 2026-12-13 — the 10.0.0 batch: every change only a major allows (seven `claude-*` branches)
+
+Griefed, on the list of changes a major allows: "Do them all. Might as well tackle all possible changes for the next
+major update." 10.0.0 is already a major (`milestone(java)`), and `develop` is not a release branch, so all of it rides
+in the release before `develop` reaches `main`. Each item is its own branch, merged into local `develop`, nothing pushed.
+
+- **`claude-api-facades` — the seven deprecated `-api` members are gone** (four since 6.0.0, three since 9.0.0). Their
+  last callers were the 5.0.0 and 6.0.0 migrations, and reading them found that **the 6.0.0 migration never migrated
+  anything**: it built the per-type template map, keyed `.sh` where the setting uses `sh`, and dropped it with its
+  messages. It now reads the flat pre-6.0.0 list from the properties file (`PropertyStore.save` writes every key it
+  loaded, so the key is still there), lays the named templates over the defaults, saves and reports; a listed default,
+  a missing file and an unknown type are not carried, and a configured per-type template wins. The 5.0.0 migration
+  became redundant and went with its two translations.
+- **`claude-plugins-logger` — plugins log through `PluginsLogger` alone (B43),** published as
+  `ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME`; both Swing extension points, every in-repo plugin and the example use
+  it, and the shipped `log4j2.xml` drops `AddonsLogger`. A 10.0.0 migration gives a home `log4j2.xml` from before
+  February 2023, which declares only `AddonsLogger`, a `PluginsLogger` writing where that one writes. Writing it found
+  two more things: a migration method's name spells each digit (`OneZeroPointZeroPointZero`; "Ten" throws a
+  `NumberFormatException` in every migration), and **`getMigrationMethods` sorted versions as text**, so 10.0.0 ran
+  before 9.0.0 and 3.15.0. It now sorts by major, minor and patch and passes over synthetic lambda methods.
+- **`claude-api-signatures` — `FileUtilities.unzipArchive` declares `@Throws(IOException::class)`,** held back inside
+  9.x because Java callers stop compiling; and `StringUtilities` gains `containsIllegalCharacters` and
+  `containsInvalidPathCharacters`, true when the text holds a bad character, with the two inverted `checkFor…`
+  predicates deprecated for a major. The character lists were extracted from the code, not the docs, which missed `+`.
+- **`claude-check-offline` — reading a launcher manifest fetches nothing (B46).** The CurseForge and ATLauncher parsers
+  record the thumbnail in `PackConfig.modpackIconUrl`; `downloadModpackIcon` fetches it on request and
+  `generateConfigFromModpack` asks, so the GUI's scan and `-cgen` keep the icon. **The web service ran the old download
+  on every uploaded modpack**: an anonymous upload chose the URL, any scheme `URL` accepts, and through the manifest's
+  name where under the icons directory the result landed (`ImageIO` kept non-images out of the server pack). The
+  explicit step fetches only `http`/`https` and keeps only the name's last part.
+- **`claude-vote-post` — a vote is a POST** (B42's GET that any `<img>` could send), backend and `ServerPacksTable`,
+  each pinned red first; the table method is the one exception to the tables being untested by design.
+- **`claude-jackson-kotlin` — Jackson 3's Kotlin module is on `-app`'s runtime classpath (B61 option a),** versioned by
+  Boot's BOM through a catalog entry without a version. `ResponseShapesTest` pinned the JSON of every response type
+  through Boot's own mapper first (golden files in `src/test/resources/response-shapes/`); with the module registered,
+  every shape was unchanged, and `api-docs.yaml` regained `required` lists on 14 schemas (82 added lines, none removed).
+- **`claude-async-scan` — an upload is answered at once and scanned in the background (B62).** `UploadIntake`
+  quarantines it in `<home>/quarantine` (outside the modpacks root, which the 00:30 sweep empties of unknown files),
+  answers 202 with an `UploadProgress`, and runs `UploadScreening` and `UploadCommit` on a pool of
+  `max-concurrent-scans` workers with four waiting per worker; `GET /api/v2/modpacks/upload/{uploadId}` reports the
+  ended upload's `answer`, the body the route used to return, kept in memory for an hour. The form follows it every 3 s.
+  Checked live with `bootRun`: 202 with a `Location`, SCANNING with the file in quarantine, REFUSED within about 6 s
+  against an unreachable database, quarantine empty, unknown id 404, `upload/allowance` untouched. **Not measured:** a
+  scan on a production-like host, which B62 asked for before sizing; the pool reuses `max-concurrent-scans`.
+
+**Left for Griefed:** the rest of B42 (authentication, the unbounded `/all` routes, retention beyond the opt-in reset)
+are product decisions, not taken here.
+
+**Gate:** `./gradlew build --rerun-tasks` green, every test task executed: 2,738 tests across nine modules (2,690
+after B63), 32 skipped (the live and container ITs as before, and `ClamdIT`, which needs a real clamd), 0 failures;
+all 30 tests in the six embedded-MongoDB classes ran; 104 Vitest tests; Dokka's javadoc publications built. Main-source
+warnings in `-api`, `-app`, `-clientside` and `-grinder`: 25, from 30 after B63, and none on a line this batch wrote.
