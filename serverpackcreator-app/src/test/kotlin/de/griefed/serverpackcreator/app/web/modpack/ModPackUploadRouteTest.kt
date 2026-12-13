@@ -104,4 +104,38 @@ internal class ModPackUploadRouteTest {
 
         verify(exactly = 0) { uploadIntake.progress(any()) }
     }
+
+    /**
+     * An upload id is a lowercase UUID, so the status route's pattern refuses anything else before the intake is asked:
+     * an uppercase id names no upload, and garbage is a 404 rather than a lookup.
+     */
+    @Test
+    fun anUppercaseOrGarbageIdNeverReachesTheIntake() {
+        for (id in listOf("0F0F-1", "0f0f%201", "zz", "..%2F..%2Fallowance")) {
+            mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/modpacks/upload/$id"))
+                .andExpect(MockMvcResultMatchers.status().isNotFound)
+        }
+
+        verify(exactly = 0) { uploadIntake.progress(any()) }
+    }
+
+    /**
+     * The maintenance and upload-limit filters decide on the exact upload path, so an upload sent to it with a trailing
+     * slash must not reach the controller either, or it would pass both filters unchecked.
+     */
+    @Test
+    fun anUploadSentWithATrailingSlashNeverReachesTheController() {
+        val trailing = MockMvcRequestBuilders.multipart("/api/v2/modpacks/upload/")
+            .file(MockMultipartFile("file", "pack.zip", "application/zip", "zipzipzip".toByteArray()))
+            .param("minecraftVersion", "1.20.1")
+            .param("modloader", "Forge")
+            .param("modloaderVersion", "47.2.0")
+            .param("startArgs", "-Xmx4G")
+            .param("clientMods", "oculus-")
+            .param("whiteListMods", "lazydfu-")
+
+        mockMvc.perform(trailing).andExpect(MockMvcResultMatchers.status().isNotFound)
+
+        verify(exactly = 0) { uploadIntake.accept(any(), any(), any()) }
+    }
 }
