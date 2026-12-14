@@ -427,6 +427,141 @@ and a virus scan (`UploadLimitFilter`, `UploadScreening`), an operator can opt i
 the web service's data on a schedule (`ResetSchedule`), and a vote is a POST from 10.0.0 on, so a page
 can no longer cast one with an `<img>` tag.
 
+**2026-12-14 — the remaining three decisions, analysed separately.** Nothing was implemented; each proposal says what it
+would change for an embedder, and every behaviour change it names gets its row in `API-BEHAVIOUR-CHANGES.md` when built.
+
+#### B42a — authentication and the trust boundary
+
+**Findings:**
+- The controllers map 45 routes under `/api/v2`, all anonymous. Three change state:
+  - `POST /modpacks/upload`: limited per address, banned, black- and whitelisted, scanned, refused during maintenance;
+  - `POST /modpacks/generate`: refused during maintenance, otherwise unlimited;
+  - `POST /serverpacks/vote/{id}&{vote}`: unlimited.
+
+  The download routes count a download as a side effect. No route administers anything, with no delete, settings write
+  or reset trigger over HTTP, so nothing that exists today needs an administrator's identity.
+- Spring Security is a dependency of no module. There is no session and no cookie, so classic CSRF, which rides ambient
+  credentials, has nothing to ride.
+- `@CrossOrigin(origins = ["*"])` on every controller, and the same header from `EarlyRefusal`, lets any page read the
+  responses. It is no access control, and it does not decide whether a write happens. A multipart upload, the body-less
+  vote and the query-string generate request are CORS simple requests, sent without a preflight, so any page can make
+  its visitors' browsers send them.
+- That matters because the limit, the bans and the blacklist key on the client's address. A third-party page can spend
+  its visitors' addresses: their upload allowance and the instance's scan capacity, and, with an EICAR upload, a day's
+  ban on each visitor's address. The address itself is read correctly (Tomcat's `RemoteIpValve` through the `web-server`
+  strategy, `framework` refused); what is missing is any check on who asked.
+- No network location stands in for authentication: nothing exempts loopback or private addresses, and the whitelist
+  exempts from bans only.
+
+**Proposal, smallest first:**
+1. **Refuse cross-site writes.** This is not authentication. Refuse a `POST` whose `Sec-Fetch-Site` is `cross-site`, or
+   whose `Origin` is neither the instance's own nor on an operator's allowlist, and leave reads and `CORS *` as they are.
+   Who is affected:
+   - the SPA (same origin) and non-browser clients (which send neither header): nothing changes;
+   - third-party pages: they lose writes, which is the abuse.
+
+   Tests: MockMvc requests per header value (`cross-site` refused with 403; `same-origin`, `none` and absent admitted),
+   a preflight unaffected, and the refusal written as `EarlyRefusal` writes the others, `Access-Control-Allow-Origin`
+   included.
+2. **Authentication for a private instance, at the reverse proxy.** Document it in HELP.md beside the existing proxy
+   section (nginx `auth_basic`, or an OIDC proxy such as oauth2-proxy). It needs no code and changes nothing for a public
+   instance.
+3. **In-app authentication only with the first route that administers something.** Use Spring Security with standard
+   OIDC (a resource server for the API, a login for the SPA). Make it opt-in, `permitAll` by default, and keep it in
+   `-app`, so the module boundary keeps Spring out of `-api`. Tests:
+   - the filter chain in both modes;
+   - CORS preflights;
+   - `/api/` errors still answered as a `ProblemDetail`, never redirected (the `ErrorRedirect` landmine).
+
+**Waits on Griefed:** whether third-party pages may write (1), and whether private instances are a supported mode (2, 3).
+
+#### B42b — the unbounded list routes
+
+**Findings:**
+- **Unbounded:** `/modpacks/all`, `/serverpacks/all`, `/runconfigs/all` and `/events/all`, the event filters
+  (`/events/modpack/{id}`, `/events/serverpack/{id}`, `/events/status/{status}`), the two download histories
+  (`/stats/downloads/modpacks/history`, `/stats/downloads/serverpacks/history`) and the per-pack download lists. The
+  download totals are aggregates per date, which grow by a row a day.
+- **Callers:**
+  - The SPA reads `/modpacks/all` (the modpack table and the upload form's selector), `/runconfigs/all` (the upload
+    form's selector) and `/events/all` (the history table).
+  - `/serverpacks/all` serves only readers of the published API.
+- **Cost:** every call reads the whole collection, uncached, and resolves `@DBRef`s row by row:
+  - a modpack resolves its server packs, and each of those its run configuration;
+  - a download record resolves its whole modpack, with all of that;
+  - an event resolves its error entries.
+
+  A run configuration embeds the clientside list it was made with, and the upload page pre-fills the shipped one: 572
+  entries, about 8.6 KB. So `/modpacks/all` costs about 9 KB and two lookups per server pack, and a download history
+  costs that again per download record. Nothing bounds any of it but the opt-in reset, and reads are not limited, so
+  the cost is the caller's to choose.
+- **The paginated twins do not bound it either.** `/allpaginated` exists for modpacks, server packs, events and the
+  download histories, and not for run configurations. Each takes `size` from the caller uncapped
+  (`PageRequest.of(page, size)`) and returns a bare list with no total, and the SPA uses none of them.
+
+**Proposal, compatible first:**
+1. Give the paginated routes a total without changing their body: `X-Total-Count`, and an RFC 8288 `Link` header with
+   `next` and `prev`. Existing callers read the same list.
+2. Cap `size` on the paginated routes (proposal: 500) and answer a larger or non-positive one with 400. A caller that
+   asked for 10,000 now gets an error instead of a large page, so this is a behaviour change. Add
+   `/runconfigs/allpaginated` for parity.
+3. Move the SPA to the paginated routes: QTable's server-side pagination, with the total taken from the header, and the
+   upload form's run-configuration selector as a paginated, searchable fetch.
+4. Leave `/all` in place, mark it deprecated in the published description (its code already says "prefer the paginated
+   route"), and remove it only in a major. Never cap it silently: a truncated list that still claims to be all of them
+   is exactly the contract break the policy forbids.
+5. Meanwhile, without code: HELP.md's proxy section can rate-limit `GET /api/v2/` per address (nginx `limit_req`). That
+   is the operator's lever until 1–3 exist.
+
+**Waits on Griefed:** the cap (2) and the deprecation (4). Items 1 and 3 change no contract.
+
+#### B42c — retention
+
+**Findings — what is kept, and for how long:**
+
+| Data | Where | Lifetime today |
+|---|---|---|
+| Uploaded modpacks | `ModPack` row, its archive and the directory it is extracted into, GridFS | Until the opt-in reset. A row in status `ERROR`, or whose archive is gone, is deleted nightly at 00:00 (`DatabaseCleanupSchedule`). |
+| Server packs | `ServerPack` row, file under the server-packs directory | Until the reset. A file no row names goes at 00:30 (`FileCleanupSchedule`). |
+| Run configurations | `RunConfiguration` rows | Until the reset. Nothing removes one that no server pack references, as refused uploads and `/generate` leave them. |
+| Queue history | `QueueEvent` rows with their `ErrorEntry`s | Until the reset. Several per upload or generation, with no index on the fields they are queried by. |
+| Download records | one `ModPackDownload` or `ServerPackDownload` per counted download | Until the reset. The download statistics are computed from them. |
+| Quarantine | `<home>/quarantine` | Each file deleted by its task, and the directory emptied at startup. Bounded by workers × 5 × `max-file-size` (B66). |
+| Upload outcomes | memory | An hour after the upload ended; lost on restart. |
+| Upload limit, bans | `UploadAdmission` (TTL one hour), `UploadBan` (TTL at its end) | Bounded, and kept across a reset. |
+| Logs | `logs/serverpackcreator.log`, `logs/plugins.log`, archives in `logs/archive` | The live file grows until the next start, because `OnStartupTriggeringPolicy` is the only trigger. Archives are never pruned: `DefaultRolloverStrategy max="5"` counts an `%i` index, and the date-only pattern has none. |
+
+**Proposal — every deletion opt-in, dry-run first:**
+- **A retention pass per kind of data,** off by default, run in the nightly window inside the `MaintenanceGate` as the
+  cleanups are. Each pass has a dry-run mode that only logs what it would delete (count, bytes, oldest, newest), and
+  operators run that for at least one cycle before switching to deletion.
+- **Durations to decide, proposed:**
+  - queue history: 90 days;
+  - orphaned run configurations: 30 days;
+  - download records: 365 days, after folding them into daily counts so the statistics keep their history;
+  - packs: off by default. When on, measured from the last download rather than the upload, which needs a
+    `lastDownloadedAt` that the existing atomic `findAndModify` can set alongside its `$inc`.
+- **Active files:** never a pack with a generation queued or running, never one downloaded within the window, never a
+  file a quarantine task owns.
+- **Failures:** each item on its own, as the reset handles them (`ResetOutcome`). A failure is reported and retried on
+  the next pass, and never ends the pass.
+- **Observability:** one summary line per pass (deleted, kept, failed, bytes reclaimed), and the counts in `/stats`.
+- **Logs:** a size trigger beside the startup one, and a `Delete` action with `IfAccumulatedFileCount` (5, the evident
+  intent of `max="5"`) or `IfLastModified`. It deletes operators' archives, so it waits for the same approval.
+- **TTL indexes** are the cheapest mechanism for the queue history and the download records, as `UploadAdmission`
+  shows. But a TTL deletes without a dry run or a summary, so it comes only after the dry-run pass has shown what it
+  would take.
+
+**Waits on Griefed:** which kinds of data get a pass, the durations, and whether the log archives may be pruned.
+
+#### Found on the way
+
+Not fixed: it is a limit, which is the policy this entry exists for.
+- **`POST /modpacks/generate` is unlimited, and its queue is unbounded.** The single generation worker drains a
+  `LinkedBlockingDeque` with no capacity. Each request with a new client-mod list or new start arguments stores a new run
+  configuration and a queue event. Proposal: the upload limiter's per-address budget for generations too, and a bounded
+  queue that answers 503 when full.
+
 ## 2026-09-11 — from the UNVERIFIABLE pass
 
 ### B37 — search-then-confirm for a mod id no registry resolves
