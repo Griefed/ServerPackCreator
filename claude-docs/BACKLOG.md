@@ -740,11 +740,15 @@ too, never deprecated and never cut silently.
   - Where the new file is in use, its first rollover also deletes the archives older than 30 days that earlier versions
     left, since their date-only names match too.
   - It reaches a home only where none exists yet, or on a development or pre-release build: `ApiProperties` writes it
-    then. An installation of an earlier release keeps its own `log4j2.xml`, and the old behaviour, until that file is
-    deleted. HELP.md's "Log Files" says both.
-  - **Open for Griefed:** a 10.0.0 migration patching the home's file, as `MigrationMethods.ThreePointOneFivePointZero`
-    once patched it, would bring the change to existing installations. Their old archives would then go at its first
-    rollover, and a customised file would need care.
+    then. An installation of an earlier release keeps its own `log4j2.xml`.
+  - **Decided by Griefed, 2026-12-14: the upgrade to 10.0.0 edits that file in place:** `fix(app): the upgrade to
+    10.0.0 moves a home's log4j2.xml to rolling by size and age, editing only its rolling`.
+    - `LogRollingMigration` moves `ApplicationLogger` and `PluginsLogger` only where their rolling is exactly what
+      6.0.0 to 7.2.7 or 7.2.8 to 9.x shipped. Anything else in the file is left byte for byte.
+    - A hand-changed rolling or a file that is no well-formed XML is left alone and reported.
+    - Numbered archives of 6.0.0 to 7.2.7 are not deleted; the date-named ones 7.2.8 to 9.x left go at the first
+      rollover once older than 30 days.
+    - No new retention was chosen: the target is the shipped file's, 50 MB and 30 days.
   - `ShippedLogRollingTest` runs the shipped file in a context of its own, with only the log directory moved and, for
     the size, a 16 KB trigger. It covers a size rollover into an indexed archive, deletion of only that log's archives
     older than 30 days (a young one, the other log's, an older naming and an unrelated file stay), all four kinds of

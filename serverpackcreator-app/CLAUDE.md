@@ -501,6 +501,15 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
 
 ## Landmines & verified quirks (durable)
 
+- **A migration edits a home's `log4j2.xml` only where it recognises what a release wrote, and edits it in place.** A
+  home keeps the file it was first given, so `MigrationMethods.OneZeroPointZeroPointZero` is the only way 10.0.0's
+  `PluginsLogger` entry and rolling reach it. `LogRollingMigration` touches `ApplicationLogger` and `PluginsLogger` alone,
+  and only when their rolling is exactly one shipped shape. It compares with whitespace between and inside tags reduced,
+  and skips anything inside a comment. A hand-changed rolling, or a file that does not parse (a DOCTYPE is refused), is
+  left byte for byte and reported. Its fixtures under `src/test/resources/migration/log4j2/` are the files 6.0.0, 9.1.0
+  and the 10.0.0 development line shipped. The 10.0.0 one must migrate to the shipped file byte for byte, so a change to
+  the shipped rolling has to change the migration too.
+
 - **Every launcher enables native access; a new one must too.** FlatLaf (GUI) and JLine (`-cli`) load native
   libraries, and Java 24+ prints a JEP 472 restricted-method warning for that, which a future release turns into
   a failure. The boot jar's manifest carries `Enable-Native-Access: ALL-UNNAMED` for every `java -jar` launch;

@@ -519,4 +519,108 @@ internal class MigrationManagerTest {
             Assertions.assertEquals(expectsThreeFifteen, log4j2Xml.readText().contains("monitorInterval=\"30\""))
         }
     }
+
+    // --- 10.0.0: a home's log4j2.xml rolls by size and deletes by age --------------------------------------------------
+
+    private fun shippedFixture(name: String): String =
+        checkNotNull(javaClass.getResource("/migration/log4j2/$name")) { "no fixture $name" }.readText()
+
+    private fun changesReported(manager: MigrationManager): List<String> = manager.migrationMessages.flatMap { it.changes() }
+
+    /**
+     * Pins that upgrading to 10.0.0 moves the 9.1.0 home file's two appenders to rolling at 50 MB and deleting archives
+     * older than 30 days, keeps the file well-formed, and says so, naming the file and the appenders.
+     */
+    @Test
+    fun upgradingToTenZeroZeroMovesTheLogsToRollingBySizeAndAgeAndSaysSo(@TempDir home: File) {
+        val (manager, file) = upgradingToTenZeroZero(home, shippedFixture("log4j2-9.1.0.xml"))
+
+        manager.migrate()
+
+        val migrated = file.readText()
+        Assertions.assertEquals(2, Regex("""<SizeBasedTriggeringPolicy size="50 MB" />""").findAll(migrated).count(), migrated)
+        Assertions.assertEquals(2, Regex("""<IfLastModified age="30d" />""").findAll(migrated).count(), migrated)
+        Assertions.assertFalse(migrated.contains("""max="5""""), "a count-based strategy is left:\n$migrated")
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        val reported = changesReported(manager)
+        Assertions.assertTrue(
+            reported.any { it.contains(file.absolutePath) && it.contains("ApplicationLogger, PluginsLogger") && it.contains("30") },
+            "Reported: $reported"
+        )
+    }
+
+    /** Pins that a home without a `log4j2.xml` is left without one, and nothing is reported. */
+    @Test
+    fun upgradingToTenZeroZeroWithoutALog4jConfigurationChangesNothing(@TempDir home: File) {
+        val (manager, file) = upgradingToTenZeroZero(home, "")
+        file.delete()
+
+        manager.migrate()
+
+        Assertions.assertFalse(file.exists(), "a log4j2.xml was created")
+        Assertions.assertEquals(emptyList<String>(), changesReported(manager))
+    }
+
+    /** Pins that the migration, met again by a file it already moved, changes nothing and reports nothing. */
+    @Test
+    fun upgradingToTenZeroZeroAgainChangesNothing(@TempDir home: File) {
+        val (first, file) = upgradingToTenZeroZero(home, shippedFixture("log4j2-9.1.0.xml"))
+        first.migrate()
+        val once = file.readText()
+
+        val (again, _) = upgradingToTenZeroZero(home, once)
+        again.migrate()
+
+        Assertions.assertEquals(once, file.readText())
+        Assertions.assertEquals(emptyList<String>(), changesReported(again))
+    }
+
+    /** Pins that a home file that is no well-formed XML is left byte for byte, and that is reported. */
+    @Test
+    fun upgradingToTenZeroZeroLeavesAnUnreadableLog4jConfigurationAsItIsAndSaysSo(@TempDir home: File) {
+        val broken = shippedFixture("log4j2-9.1.0.xml").substringBefore("</Appenders>")
+        val (manager, file) = upgradingToTenZeroZero(home, broken)
+
+        manager.migrate()
+
+        Assertions.assertEquals(broken, file.readText())
+        val reported = changesReported(manager)
+        Assertions.assertTrue(reported.any { it.contains(file.absolutePath) && it.contains("XML") }, "Reported: $reported")
+    }
+
+    /** Pins that an appender whose rolling was changed by hand keeps it, the other moves, and the kept one is named. */
+    @Test
+    fun upgradingToTenZeroZeroNamesARollingChangedByHand(@TempDir home: File) {
+        val customised = shippedFixture("log4j2-9.1.0.xml")
+            .replaceFirst("""<DefaultRolloverStrategy max="5" />""", """<DefaultRolloverStrategy max="10" />""")
+        val (manager, file) = upgradingToTenZeroZero(home, customised)
+
+        manager.migrate()
+
+        Assertions.assertTrue(file.readText().contains("""<DefaultRolloverStrategy max="10" />"""))
+        val reported = changesReported(manager)
+        Assertions.assertTrue(reported.any { it.contains("PluginsLogger") && it.contains("30") }, "Reported: $reported")
+        Assertions.assertTrue(
+            reported.any { it.contains("ApplicationLogger") && it.contains("HELP.md") }, "Reported: $reported"
+        )
+    }
+
+    /**
+     * Pins that a file needing both 10.0.0 changes, 6.0.0's with its plugin logger still named `AddonsLogger` as homes
+     * written before `PluginsLogger` existed have it, gets both, written once and reported in one message.
+     */
+    @Test
+    fun upgradingToTenZeroZeroMakesBothChangesInOneMessage(@TempDir home: File) {
+        val beforePluginsLogger = shippedFixture("log4j2-6.0.0.xml")
+            .replace("""<Logger name="PluginsLogger" level""", """<Logger name="AddonsLogger" level""")
+        val (manager, file) = upgradingToTenZeroZero(home, beforePluginsLogger)
+
+        manager.migrate()
+
+        val migrated = file.readText()
+        Assertions.assertNotNull(loggerNamed("PluginsLogger", withoutComments(migrated)), "Migrated:\n$migrated")
+        Assertions.assertEquals(2, Regex("""<IfLastModified age="30d" />""").findAll(migrated).count(), migrated)
+        Assertions.assertEquals(1, manager.migrationMessages.size)
+        Assertions.assertEquals(2, changesReported(manager).size, "Reported: ${changesReported(manager)}")
+    }
 }
