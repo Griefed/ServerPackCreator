@@ -73,8 +73,10 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
 **Decided by Griefed, 2026-12-14:**
 - **B64-1, a verdict cut off before it ended, is refused even under fail-open.** A cut-off reply that had begun a verdict
   about the stream (`stream:`) and holds neither the clean verdict nor a whole `FOUND` or `ERROR` line is
-  `ScanOutcome.IncompleteVerdict`, which `UploadScreening` refuses as `SCANNER_UNAVAILABLE` (503, `Retry-After: 60`)
-  whatever `clamav.fail-open` says, because it may have been naming a threat. Whole verdicts, a cut-off `stream: OK`, a
+  `ScanOutcome.IncompleteVerdict`, which `UploadScreening` refuses as `SCANNER_UNAVAILABLE` whatever `clamav.fail-open`
+  says, because it may have been naming a threat. The screening's refusal is the existing one, a 503 with
+  `Retry-After: 60`; the upload is scanned in the background, so a client sees the upload's 202 and then, on polling,
+  `state` `REFUSED` with `rejection` `SCANNER_UNAVAILABLE` and `retryAfterSeconds` 60. Whole verdicts, a cut-off `stream: OK`, a
   cut-off whole error line and a cut-off reply that is no verdict about the stream decide as before.
   `fix(web): a clamd verdict cut off before its end is refused, even under fail-open`.
   - `UploadScreeningTest.aVerdictCutOffBeforeItsEndIsRefusedWhetherOrNotFailOpenIsOn` was observed red with "the upload
