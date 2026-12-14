@@ -1174,6 +1174,7 @@ components:
           - NOT_SCANNABLE
           - SCANNER_UNAVAILABLE
           - CROSS_SITE
+          - QUEUE_FULL
         retryAfterSeconds:
           type:
           - integer

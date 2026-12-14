@@ -264,6 +264,34 @@ Every list route on this page answers one page at a time. `page` counts from 0, 
         }
         </sample>
     </response>
+    <response type="429">
+        <sample>
+        {
+            "message": "Generation limit reached: one address may request 10 server pack generations per hour. Try again in 12 minutes.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR",
+            "rejection": "HOURLY_LIMIT",
+            "retryAfterSeconds": 720
+        }
+        </sample>
+    </response>
+    <response type="503">
+        <sample>
+        {
+            "message": "The generation queue is full. Try again in a minute, once a server pack ahead of yours has been generated.",
+            "success": false,
+            "modPackId": null,
+            "runConfigId": null,
+            "serverPackId": null,
+            "status": "ERROR",
+            "rejection": "QUEUE_FULL",
+            "retryAfterSeconds": 60
+        }
+        </sample>
+    </response>
 </api-endpoint>
 
 <api-endpoint openapi-path="./../api-docs.yaml" endpoint="/api/v2/modpacks/{id}" method="GET">
