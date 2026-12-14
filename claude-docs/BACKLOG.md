@@ -87,15 +87,19 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
 reach the refusal path, but it reached nothing else either: it was an unhandled rejection, nothing told the user, and
 when it came before `resetForm()` the form kept waiting at 100 % for an upload that had long ended.
 
-**Decision:** catch it around the report and tell the user that the upload has ended but its result could not be shown,
-naming the error and pointing at the modpack list, without calling the upload failed, since the server stored it. The
-form is freed, the progress cleared and the allowance asked again, as every other end of an upload does.
+**Decision:** catch it around the report, free the form first (progress cleared, allowance asked again, as every other
+end of an upload does), then tell the user that the upload has ended but its result could not be shown, naming the
+error and pointing at the modpack list, without calling the upload failed, since the server stored it. The form is freed
+before that notification so that it is freed even when no notification can be shown at all; the console then says so.
 
 **Implemented:** `fix(frontend): a stored upload whose report fails is still reported, and the form is freed`.
 `SubmitModPackForm.test.ts`'s "reports a stored upload whose own report fails, and frees the form instead of waiting on
 it" makes the success notification throw once, standing in for any error in that report, and was observed red with
-"the failed report was not told to the user: expected [] to deeply equal [StringContaining]" and an unhandled rejection.
-The refusal, 404, unknown-status and unmount tests pass unchanged.
+"the failed report was not told to the user: expected [] to deeply equal [StringContaining]" and an unhandled rejection;
+it also asserts that the ended upload is not polled again. "frees the form when no notification can be shown at all"
+makes every notification throw, and was observed red with the form still waiting and an unhandled rejection: the first
+version of the fix notified before freeing the form, which only survived a notification that failed once. The refusal,
+404, unknown-status and unmount tests pass unchanged.
 
 ### B66 — measure a scan on a production-like host before sizing `max-concurrent-scans`
 

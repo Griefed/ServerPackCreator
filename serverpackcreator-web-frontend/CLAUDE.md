@@ -73,8 +73,9 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   Unmounting aborts the request in flight and ends the follow, so a late answer is dropped unreported. A 404 means the
   server forgot or lost the upload and is reported as one to send again. Any other failed poll is retried at the same
   interval, and five in a row say the state is unknown: a poll that fails never reports the upload as failed, because
-  the server goes on to store it. An error while reporting the ended upload is caught: the page says the upload has
-  ended but its result could not be shown (`upload.unreported`) and frees the form, which would otherwise wait for good.
+  the server goes on to store it. An error while reporting the ended upload is caught: the page frees the form, which
+  would otherwise wait for good, then says the upload has ended but its result could not be shown
+  (`upload.unreported`); when not even that notification can be shown, the console says so.
 - **Neither does the upload allowance.** `upload-allowance-store` asks the allowance route when the upload form opens,
   after every upload and after every failure but a 429, whose `retryAfterSeconds` it takes from the body;
   `UploadAllowanceNotice` asks again only once `availableAt` has come. A failure to ask offers the upload, because the
