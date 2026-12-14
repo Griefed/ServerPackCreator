@@ -26,6 +26,7 @@ import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
 import de.griefed.serverpackcreator.app.web.scan.UploadIntake
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
+import de.griefed.serverpackcreator.app.web.task.QueueAdmission
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
 import jakarta.servlet.http.HttpServletRequest
@@ -35,6 +36,7 @@ import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.util.MimeTypeUtils
@@ -58,6 +60,13 @@ class ModPackController @Autowired constructor(
     private val uploadIntake: UploadIntake
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
+
+    /** The answers this controller gives in words a client may match. */
+    companion object {
+        /** Why a generation request for a build already queued or being generated was refused. */
+        const val ALREADY_QUEUED_MESSAGE =
+            "This modpack is already queued or being generated with this configuration. Wait for it to finish."
+    }
 
     /** Serve one modpack's archive, counting the download when the request starts one ([DownloadCount]). */
     @GetMapping("/download/{id:[0-9a-zA-Z]+}", produces = ["application/zip"])
@@ -149,7 +158,8 @@ class ModPackController @Autowired constructor(
 
     /**
      * Queue a server-pack generation for an already-uploaded modpack with a given run configuration. Refused with 503
-     * while maintenance runs.
+     * while maintenance runs, and with 409 while the same modpack with the same run configuration is queued or being
+     * generated.
      */
     @PostMapping("/generate", produces = ["application/json"])
     @ResponseBody
@@ -208,18 +218,34 @@ class ModPackController @Autowired constructor(
                     )
                 )
         }
-        taskExecutionServiceImpl.submitTaskInQueue(taskDetail)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
-            .body(
-                ZipResponse(
-                    message = "Generation of ServerPack, from existing ModPack, with different config, queued.",
-                    success = true,
-                    modPackId = modPackID,
-                    runConfigId = taskDetail.runConfiguration?.id,
-                    serverPackId = null,
-                    status = ModPackStatus.QUEUED
+        return when (taskExecutionServiceImpl.admit(taskDetail)) {
+            QueueAdmission.QUEUED -> ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+                .body(
+                    ZipResponse(
+                        message = "Generation of ServerPack, from existing ModPack, with different config, queued.",
+                        success = true,
+                        modPackId = modPackID,
+                        runConfigId = taskDetail.runConfiguration?.id,
+                        serverPackId = null,
+                        status = ModPackStatus.QUEUED
+                    )
                 )
-            )
+
+            QueueAdmission.ALREADY_QUEUED -> ResponseEntity.status(HttpStatus.CONFLICT)
+                .header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+                .body(
+                    ZipResponse(
+                        message = ALREADY_QUEUED_MESSAGE,
+                        success = false,
+                        modPackId = modPackID,
+                        runConfigId = runConfiguration.id,
+                        serverPackId = null,
+                        status = ModPackStatus.QUEUED
+                    )
+                )
+
+            QueueAdmission.PAUSED -> MaintenanceRefusal.entity()
+        }
     }
 
     /** One page of the modpacks, newest first; [Paging] explains the parameters, the 400s and the headers. */

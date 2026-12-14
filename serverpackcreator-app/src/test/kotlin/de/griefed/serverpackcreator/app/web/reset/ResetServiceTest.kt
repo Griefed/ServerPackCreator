@@ -21,7 +21,7 @@ package de.griefed.serverpackcreator.app.web.reset
 
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
-import de.griefed.serverpackcreator.app.web.modpack.ModPack
+import de.griefed.serverpackcreator.app.web.task.QueueAdmission
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionService
 import io.mockk.every
@@ -98,9 +98,8 @@ class ResetServiceTest {
         }
 
         override fun submitTaskInQueue(taskDetail: TaskDetail) = error("a reset never submits")
+        override fun admit(taskDetail: TaskDetail): QueueAdmission = error("a reset never submits")
         override fun getQueueSize(): Int = 0
-        override fun clearQueue(): String = error("a reset pauses the queue rather than clearing it")
-        override fun removeTaskForModpack(modpack: ModPack): String = error("not used by a reset")
         override fun getQueueDetails(): List<TaskDetail> = emptyList()
     }
 
