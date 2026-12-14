@@ -706,13 +706,30 @@ too, never deprecated and never cut silently.
     logger landing where they did, and no status errors. It was observed red against the previous file (no rollover,
     no deletion).
 
-#### Found on the way
+#### Found on the way: B42-gen, the generation route
 
-Not fixed: it is a limit, which is the policy this entry exists for.
-- **`POST /modpacks/generate` is unlimited, and its queue is unbounded.** The single generation worker drains a
+- **`POST /modpacks/generate` was unlimited, and its queue unbounded.** The single generation worker drains a
   `LinkedBlockingDeque` with no capacity. Each request with a new client-mod list or new start arguments stores a new run
-  configuration and a queue event. Proposal: the upload limiter's per-address budget for generations too, and a bounded
-  queue that answers 503 when full.
+  configuration and a queue event.
+- **Decided by Griefed, 2026-12-14 — option c, both a budget and a capacity, configurable:**
+  - `fix(web): a build already queued or being generated is not queued again`. Identical requests queued the same
+    build twice, because only a stored server pack counted as existing. A build in flight is now refused with `409`.
+    `TaskExecutionServiceImpl` keeps every task in flight in an identity set from admission to the end of its last
+    step.
+  - `refactor(web): the per-address limit's parts are named and shaped for more than uploads`, so the budget reuses
+    them: `HourlyLimiter`, `AdmissionStore`, `SharedAddressWarning`.
+  - `feat(web): generation requests are limited per address, and the generation queue holds at most fifty builds`.
+    - `GenerationLimitFilter`, right behind the upload limit, refuses a request finding fifty builds queued or running
+      with `503` `QUEUE_FULL` before it spends any budget. It then counts the request against its address, ten an hour,
+      with `429` `HOURLY_LIMIT` beyond that.
+    - The address is the container's resolved remote address through `ClientKey`, as for uploads, behind the same
+      refusal of the `framework` forwarded-header strategy.
+    - The controller checks the capacity again, atomically, when it queues the build.
+    - An upload's build is never refused for a full queue, but counts.
+    - The bans and the address lists stay upload-only, which HELP.md says.
+    - Settings: `generation-ip-restriction.enabled`/`.hourly-limit` and `generation-queue.capacity`, in
+      `WebserviceConfig`, every properties copy, both compose files and the s6 mapping, with `init-spc-config-test.sh`
+      Case 7b run against the local base image.
 
 ## 2026-09-11 — from the UNVERIFIABLE pass
 
