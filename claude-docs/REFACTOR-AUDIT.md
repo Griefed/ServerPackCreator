@@ -8906,3 +8906,67 @@ absorbed. Where test-first mattered, the reviewers read the red commits under th
   again at the tip.
 - Every commit states its pin and its red, or the mutation that bites; `misc/commit-body-reference-check.py` is clean on
   the whole range.
+
+
+# 2026-12-14 — audit of `origin/develop..develop` (24 commits: the follow-ups and Griefed's decisions), pass 1
+
+The range is the one analysed in the section of the same date in `ANALYSIS-AUDIT.md`, which holds the hash-to-subject
+table and the full evidence for every shared `A1-n`. The rules are the repository's own:
+- one commit per goal;
+- red-first evidence quoted in a grouped commit;
+- honest type and scope against `.releaserc.yml`;
+- present-tense docs;
+- a record for exported behaviour;
+- no new `!!`.
+
+## HIGH
+
+None. No commit mixes a behaviour change into a `refactor:`, no module boundary moved, and no plugin-API contract changed
+without its `API-BEHAVIOUR-CHANGES.md` row.
+
+## MEDIUM
+
+- **A1-3 — a subject that claims more than the change.** `fix(web): a modpack is written field by field, so no build or
+  cleanup undoes another's write` protects the server-pack list, the download count and a deleted modpack's absence.
+  `status` and the project fields stay last-writer-wins from a stale copy, so "no build undoes another's write" is untrue
+  for those fields. The rule is the honesty of the commit record, and the subject is what reaches the changelog.
+- **A1-2 — a defect beside the fixed code, left unsurfaced.** `fix(web): a build already queued or being generated is not
+  queued again` made `admit` refuse a duplicate in flight, but left the stale "already exists" check in front of it. A
+  build that finishes between that check and `admit` is queued again. The rule broken is to surface a defect found while
+  changing a unit.
+- **A1-3a — a defect beside changed code, left unsurfaced.** `fix(web): a modpack is written field by field, so no build
+  or cleanup undoes another's write` reworked how a build writes its modpack's status. It kept writing a failed
+  regeneration's `ERROR` onto the shared modpack, which the nightly cleanup turns into the upload's deletion, without
+  surfacing that. The defect is pre-existing; the analysis records it as HIGH.
+- **A1-1 — a dependent change made fragile.** `fix(app): the upgrade to 10.0.0 moves a home's log4j2.xml to rolling by
+  size and age, editing only its rolling` restructured `OneZeroPointZeroPointZero` so that both changes share one write.
+  A failure of the new step now discards the old one's result. No characterization pin covers "the `PluginsLogger`
+  change survives a failure beside it".
+
+## LOW
+
+- **Red evidence without a quoted mutation.** Three commits name a red but no mutation that reproduces it:
+  - `improv(web): an unexpected clamd reply is logged escaped and capped, with its length` ("observed red against the raw
+    text");
+  - `improv(web): a clamd reply cut off before its NUL is logged, by its length only`, for its `ScanOutcomeTest` pins;
+  - `test(web): measure clamd's scan capacity on a host, through the webservice's own scanner`, for the percentile and
+    cache pins.
+
+  The rule asks for the mutation where the grouping absorbed the red commit.
+- **A grouped commit touching a neighbour.** `fix(web): a clamd verdict cut off before its end is refused, even under
+  fail-open` also edits `ScanCapacityMeasurement.kt`. That is required by the sealed interface's exhaustive `when`, so it
+  is in scope.
+
+## Verified clean — do not re-litigate
+
+- `refactor(web): the per-address limit's parts are named and shaped for more than uploads` is a pure rename plus the
+  extraction of `SharedAddressWarning`, with the warning's words and logger unchanged and no assertion changed.
+- `test(web): the gate's racing test waits twenty seconds for a drain, so a loaded host cannot fail it` quotes its
+  evidence and its teeth.
+- `feat(web): generation requests are limited per address, and the generation queue holds at most fifty builds` is one
+  goal with two behaviour rows, one for the additive `WebserviceConfig` members of the published `-api`.
+- `feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads` keeps an upload's
+  order of refusals (blacklist, ban, limit) and quotes its red and mutations.
+- Every `docs:` commit is typed to release nothing.
+- No new `!!` in main code. `ListPagingIT`'s `.id!!` is test code (A1-33).
+- `misc/commit-body-reference-check.py` is clean on all 24 commits.
