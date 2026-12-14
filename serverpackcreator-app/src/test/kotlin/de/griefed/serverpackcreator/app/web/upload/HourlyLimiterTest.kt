@@ -19,7 +19,7 @@
  */
 package de.griefed.serverpackcreator.app.web.upload
 
-import de.griefed.serverpackcreator.app.web.upload.UploadLimiter.Admission
+import de.griefed.serverpackcreator.app.web.upload.HourlyLimiter.Admission
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
@@ -30,15 +30,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * The sliding window [UploadLimiter] enforces, driven by a clock the test moves, never by the database's TTL: at most
+ * The sliding window [HourlyLimiter] enforces, driven by a clock the test moves, never by the database's TTL: at most
  * the limit in any trailing hour, each upload counting until it is exactly an hour old, and a slot never handed back.
  */
-class UploadLimiterTest {
+class HourlyLimiterTest {
     private val clock = MutableClock(on27th("11:55:00"))
     private val store = InMemoryAdmissionStore()
     private val client = "203.0.113.7"
 
-    private fun limiter(enabled: Boolean = true, limit: Int = 5) = UploadLimiter(enabled, limit, store, clock)
+    private fun limiter(enabled: Boolean = true, limit: Int = 5) = HourlyLimiter(enabled, limit, store, clock)
 
     private fun assertAdmitted(admission: Admission, moment: String) {
         assertEquals(Admission.Admitted, admission, "at $moment")
@@ -203,7 +203,7 @@ class UploadLimiterTest {
     @Test
     fun concurrentUploadsFromOneAddressAdmitExactlyTheLimit() {
         val slowStore = InMemoryAdmissionStore(readDelay = Duration.ofMillis(20))
-        val limiter = UploadLimiter(true, 5, slowStore, clock)
+        val limiter = HourlyLimiter(true, 5, slowStore, clock)
         val threads = 32
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(threads)

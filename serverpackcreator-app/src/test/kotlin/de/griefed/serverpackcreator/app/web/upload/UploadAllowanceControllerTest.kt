@@ -40,7 +40,7 @@ class UploadAllowanceControllerTest {
     private val banStore = InMemoryBanStore()
 
     private fun mockMvc(addresses: AddressLists): MockMvc = MockMvcBuilders.standaloneSetup(
-        UploadAllowanceController(UploadLimiter(true, 5, store, clock), UploadBans(true, banStore, clock, addresses))
+        UploadAllowanceController(HourlyLimiter(true, 5, store, clock), UploadBans(true, banStore, clock, addresses))
     ).build()
 
     private fun askFrom(remoteAddress: String, addresses: AddressLists = AddressLists.NONE): Map<*, *> {
@@ -110,7 +110,7 @@ class UploadAllowanceControllerTest {
                 throw DataAccessResourceFailureException("Timed out while waiting for a server")
         }
         val mockMvc = MockMvcBuilders.standaloneSetup(
-            UploadAllowanceController(UploadLimiter(true, 5, store, clock), UploadBans(true, unreadable, clock, AddressLists.NONE))
+            UploadAllowanceController(HourlyLimiter(true, 5, store, clock), UploadBans(true, unreadable, clock, AddressLists.NONE))
         ).build()
 
         val response = mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/modpacks/upload/allowance")).andReturn().response
