@@ -200,6 +200,16 @@ class UploadScreeningTest {
         assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
     }
 
+    /** A size-limit answer cut off by a reset still refuses the upload as not scannable: fail-open never stores it. */
+    @Test
+    fun aSizeLimitAnswerCutOffIsRefusedAsNotScannableWhetherOrNotFailOpenIsOn() {
+        for (failOpen in listOf(false, true)) {
+            val (answer, _) = screenAgainst(FakeClamd.Behaviour.ReplyWithoutNul("INSTREAM size limit exc"), failOpen)
+            assertRefusal(answer, 422, "NOT_SCANNABLE")
+        }
+        assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
+    }
+
     /** A cut-off reply that is no verdict about the stream is clamd giving no answer, and follows the fail-open setting. */
     @Test
     fun aCutOffReplyThatIsNoVerdictFollowsTheFailOpenSetting() {

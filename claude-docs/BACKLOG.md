@@ -84,6 +84,17 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
   - `aCutOffReplyThatIsNoVerdictFollowsTheFailOpenSetting`, `aCutOffCleanVerdictIsClean` and
     `completeVerdictsDecideAsTheyAlwaysHave` pin what stays.
   - `ScanOutcomeTest` pins the classification.
+- **A size-limit answer cut off by a reset is still not scannable.** This is a call made while applying B64-1, not one
+  of Griefed's three, so it is its own commit:
+  `fix(web): a size-limit answer cut off by a reset still refuses the upload as not scannable`.
+  - The case: clamd answers a stream past `StreamMaxLength` with `INSTREAM size limit exceeded. ERROR` and closes, and a
+    reset can cut that answer off. Cut off, it read as no answer, so fail-closed refused it as scanner trouble, and
+    fail-open would store an unscanned file of over 2 GB.
+  - Now: cut off after at least `INSTREAM size`, it can only be that answer, so it is `NotScannable` (422
+    `NOT_SCANNABLE`, no ban) whatever the fail-open setting. A shorter fragment stays no answer.
+  - `ScanOutcomeTest.aSizeLimitAnswerCutOffIsStillNotScannable` and
+    `UploadScreeningTest.aSizeLimitAnswerCutOffIsRefusedAsNotScannableWhetherOrNotFailOpenIsOn` were observed red (no
+    answer, 503).
 - **B64-2, a cut-off `stream: OK` stays clean.** The clean verdict is all there is to it, and requiring the NUL would not
   stop a forged answer, which would carry a NUL too. Pinned by `aCutOffCleanVerdictIsClean`.
 - **B64-3, a complete unexpected reply is logged escaped and capped:**
