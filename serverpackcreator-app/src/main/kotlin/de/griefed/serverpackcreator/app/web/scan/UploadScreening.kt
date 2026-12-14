@@ -59,6 +59,13 @@ class UploadScreening(
                 log.warn("ClamAV could not scan an upload from $clientKey in full (${outcome.reason}). It was refused.")
                 ScanRefusal.notScannable()
             }
+            is ScanOutcome.IncompleteVerdict -> {
+                log.warn(
+                    "ClamAV's verdict on an upload from $clientKey was cut off (${outcome.reason}). It was refused, " +
+                            "whatever the fail-open setting, because the verdict may have named a threat."
+                )
+                ScanRefusal.unavailable()
+            }
             is ScanOutcome.Unavailable -> if (failOpen) {
                 log.warn(
                     "ClamAV gave no answer (${outcome.reason}). The upload from $clientKey is stored unscanned, " +

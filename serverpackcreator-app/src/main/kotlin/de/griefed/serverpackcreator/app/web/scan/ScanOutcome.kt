@@ -19,7 +19,10 @@
  */
 package de.griefed.serverpackcreator.app.web.scan
 
-/** What scanning an upload found: nothing, a threat, something clamd could not scan in full, or no answer at all. */
+/**
+ * What scanning an upload found: nothing, a threat, something clamd could not scan in full, a verdict cut off before its
+ * end, or no answer at all.
+ */
 sealed interface ScanOutcome {
 
     /** clamd scanned the upload in full and found nothing. */
@@ -31,6 +34,12 @@ sealed interface ScanOutcome {
     /** clamd could not scan the upload in full: it is too large, too deep or encrypted. [reason] is clamd's word for it. */
     data class NotScannable(val reason: String) : ScanOutcome
 
+    /**
+     * clamd began its verdict about the stream and the connection ended before the verdict did, so it may have been naming
+     * a threat. Refused as [Unavailable] is, but never let through by fail-open. [reason] says how much arrived.
+     */
+    data class IncompleteVerdict(val reason: String) : ScanOutcome
+
     /** clamd gave no usable answer: refused, timed out or replied with something else. [reason] says which. */
     data class Unavailable(val reason: String) : ScanOutcome
 
@@ -38,11 +47,15 @@ sealed interface ScanOutcome {
     companion object {
         private val MATCH = Regex("^stream: (\\S.*) FOUND$")
 
+        /** How clamd begins every verdict about an `INSTREAM`, clean, infected or failed. */
+        private const val VERDICT_PREFIX = "stream:"
+
         /**
          * The outcome clamd's [reply] to an `INSTREAM` means, read from its text whether or not it arrived complete. A
          * `Heuristics.*` name is clamd reporting what it could not scan in full (with `AlertExceedsMax` and
-         * `AlertEncrypted` on), never a signature. An unexpected reply that was cut off is named by its length alone,
-         * because its bytes are whatever answered on clamd's port.
+         * `AlertEncrypted` on), never a signature. A cut-off reply that had begun a verdict about the stream, and is
+         * neither the clean verdict nor a whole `FOUND` or `ERROR` line, is an [IncompleteVerdict]. Any other unexpected
+         * reply that was cut off is named by its length alone, because its bytes are whatever answered on clamd's port.
          */
         fun of(reply: ClamdReply): ScanOutcome {
             val text = reply.text
@@ -56,6 +69,9 @@ sealed interface ScanOutcome {
             }
             if (text.endsWith(" ERROR") && text.contains("size limit exceeded")) {
                 return NotScannable(text)
+            }
+            if (!reply.complete && text.startsWith(VERDICT_PREFIX) && !text.endsWith(" ERROR")) {
+                return IncompleteVerdict("a verdict cut off after ${text.length} bytes, before its end")
             }
             return Unavailable(
                 if (reply.complete) "unexpected reply: '$text'" else "a reply cut off after ${text.length} bytes, before its NUL"

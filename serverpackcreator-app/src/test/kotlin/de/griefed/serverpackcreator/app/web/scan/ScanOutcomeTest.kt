@@ -64,12 +64,9 @@ class ScanOutcomeTest {
         }
     }
 
-    /**
-     * A recognised answer decides as it would complete, and anything else is no usable answer named by its length alone,
-     * never by its bytes. A complete unexpected reply is clamd's own words and keeps them.
-     */
+    /** A cut-off reply holding a whole verdict decides as it would complete: the verdict is all there is to it. */
     @Test
-    fun aReplyCutOffBeforeItsNulIsReadByItsTextAndNamedByItsLengthAlone() {
+    fun aCutOffReplyHoldingAWholeVerdictDecidesAsItWouldComplete() {
         assertEquals(ScanOutcome.Clean, ScanOutcome.of(ClamdReply("stream: OK", complete = false)))
         assertEquals(
             ScanOutcome.Threat("Win.Test.EICAR_HDB-1"),
@@ -79,10 +76,34 @@ class ScanOutcomeTest {
             ScanOutcome.NotScannable("INSTREAM size limit exceeded. ERROR"),
             ScanOutcome.of(ClamdReply("INSTREAM size limit exceeded. ERROR", complete = false))
         )
-        assertEquals(
-            ScanOutcome.Unavailable("a reply cut off after 32 bytes, before its NUL"),
-            ScanOutcome.of(ClamdReply("stream: Win.Test.EICAR_HDB-1 FOU", complete = false))
-        )
+    }
+
+    /**
+     * A cut-off reply that had begun a verdict about the stream, and holds no whole one, is an incomplete verdict: it may
+     * have been naming a threat. A cut-off reply that is no verdict about the stream, or holds a whole error line, is no
+     * usable answer. Both are named by their length, never by their bytes.
+     */
+    @Test
+    fun aVerdictCutOffBeforeItsEndIsIncompleteAndAnyOtherCutOffReplyIsNoAnswer() {
+        for (cut in listOf("stream: Win.Test.EICAR_HDB-1 FOU", "stream: Win", "stream: O", "stream: ", "stream:")) {
+            assertEquals(
+                ScanOutcome.IncompleteVerdict("a verdict cut off after ${cut.length} bytes, before its end"),
+                ScanOutcome.of(ClamdReply(cut, complete = false)),
+                "'$cut'"
+            )
+        }
+        for (cut in listOf("stream: Can't allocate memory ERROR", "stre", "HTTP/1.1 400 Bad Request", "PONG")) {
+            assertEquals(
+                ScanOutcome.Unavailable("a reply cut off after ${cut.length} bytes, before its NUL"),
+                ScanOutcome.of(ClamdReply(cut, complete = false)),
+                "'$cut'"
+            )
+        }
+    }
+
+    /** A complete unexpected reply is clamd's own words and keeps them. */
+    @Test
+    fun aCompleteUnexpectedReplyKeepsItsWords() {
         assertEquals(
             ScanOutcome.Unavailable("unexpected reply: 'stream: Win.Test.EICAR_HDB-1 FOU'"),
             ScanOutcome.of(complete("stream: Win.Test.EICAR_HDB-1 FOU"))
