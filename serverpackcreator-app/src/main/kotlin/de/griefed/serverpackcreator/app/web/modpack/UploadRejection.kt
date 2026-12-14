@@ -20,11 +20,14 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
 /**
- * Why an upload, or for [CROSS_SITE] any write, was refused, carried in [ZipResponse.rejection] so a client can react to
- * the reason rather than only show the message.
+ * Why an upload or a generation request, or for [CROSS_SITE] any write, was refused, carried in [ZipResponse.rejection]
+ * so a client can react to the reason rather than only show the message.
  */
 enum class UploadRejection {
-    /** The client's address used up its hourly allowance; [ZipResponse.retryAfterSeconds] says when the next upload is admitted. */
+    /**
+     * The client's address used up its hourly allowance of uploads, or on the generate route of generation requests;
+     * [ZipResponse.retryAfterSeconds] says when the next is admitted.
+     */
     HOURLY_LIMIT,
 
     /** The client's address is banned after an earlier threat; [ZipResponse.bannedUntil] says until when. */
@@ -43,5 +46,8 @@ enum class UploadRejection {
     SCANNER_UNAVAILABLE,
 
     /** A browser sent the write from a page on another website, which is refused whatever the address may do. */
-    CROSS_SITE
+    CROSS_SITE,
+
+    /** The generation queue holds as many builds as it may; [ZipResponse.retryAfterSeconds] says when to try again. */
+    QUEUE_FULL
 }

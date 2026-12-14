@@ -26,13 +26,13 @@ import java.time.Duration
  * The generation queue, behind an interface so the web layer neither knows nor cares that it is backed by a
  * single worker. Submitting is fire-and-forget: progress comes back as `QueueEvent`s, not as a return value.
  */
-interface TaskExecutionService {
+interface TaskExecutionService : QueueOccupancy {
     /** Queue one generation. Returns immediately; watch the events for what happens next. */
     fun submitTaskInQueue(taskDetail: TaskDetail)
 
     /**
      * Queue a newly requested build, unless the same modpack with the same run configuration is already queued or
-     * running, or maintenance holds the queue. Says which.
+     * running, maintenance holds the queue, or the queue is full. Says which.
      */
     fun admit(taskDetail: TaskDetail): QueueAdmission
 

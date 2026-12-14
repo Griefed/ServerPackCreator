@@ -52,7 +52,8 @@ import kotlin.concurrent.withLock
  * task runs to its end, writes nothing from the moment it is cancelled, and deletes what it built.
  *
  * A build, one modpack with one run configuration, is queued once: [admit] refuses a request for a build that is
- * queued or running, from its admission until its last step ends.
+ * queued or running, from its admission until its last step ends. It also refuses a request once [capacity] builds are
+ * queued or running; an upload's build, queued through [submitTaskInQueue], is never refused for that but counts.
  */
 @Service
 class TaskExecutionServiceImpl @Autowired constructor(
@@ -60,7 +61,8 @@ class TaskExecutionServiceImpl @Autowired constructor(
     private val serverPackService: ServerPackService,
     private val configurationHandler: ConfigurationHandler,
     private val serverPackHandler: ServerPackHandler,
-    private val eventService: EventService
+    private val eventService: EventService,
+    private val capacity: GenerationQueueCapacity
 ) :
     TaskExecutionService {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
@@ -201,8 +203,8 @@ class TaskExecutionServiceImpl @Autowired constructor(
     }
 
     /**
-     * Queue a newly requested build, unless maintenance holds the queue or the same modpack with the same run
-     * configuration is queued or running. Its place is taken before its event is written outside the lock, so an
+     * Queue a newly requested build, unless maintenance holds the queue, the same modpack with the same run
+     * configuration is queued or running, or the queue is full. Its place is taken before its event is written outside the lock, so an
      * identical request arriving meanwhile is refused, and given back if the build is not queued after all.
      */
     override fun admit(taskDetail: TaskDetail): QueueAdmission {
@@ -210,6 +212,7 @@ class TaskExecutionServiceImpl @Autowired constructor(
             when {
                 !admits(taskDetail) -> QueueAdmission.PAUSED
                 inFlight.any { other -> isSameBuild(other, taskDetail) } -> QueueAdmission.ALREADY_QUEUED
+                inFlight.size >= capacity.builds -> QueueAdmission.FULL
                 else -> {
                     inFlight.add(taskDetail)
                     null
@@ -240,6 +243,8 @@ class TaskExecutionServiceImpl @Autowired constructor(
             }
         }
     }
+
+    override fun isFull(): Boolean = state.withLock { inFlight.size >= capacity.builds }
 
     /** Whether [one] and [other] build the same: both modpack and run configuration stored, and the same. */
     private fun isSameBuild(one: TaskDetail, other: TaskDetail): Boolean {

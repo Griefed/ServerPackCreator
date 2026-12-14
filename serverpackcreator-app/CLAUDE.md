@@ -213,6 +213,22 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   reset's `KEEP` list. `GET /api/v2/modpacks/upload/allowance` is read-only, feeds the upload page, and is where the
   scanner's ban state and the blacklist are added.
 
+## The generation limit (`web/generation`)
+
+- **`GenerationLimitFilter` sits at `UploadLimitFilter.ORDER + 1`**, so a request refused across sites, for maintenance
+  or by the upload limit spends none of its budget. It decides on the normalised path, the method and the remote address
+  only, writes through `EarlyRefusal`, and refuses a full queue (`QueueOccupancy.isFull`) *before* it counts the request.
+  The controller asks again, atomically, through `TaskExecutionServiceImpl.admit`, and both answer `503` `QUEUE_FULL` with
+  `Retry-After: 60`. `GenerationLimitFilterTest` holds the order, both budgets apart, and the cross-site refusal spending
+  nothing.
+- **The capacity counts builds in flight, the running one included, and only `admit` refuses for it.** An upload's
+  build goes through `submitTaskInQueue`, is never refused for a full queue, and counts.
+- **The generation limiter and its store are deliberately not beans.** `GenerationLimitConfiguration` builds them inside
+  the filter's registration, because a second `HourlyLimiter` or `AdmissionStore` bean would make every by-type
+  injection of the upload limit's ambiguous. `GenerationQueueCapacity` is the bean the queue takes its capacity from.
+- **`GenerationAdmission` is on the reset's `KEEP` list** for the upload limit's reason: a reset must not hand out a fresh
+  hour. The test properties carry `generation-ip-restriction.hourly-limit=1000`, high rather than off.
+
 ## The virus scan (`web/scan`) and bans
 
 - **An upload is scanned in the background, never inside its request.** `ModPackController.uploadModPack` checks the

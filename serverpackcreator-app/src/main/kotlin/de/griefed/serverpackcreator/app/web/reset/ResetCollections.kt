@@ -26,6 +26,7 @@ import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.task.ErrorEntry
 import de.griefed.serverpackcreator.app.web.task.QueueEvent
+import de.griefed.serverpackcreator.app.web.generation.GenerationAdmission
 import de.griefed.serverpackcreator.app.web.upload.UploadAdmission
 import de.griefed.serverpackcreator.app.web.upload.UploadBan
 
@@ -51,6 +52,7 @@ object ResetCollections {
      * the bans, so it does not pardon an address that uploaded a threat.
      */
     val KEEP: List<Class<*>> = listOf(
+        GenerationAdmission::class.java,
         UploadAdmission::class.java,
         UploadBan::class.java
     )

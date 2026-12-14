@@ -919,6 +919,9 @@ de.griefed.serverpackcreator.serverpack.cleanup.enabled=true
 de.griefed.serverpackcreator.serverpack.overwrite.enabled=true
 de.griefed.serverpackcreator.serverpack.zip.exclude=minecraft_server.MINECRAFT_VERSION.jar,server.jar,libraries/net/minecraft/server/MINECRAFT_VERSION/server-MINECRAFT_VERSION.jar
 de.griefed.serverpackcreator.serverpack.zip.exclude.enabled=true
+de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled=true
+de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit=10
+de.griefed.serverpackcreator.spring.generation-queue.capacity=50
 de.griefed.serverpackcreator.spring.reset.enabled=false
 de.griefed.serverpackcreator.spring.schedules.database.cleanup=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.files.cleanup=0 30 0 * * *
@@ -996,6 +999,9 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.spring.security.ip-whitelist            | Web-only. Comma-separated addresses and CIDR ranges that are never banned, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
 | de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled    | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many modpacks one address may upload in any hour. Only `false` switches it off. See [Limiting Uploads](#limiting-uploads). |
 | de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit | Web-only. How many uploads one address may make in any hour, default `5`. A value that is not a whole number of at least 1 falls back to `5`. |
+| de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many server pack generations one address may request in any hour. Only `false` switches it off. See [Limiting Generations](#limiting-generations). |
+| de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit | Web-only. How many generations one address may request in any hour, default `10`. A value that is not a whole number of at least 1 falls back to `10`. |
+| de.griefed.serverpackcreator.spring.generation-queue.capacity        | Web-only. How many server pack generations may be queued or running at once, default `50`. A value that is not a whole number of at least 1 falls back to `50`. |
 | de.griefed.serverpackcreator.versioncheck.prerelease                 | `true` or `false`. Whether to check for available pre-releases, too, when checking for updates.                                                                                        |
 | de.griefed.serverpackcreator.serverpack.script.template.bat          | Path to the default Batch-template used for start-script generation.                                                                                                                   |
 | de.griefed.serverpackcreator.serverpack.script.template.ps1          | Path to the default PowerShell-template used for start-script generation.                                                                                                              |
@@ -1227,6 +1233,44 @@ is recorded.
 
 To lift someone's limit early, delete their records from the `uploadAdmission` collection, matching on `clientKey`.
 
+## Limiting Generations
+
+Anyone who can reach the webservice can ask it to generate a server pack from a stored modpack, and every generation
+is a build on its one worker, so ServerPackCreator bounds them:
+
+- **Ten requests per address in any hour.** A request counts from the moment it is accepted until it is an hour old,
+  like an upload, and counts even when it is then refused, for example because that server pack already exists.
+  Uploads and generation requests are counted apart, and neither uses the other's allowance.
+- **Fifty builds queued or running.** A request that finds that many is refused before it counts against the address.
+  A build an upload queues is never refused for this, but it takes a place.
+- **A build is queued once.** A request for a modpack with a run configuration that is already queued or being
+  generated is refused with `409 Conflict`, naming both ids. Once that build has ended, the same request is accepted
+  again; if the build left a server pack, the request is answered with that pack instead.
+
+| Property                                                                     | Default | Meaning                                                                                                                                  |
+|------------------------------------------------------------------------------|---------|------------------------------------------------------------------------------------------------------------------------------------------|
+| `de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled`      | `true`  | `false` switches the per-address limit off. Any other value keeps it on and logs a warning. The queue's capacity holds either way.        |
+| `de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit` | `10`    | How many generations one address may request in any hour. A value that is not a whole number of at least 1 falls back to `10` and logs a warning. |
+| `de.griefed.serverpackcreator.spring.generation-queue.capacity`              | `50`    | How many builds may be queued or running at once. A value that is not a whole number of at least 1 falls back to `50` and logs a warning. |
+
+Changes take effect on the next start. In the Docker image, the variables `SPC_GENERATION_IP_RESTRICTION_ENABLED`,
+`SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT` and `SPC_GENERATION_QUEUE_CAPACITY` set the three properties.
+
+A request over the limit is refused before it is read, with `429 Too Many Requests`, a `Retry-After` header and a JSON
+body whose `rejection` is `HOURLY_LIMIT` and whose `retryAfterSeconds` says when the next request is accepted. A request
+that finds the queue full is refused with `503 Service Unavailable`, `Retry-After: 60` and `rejection` `QUEUE_FULL`. If
+ServerPackCreator cannot reach its database, it refuses generation requests with `503` rather than accepting them
+unchecked.
+
+The address is the one uploads are counted by, so [Addresses, and running behind a reverse proxy](#addresses-and-running-behind-a-reverse-proxy)
+applies unchanged: behind a reverse proxy, turn on the container's forwarded-header handling, or all users share one
+limit. The bans and the address lists concern uploads only, so a banned or blacklisted address may still request
+generations within its limit.
+
+The limit keeps one record per accepted request in the `generationAdmission` collection, with the same content and
+lifetime as an upload's record in `uploadAdmission`, and it too survives a restart and a reset. To lift someone's limit
+early, delete their records there, matching on `clientKey`.
+
 ## Scanning Uploads
 
 ServerPackCreator can have [ClamAV](https://www.clamav.net) scan every uploaded modpack before it stores anything of
@@ -1403,7 +1447,8 @@ users' own addresses only while forwarded-header handling is on; see [Limiting U
 ## Writes From Other Websites
 
 A page on another website could make its visitors' browsers send your instance an upload, a generation request or a
-vote, spending their addresses' upload allowance and, with the scanner on, getting those addresses banned. So a `POST`
+vote, spending their addresses' upload and generation allowances and, with the scanner on, getting those addresses
+banned. So a `POST`
 to `/api/v2/modpacks/upload`, `/api/v2/modpacks/generate` or `/api/v2/serverpacks/vote/…` that the browser marks
 `Sec-Fetch-Site: cross-site` is refused before it is read, with `403` and `rejection` `CROSS_SITE`, and uses none of
 the address's allowance. Nothing else changes:
