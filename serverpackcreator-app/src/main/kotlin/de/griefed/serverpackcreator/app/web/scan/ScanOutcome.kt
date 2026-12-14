@@ -50,17 +50,16 @@ sealed interface ScanOutcome {
         /** How clamd begins every verdict about an `INSTREAM`, clean, infected or failed. */
         private const val VERDICT_PREFIX = "stream:"
 
-        /** The most characters of an unexpected reply's escaped text that its reason carries. */
+        /** The most characters of a reply's escaped text that an outcome carries into the log. */
         private const val LOGGED_REPLY_CHARS = 256
 
         /**
-         * [text] as one quoted log line: printable ASCII as it is, a backslash doubled, CR, LF and tab as `\r`, `\n` and
-         * `\t`, every other character as `\uXXXX`. It is cut between two escapes once it would pass [LOGGED_REPLY_CHARS],
-         * and followed by the reply's length in bytes, one per character, since replies are read as US-ASCII.
+         * [text] safe for one log line: printable ASCII as it is, a backslash doubled, CR, LF and tab as `\r`, `\n` and
+         * `\t`, every other character as `\uXXXX`, cut between two escapes once it would pass [LOGGED_REPLY_CHARS]; and
+         * whether it was cut.
          */
-        private fun loggable(text: String): String {
+        private fun escape(text: String): Pair<String, Boolean> {
             val escaped = StringBuilder()
-            var cut = false
             for (character in text) {
                 val unit = when (character) {
                     '\\' -> "\\\\"
@@ -71,13 +70,22 @@ sealed interface ScanOutcome {
                     else -> "\\u" + character.code.toString(16).padStart(4, '0')
                 }
                 if (escaped.length + unit.length > LOGGED_REPLY_CHARS) {
-                    cut = true
-                    break
+                    return escaped.toString() to true
                 }
                 escaped.append(unit)
             }
-            return "'$escaped'${if (cut) "..." else ""} (${text.length} bytes)"
+            return escaped.toString() to false
         }
+
+        /** A name or line clamd's reply was recognised by, [escape]d, and marked with `...` where it was cut. */
+        private fun printable(text: String): String = escape(text).let { (escaped, cut) -> if (cut) "$escaped..." else escaped }
+
+        /**
+         * An unexpected reply [text] as one quoted log line, [escape]d, followed by its length in bytes, one per character
+         * since replies are read as US-ASCII.
+         */
+        private fun loggable(text: String): String =
+            escape(text).let { (escaped, cut) -> "'$escaped'${if (cut) "..." else ""} (${text.length} bytes)" }
 
         /**
          * The outcome clamd's [reply] to an `INSTREAM` means, read from its text whether or not it arrived complete. A
@@ -85,7 +93,8 @@ sealed interface ScanOutcome {
          * `AlertEncrypted` on), never a signature. A cut-off reply that had begun a verdict about the stream, and is
          * neither the clean verdict nor a whole `FOUND` or `ERROR` line, is an [IncompleteVerdict]. Any other unexpected
          * reply that was cut off is named by its length alone, because its bytes are whatever answered on clamd's port; a
-         * complete one is clamd's own diagnostic and is kept, made safe for the log by [loggable].
+         * complete one is clamd's own diagnostic and is kept, made safe for the log by [loggable]. A signature or the size
+         * limit's words are logged too, and made safe by [printable].
          */
         fun of(reply: ClamdReply): ScanOutcome {
             val text = reply.text
@@ -94,11 +103,11 @@ sealed interface ScanOutcome {
             }
             val match = MATCH.matchEntire(text)
             if (match != null) {
-                val name = match.groupValues[1]
+                val name = printable(match.groupValues[1])
                 return if (name.startsWith("Heuristics.")) NotScannable(name) else Threat(name)
             }
             if (text.endsWith(" ERROR") && text.contains("size limit exceeded")) {
-                return NotScannable(text)
+                return NotScannable(printable(text))
             }
             if (!reply.complete && text.startsWith(VERDICT_PREFIX) && !text.endsWith(" ERROR")) {
                 return IncompleteVerdict("a verdict cut off after ${text.length} bytes, before its end")

@@ -126,6 +126,29 @@ class ScanOutcomeTest {
         assertTrue(reason.none { it.code < 0x20 || it.code > 0x7e }, reason)
     }
 
+    /**
+     * A recognised reply is logged too, as a signature or the size limit's words, so it is escaped the same way; clamd's
+     * own names and words are printable and come through unchanged.
+     */
+    @Test
+    fun aRecognisedReplyIsEscapedForTheLogToo() {
+        assertEquals(
+            ScanOutcome.Threat("Evil\\u001b[2JName"),
+            ScanOutcome.of(complete("stream: Evil\u001b[2JName FOUND"))
+        )
+        assertEquals(
+            ScanOutcome.NotScannable("Heuristics.Odd\\u001b[0m"),
+            ScanOutcome.of(complete("stream: Heuristics.Odd\u001b[0m FOUND"))
+        )
+        val forgedLimit = (ScanOutcome.of(complete("INSTREAM size limit exceeded.\r\n2026 forged ERROR")) as ScanOutcome.NotScannable).reason
+        assertEquals("INSTREAM size limit exceeded.\\r\\n2026 forged ERROR", forgedLimit)
+        assertEquals(ScanOutcome.Threat("Win.Test.EICAR_HDB-1"), ScanOutcome.of(complete("stream: Win.Test.EICAR_HDB-1 FOUND")))
+        assertEquals(
+            ScanOutcome.NotScannable("INSTREAM size limit exceeded. ERROR"),
+            ScanOutcome.of(complete("INSTREAM size limit exceeded. ERROR"))
+        )
+    }
+
     /** A long reply is cut at 256 characters of its escaped text, between two escapes, and still names its whole length. */
     @Test
     fun aLongUnexpectedReplyIsCappedAndNamesItsLength() {

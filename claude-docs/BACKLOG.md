@@ -95,9 +95,10 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
   - `ScanOutcomeTest` pins the escaping, the cap, the cut between escapes, the length and a normal clamd reply, all
     observed red against the raw text first. `UploadScreeningTest.anUnexpectedReplyCannotForgeALogLine` pins that a
     forged line reaches the log as one escaped line.
-  - Out of the decision's scope, and so unchanged: a recognised reply is still logged as clamd wrote it, a threat's
-    signature name and the size-limit text. Fixed patterns match them, but whatever answers on clamd's port could put
-    an escape character into a signature name.
+  - A recognised reply is logged too, a threat's signature or a heuristic's name, and the size limit's words, so those
+    are escaped and cut the same way, without the quotes and the length; clamd's own names and words come through
+    unchanged. `aRecognisedReplyIsEscapedForTheLogToo` and `aRecognisedReplyCannotForgeALogLine` were observed red with a
+    raw escape character in a signature.
 
 ### B65 — an error while reporting a stored upload: resolved 2026-12-14, caught and reported
 
