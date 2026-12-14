@@ -1,0 +1,115 @@
+# Sizing the upload scan: measuring clamd on a host
+
+> **What this is for:** choosing `de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans`, clamd's
+> `MaxThreads` and `UploadIntakeConfiguration.WAITING_PER_WORKER` from measurements on the host that runs the webservice.
+> `ClamdCapacityIT` is the measurement. B66 in `BACKLOG.md` holds the status and the results.
+
+## 1. What runs, and where it runs out
+
+- **The pipeline.** `UploadIntake` lands an accepted upload in `<home>/quarantine` and queues it on `uploadScanExecutor`,
+  a `ThreadPoolExecutor` with `max-concurrent-scans` workers and four waiting places per worker. Each task runs
+  `UploadScreening`, which asks `UploadScanner` (a fair semaphore of `max-concurrent-scans` permits, a five-second wait).
+  `UploadScanner` streams the file to clamd through `ClamdClient`: one TCP connection per scan, 64 KiB chunks, and the
+  whole exchange bounded by `timeout-seconds` (900).
+- **Overload is the executor's full queue, never the semaphore.** The pool and the semaphore have the same size, and the
+  pool is the scanner's only caller, so no scan waits on the semaphore and its "all N scans are busy" outcome cannot
+  occur in production. Once every worker is busy and every waiting place taken, the next upload is refused at once with
+  503 `SCANNER_UNAVAILABLE` and `Retry-After`, and the log says "Every scan is taken or queued".
+- **clamd's `MaxScanTime` (600 s, wall clock) bounds a scan, and concurrency spends it.** A scan runs on one thread and
+  is CPU-bound, so running more scans than clamd has cores stretches every one of them. A scan that passes 600 s comes
+  back `Heuristics.Limits.Exceeded.MaxScanTime`, which is NotScannable: a 422 for a pack that may well be clean. The one
+  data point so far: a 214 MiB stand-in of 238 real jars took 323 s on one Docker Desktop core (2026-12-06), so two at
+  once on that core would take about 646 s.
+- **Disk on the webservice's side.** Every running and waiting upload keeps its quarantined file until its task ends:
+  `max-concurrent-scans × 5 × max-file-size`, which at the defaults is 10 × 5 × 5000 MB = 250 GB. The hourly limit is
+  per address (per /64 for IPv6), so ten addresses reach that. An upload still arriving also holds its multipart
+  temporary file, refused or not, until its request ends.
+- **Disk on clamd's side.** The shipped `clamd.conf` leaves `TemporaryDirectory` unset, so clamd's temporary files go to
+  `/tmp` inside its container. Whether `INSTREAM` spools the whole stream there before scanning, and how much archive
+  extraction adds to it, is measured (§3), not assumed. `StreamMaxLength` caps a stream at 2000M.
+- **Memory.** clamd held 1015 MiB with its signatures loaded (2026-12-06); what each concurrent scan adds is unmeasured.
+  `ConcurrentDatabaseReload no` halves a reload's memory, at the price of blocking new scans while it runs.
+- **clamd's own limits.** `MaxThreads 10` caps concurrent scans, and `max-concurrent-scans` must not exceed it. Nothing
+  checks that, although clamd's `STATS` reports its `max`. `MaxQueue` is left at clamd's default and cannot bind while
+  the webservice opens at most `max-concurrent-scans` connections. The `clamd.conf` man page sets a file-descriptor rule,
+  `MaxThreads × MaxRecursion + MaxQueue − MaxThreads + 6 < RLIMIT_NOFILE`, so raising `MaxThreads` far means checking
+  `ulimit -n` inside the container.
+
+## 2. A production-like host, and what to record about it
+
+The host the public webservice runs on, or one like it. Record these in the results directory as `host.txt`, because the
+numbers mean nothing without them:
+
+- the CPU model, and the cores the clamav container may use (`docker exec <clamav> nproc`, its CPU quota in
+  `docker inspect`);
+- the RAM, and the container's memory limit;
+- the disk type, and the free space under Docker's root directory and under ServerPackCreator's home (`df -h`);
+- that Docker runs natively on Linux: a VM's clock jumps forward after the host sleeps, which distorts `MaxScanTime`
+  (`serverpackcreator-app/CLAUDE.md`);
+- the image digest the compose file pins, and its inline `clamd.conf` unchanged;
+- `ulimit -n` inside the container, and the signature version (`docker exec <clamav> clamdscan --version`).
+
+## 3. The measurement
+
+A run is bounded by construction. A level runs as many workers as its number, `SPC_MEASURE_ROUNDS` scans each; it starts
+no further scan once one comes back other than clean, and that fixture climbs no higher. Before it starts, the runner
+prints the worst case: fixtures × levels × rounds × timeout.
+
+1. **Fixtures**, each recorded with its size and SHA-256 in `fixtures.tsv`:
+   - a small harmless archive;
+   - the 214 MiB stand-in, or a comparable archive of real jars;
+   - a real modpack's server files of about 500 MiB;
+   - one of about 1.9 GiB;
+   - one over 2000M, which should come back NotScannable ("INSTREAM size limit exceeded") at its first level and so
+     confirms the limit rather than measuring capacity.
+2. **clamd:** the dev compose's `clamav` service. It publishes `127.0.0.1:3310`, pins the same image digest, and carries
+   a `clamd.conf` identical to the production compose's:
+   `docker compose -f docker/docker-compose-dev.yml --profile clamav up -d clamav`. Wait until it reports healthy. A fresh
+   `clamav-db` volume downloads the full signature set first.
+3. **Run**, from a checkout with JDK 25:
+
+   ```
+   SPC_MEASURE_CLAMD=127.0.0.1:3310 \
+   SPC_MEASURE_FIXTURES=/srv/fixtures/small.zip,/srv/fixtures/standin-214MiB.zip,/srv/fixtures/pack-500MiB.zip,/srv/fixtures/pack-1900MiB.zip,/srv/fixtures/over-2000MiB.zip \
+   SPC_MEASURE_LEVELS=1,2,<half the cores>,<the cores>,10 \
+   SPC_MEASURE_ROUNDS=2 \
+   SPC_MEASURE_OUT=/srv/capacity/$(date +%F) \
+   ./gradlew :serverpackcreator-app:test --tests '*ClamdCapacityIT' --rerun
+   ```
+
+   `--rerun` matters. The environment is not an input of the test task, so without it Gradle can call the task up to date
+   and measure nothing. The results are `levels.csv` (per fixture and level: scans, p50, p95, maximum, MiB/s, outcomes),
+   `scans.csv` (every scan), `fixtures.tsv` and `stats.txt` (clamd's own `STATS` every ten seconds, as clamd wrote it).
+4. **Beside it,** every ten seconds, append `docker stats --no-stream --format '{{.CPUPerc}} {{.MemUsage}}' <clamav>`
+   and `docker exec <clamav> du -sm /tmp` to the results directory. During the highest level, run the image's health
+   check once (`docker exec <clamav> clamdcheck.sh; echo $?`) and note whether it answered within its ten-second
+   timeout. During one level, ask for a signature reload (`docker exec <clamav> clamdscan --reload`) and note what it did
+   to the scans in flight.
+5. **The queue**, through the upload route, on a throwaway home and database. Set `max-concurrent-scans=1`, raise the
+   hourly limit (five uploads an hour per address by default), and upload the stand-in six times in quick succession.
+   Expected: one scanning, four waiting, and the sixth refused at once with 503 `SCANNER_UNAVAILABLE`. Record when each
+   answer arrives.
+
+## 4. Reading the results
+
+- **`max-concurrent-scans`** is the highest level at which the p95 of the largest pack the webservice should accept stays
+  at or below half of `MaxScanTime`, 300 s. It must also stay within each of these:
+  - the cores the container may use;
+  - the memory left beside the signatures, divided by one scan's share (peak minus idle);
+  - the room in clamd's `/tmp`, divided by one scan's peak;
+  - `MaxThreads`, or one less if the health check went unanswered at saturation.
+- **`WAITING_PER_WORKER`** sets how long the last waiting upload waits: about `(1 + WAITING_PER_WORKER) × p95` until its
+  answer. Pick it from the longest wait the upload page should show, then check its disk cost from §1 against the
+  quarantine's free space.
+- **The shipped default reaches every operator, so it is sized from a modest reference host.** The measured host's own
+  value belongs in that host's configuration.
+- **Everything below moves together** when the concurrency default changes:
+  - `serverpackcreator-api/src/main/resources/serverpackcreator.properties`;
+  - `WebserviceConfig.fallbackScanMaxConcurrent`;
+  - `docker/root/defaults/serverpackcreator.properties`;
+  - `SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS` in both compose files;
+  - `MaxThreads` in both inline `clamd.conf`s;
+  - HELP.md's setting rows and its "Scanning Uploads" section;
+  - the test `serverpackcreator.properties`.
+
+  A change to `WAITING_PER_WORKER` moves with HELP.md's "four times as many".

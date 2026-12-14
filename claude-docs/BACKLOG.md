@@ -101,17 +101,41 @@ makes every notification throw, and was observed red with the form still waiting
 version of the fix notified before freeing the form, which only survived a notification that failed once. The refusal,
 404, unknown-status and unmount tests pass unchanged.
 
-### B66 — measure a scan on a production-like host before sizing `max-concurrent-scans`
+### B66 — size `max-concurrent-scans` from a production-like host: measurement built 2026-12-14, host run pending
 
-**What:** B62's background scan reuses `max-concurrent-scans` (default 10, from 1 to 64) as its pool size, with four
-waiting places per worker, without the measurement B62 asked for first: how long a large modpack's scan takes on a host
-like the one ServerPackCreator's webservice runs on, against that clamd's `MaxThreads`.
+**State:** the measurement exists and has been checked against a fake clamd. It has not yet run against a real clamd on a
+production-like host, so nothing is sized. `claude-docs/SCAN-CAPACITY.md` describes what runs, which host facts to record,
+the procedure and how to read the results.
 
-**Why it waited:** it needs Griefed's production-like host; the local measurements (214 MiB, 238 jars: 323 s on one core)
-were taken on a laptop.
+**Built:** `test(web): measure clamd's scan capacity on a host, through the webservice's own scanner`.
+- `ScanCapacityMeasurement`, run by `ClamdCapacityIT`, which is gated by `SPC_MEASURE_CLAMD`.
+- `ScanCapacityMeasurementTest` pins:
+  - that a level really has that many scans in flight (a barrier);
+  - that a failure ends the level and the fixture's climb, and each fixture climbs on its own;
+  - the webservice's scanner against `FakeClamd`;
+  - the summary's arithmetic.
+- Three mutations each turned a test red: one worker per level, no stop after a failure, no end to the climb.
+- End to end against a throwaway fake clamd, the gated runner made 24 scans over two fixtures and three levels, wrote
+  every output file, and recorded digests matching `shasum`.
 
-**To pick it up:** repeat the ClamAV stage's measurement (`REFACTOR-LOG.md`, 2026-12-06) on that host with the scan pool's
-default, and set the default and `UploadIntakeConfiguration.WAITING_PER_WORKER` from it.
+**Found on the way:**
+- The scanner's semaphore cannot bind. It is the pool's size, and the pool is its only caller, so overload means the
+  executor's full queue and a 503, never "all N scans are busy".
+- At the defaults the quarantine can hold 250 GB (10 workers × 5 uploads × 5000 MB), and ten addresses reach that under
+  the hourly limit. If the measured host's disk is smaller, the proposal is a byte budget for the quarantine.
+- On one core, two concurrent scans of the 214 MiB stand-in would pass `MaxScanTime` (2 × 323 s). So a concurrency above
+  the cores clamd has refuses clean packs as not scannable under load, which is why the criterion is p95 at or below half
+  of `MaxScanTime` rather than throughput.
+- Nothing checks `max-concurrent-scans` against clamd's `MaxThreads`, although clamd's `STATS` reports it; reading it at
+  startup and warning is a small, separate proposal.
+
+**Recommendation:** no change to the default (10), the upper bound (64) or `WAITING_PER_WORKER` (4) until the host has
+been measured. Then set them by `SCAN-CAPACITY.md` §4: half of `MaxScanTime` as the margin, and the shipped default taken
+from a modest reference host.
+
+**Waiting on:** Griefed's host facts or a run on that host. A local check of the harness against a real clamd (at most two
+levels, under `caffeinate`, inside Docker Desktop's 2 GB beside pihole) needs the signature download, because no
+`clamav-db` volume exists here, and so it waits for permission.
 
 ## 2026-12-05 — from the dependency update (`claude-deps`)
 

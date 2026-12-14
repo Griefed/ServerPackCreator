@@ -1,0 +1,122 @@
+/* Copyright (C) 2026 Griefed
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301
+ * USA
+ *
+ * The full license can be found at https:github.com/Griefed/ServerPackCreator/blob/main/LICENSE
+ */
+package de.griefed.serverpackcreator.app.web.scan
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.springframework.core.io.FileSystemResource
+import java.io.File
+import java.time.Duration
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * The capacity measurement's own mechanics, without a real clamd: a level really has that many scans in flight and runs a
+ * fixed number of them, a failure ends the level and the fixture's climb, and the summary reads the samples as they are.
+ */
+class ScanCapacityMeasurementTest {
+
+    @TempDir
+    lateinit var tempDir: File
+
+    private fun fixture(name: String) = File(tempDir, name).apply { writeBytes(ByteArray(4096)) }
+
+    /** Every scan of a level waits for the whole level to be in flight, so a run with fewer at once fails on the barrier. */
+    @Test
+    fun aLevelHasThatManyScansInFlightAndEachWorkerRunsItsRounds() {
+        for (level in listOf(1, 3)) {
+            val inFlight = CyclicBarrier(level)
+            val scanned = AtomicInteger()
+            val scanner = FileScanner {
+                inFlight.await(10, TimeUnit.SECONDS)
+                scanned.incrementAndGet()
+                ScanOutcome.Clean
+            }
+
+            val result = ScanCapacityMeasurement(scanner, listOf(level), rounds = 2).measure(listOf(fixture("pack.zip")))
+
+            assertEquals(mapOf("Clean" to level * 2), result.single().outcomes, "level $level")
+            assertEquals(level * 2, scanned.get(), "level $level")
+        }
+    }
+
+    /** A failed scan starts no further one at its level, and no higher level runs for that fixture. */
+    @Test
+    fun aFailureEndsTheLevelAndTheFixturesClimb() {
+        val scanner = FileScanner { ScanOutcome.Unavailable("clamd did not finish within PT15M") }
+
+        val result = ScanCapacityMeasurement(scanner, listOf(2, 4), rounds = 3).measure(listOf(fixture("pack.zip")))
+
+        assertEquals(listOf(2), result.map { it.level })
+        assertTrue(result.single().scans in 1..2, "scans: ${result.single().scans}")
+        assertEquals(setOf("Unavailable"), result.single().outcomes.keys)
+    }
+
+    /** The next fixture climbs from the first level again, whatever the one before it reached. */
+    @Test
+    fun eachFixtureClimbsOnItsOwn() {
+        val failingScans = AtomicInteger()
+        val scanner = FileScanner { upload ->
+            val failing = (upload as FileSystemResource).filename == "failing.zip"
+            if (failing && failingScans.incrementAndGet() > 2) ScanOutcome.NotScannable("Heuristics.Limits.Exceeded.MaxScanTime")
+            else ScanOutcome.Clean
+        }
+
+        val result = ScanCapacityMeasurement(scanner, listOf(1, 2, 4), rounds = 2)
+            .measure(listOf(fixture("failing.zip"), fixture("fine.zip")))
+
+        assertEquals(
+            listOf("failing.zip" to 1, "failing.zip" to 2, "fine.zip" to 1, "fine.zip" to 2, "fine.zip" to 4),
+            result.map { it.fixture to it.level }
+        )
+    }
+
+    /** Through the webservice's own scanner and client, against a fake clamd that answers every stream clean. */
+    @Test
+    fun theWebservicesScannerIsWhatItMeasures() {
+        FakeClamd().use { clamd ->
+            clamd.behaviour = FakeClamd.Behaviour.Reply("stream: OK")
+            val scanner = UploadScanner(true, ClamdClient("127.0.0.1", clamd.port, Duration.ofSeconds(5)), 2, Duration.ofSeconds(5))
+
+            val result = ScanCapacityMeasurement(scanner, listOf(1, 2), rounds = 2).measure(listOf(fixture("pack.zip")))
+
+            assertEquals(listOf(mapOf("Clean" to 2), mapOf("Clean" to 4)), result.map { it.outcomes })
+            assertEquals(6, clamd.connections.get())
+        }
+    }
+
+    @Test
+    fun theSummaryReadsTheSamplesAsTheyAre() {
+        val tenMebibytes = 10L * 1024 * 1024
+        val samples = (1..20).map { second -> CapacitySample("pack.zip", tenMebibytes, 4, second * 1000L, "Clean", "") }
+
+        val level = CapacityLevel.of(samples, wallMillis = 50_000)
+
+        assertEquals(20, level.scans)
+        assertEquals(10_000, level.p50Millis)
+        assertEquals(19_000, level.p95Millis)
+        assertEquals(20_000, level.maxMillis)
+        assertEquals(4.0, level.mebibytesPerSecond, 1e-9)
+        assertEquals(mapOf("Clean" to 20), level.outcomes)
+    }
+}
