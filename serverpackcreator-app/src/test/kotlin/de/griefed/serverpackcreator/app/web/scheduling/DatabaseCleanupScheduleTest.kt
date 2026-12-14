@@ -167,4 +167,21 @@ class DatabaseCleanupScheduleTest {
 
         Assertions.assertDoesNotThrow { sweep(schedule) }
     }
+
+    /** A server pack whose archive is gone is taken off its modpack, field by field, and deleted. */
+    @Test
+    fun aServerPackWhoseArchiveIsGoneIsTakenOffItsModpackAndDeleted() {
+        val owner = modPack("packId", "fileId")
+        val gone = ServerPack(0, null, "goneFile", "pack", null, "packId").apply { assignEntityId(this, "gone") }
+        val schedule = schedule(listOf(owner), listOf(gone))
+        modpackRoot.resolve("fileId.zip").toFile().writeText("still here")
+        every { modpackService.getByServerPack(gone) } returns Optional.of(owner)
+        justRun { modpackService.removeServerPack(any(), any()) }
+        every { serverPackRepository.delete(any()) } returns Unit
+
+        sweep(schedule)
+
+        verify(exactly = 1) { modpackService.removeServerPack(owner, gone) }
+        verify(exactly = 1) { serverPackRepository.delete(gone) }
+    }
 }

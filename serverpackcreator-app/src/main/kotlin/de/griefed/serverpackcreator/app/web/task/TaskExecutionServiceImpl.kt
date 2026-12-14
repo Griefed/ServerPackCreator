@@ -161,7 +161,7 @@ class TaskExecutionServiceImpl @Autowired constructor(
         }
         try {
             taskDetail.modpack.status = ModPackStatus.ERROR
-            modpackService.saveModpack(taskDetail.modpack)
+            modpackService.recordProgress(taskDetail.modpack)
             eventService.submit(
                 taskDetail.modpack.id,
                 taskDetail.serverPack?.id,
@@ -262,10 +262,13 @@ class TaskExecutionServiceImpl @Autowired constructor(
         }
     }
 
-    /** Save [taskDetail]'s modpack, unless it was cancelled. */
+    /**
+     * Write [taskDetail]'s progress to its modpack, and the server pack it generated once there is one, unless it was
+     * cancelled. Field by field, because the task's copy of the modpack was read when it was requested.
+     */
     private fun save(taskDetail: TaskDetail) {
         if (!taskDetail.cancelled) {
-            modpackService.saveModpack(taskDetail.modpack)
+            modpackService.recordProgress(taskDetail.modpack, taskDetail.serverPack)
         }
     }
 
@@ -346,7 +349,6 @@ class TaskExecutionServiceImpl @Autowired constructor(
             )
 
             serverPackService.saveServerPack(serverPack)
-            taskDetail.modpack.serverPacks.addLast(serverPack)
             if (generation.scanFindings.isNotEmpty()) {
                 // Recorded as an event against the still-GENERATED pack: the generation worked, and
                 // what the scan found about its contents is a separate thing the user should see.
