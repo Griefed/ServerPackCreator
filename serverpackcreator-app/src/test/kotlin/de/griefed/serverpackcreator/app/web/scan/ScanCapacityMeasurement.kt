@@ -33,7 +33,7 @@ internal data class CapacitySample(
     val bytes: Long,
     val level: Int,
     val millis: Long,
-    /** `Clean`, `Threat`, `NotScannable` or `Unavailable`, or `Error` when the scan threw. */
+    /** `Clean`, `Threat`, `NotScannable`, `IncompleteVerdict` or `Unavailable`, or `Error` when the scan threw. */
     val outcome: String,
     /** The signature, reason or exception message behind [outcome], empty for a clean scan. */
     val detail: String
@@ -147,6 +147,7 @@ internal class ScanCapacityMeasurement(
                 ScanOutcome.Clean -> CLEAN to ""
                 is ScanOutcome.Threat -> "Threat" to found.signature
                 is ScanOutcome.NotScannable -> "NotScannable" to found.reason
+                is ScanOutcome.IncompleteVerdict -> "IncompleteVerdict" to found.reason
                 is ScanOutcome.Unavailable -> "Unavailable" to found.reason
             }
         } catch (failure: Exception) {

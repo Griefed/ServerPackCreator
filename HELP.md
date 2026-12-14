@@ -1260,10 +1260,13 @@ An upload is answered at once with `202`, its `uploadId` and a `Location` to fol
 | A signature matched                                                          | `REFUSED`, discarded, `rejection` `THREAT`            | Yes, unless switched off  |
 | Not scannable in full: too large, too deep, encrypted, any `Heuristics.*` name | `REFUSED`, `rejection` `NOT_SCANNABLE`                | No                        |
 | clamd gave no answer: refused, timed out, anything else                      | `REFUSED`, `rejection` `SCANNER_UNAVAILABLE`          | No                        |
+| clamd's verdict was cut off before it ended                                  | `REFUSED`, `rejection` `SCANNER_UNAVAILABLE`          | No                        |
 
 A threat's answer carries `bannedUntil` only when the address was banned, and never names the signature, which is
 logged with the address at WARN instead. An upload that clamd could not be asked about is never reported as malicious.
-With `fail-open` it is stored unscanned and a warning is logged. The scan runs after the cheap checks of the upload's
+With `fail-open` it is stored unscanned and a warning is logged, except when clamd had begun its verdict on the upload
+and the connection ended before the verdict did: that verdict may have named a threat, so the upload is refused even
+with `fail-open`. The scan runs after the cheap checks of the upload's
 form and before a run configuration or the archive is stored, so a refused upload leaves nothing behind.
 
 ### Bans

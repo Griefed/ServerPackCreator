@@ -38,7 +38,7 @@ B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated 
 
 ## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
 
-### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged by its length, decided as before
+### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged by its length; Griefed's three calls applied
 
 **Decision:** a reply cut off before its NUL is still read by its text, so the outcome is whatever `ScanOutcome.of` makes
 of that text, as before: `stream: OK` is clean, a `FOUND` line a threat (not scannable for `Heuristics.*`), clamd's
@@ -70,15 +70,22 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
 - `ScanOutcomeTest.aReplyCutOffBeforeItsNulIsReadByItsTextAndNamedByItsLengthAlone`: a cut-off reply that reads as a
   recognised answer decides as it would complete, and a complete unexpected reply keeps clamd's words.
 
-**Open, for Griefed.** Each changes a verdict or the logged diagnostic, so none was taken here:
-- **A threat reply cut off mid-`FOUND` is Unavailable**, so with fail-open on, an upload answered
-  `stream: Win.Test.EICAR_HDB-1 FOU` is stored unscanned; fail-closed, the default, refuses it. Reading a cut-off reply
-  that starts `stream: ` and is not exactly `stream: OK` as not scannable would refuse it under fail-open too.
-- **A cut-off `stream: OK` is clean.** The text is clamd's whole answer, but a missing NUL is no proof that the exchange
-  ended normally.
-- **A complete unexpected reply is still logged verbatim**, up to 4096 bytes and with control characters as they came.
-  It is clamd's own diagnostic (`stream: Can't allocate memory ERROR`), which is why it stays. Escaping non-printable
-  characters and capping it at a few hundred would keep that and take log forging away from a foreign endpoint.
+**Decided by Griefed, 2026-12-14:**
+- **B64-1, a verdict cut off before it ended, is refused even under fail-open.** A cut-off reply that had begun a verdict
+  about the stream (`stream:`) and holds neither the clean verdict nor a whole `FOUND` or `ERROR` line is
+  `ScanOutcome.IncompleteVerdict`, which `UploadScreening` refuses as `SCANNER_UNAVAILABLE` (503, `Retry-After: 60`)
+  whatever `clamav.fail-open` says, because it may have been naming a threat. Whole verdicts, a cut-off `stream: OK`, a
+  cut-off whole error line and a cut-off reply that is no verdict about the stream decide as before.
+  `fix(web): a clamd verdict cut off before its end is refused, even under fail-open`.
+  - `UploadScreeningTest.aVerdictCutOffBeforeItsEndIsRefusedWhetherOrNotFailOpenIsOn` was observed red with "the upload
+    was admitted" under fail-open.
+  - `aCutOffReplyThatIsNoVerdictFollowsTheFailOpenSetting`, `aCutOffCleanVerdictIsClean` and
+    `completeVerdictsDecideAsTheyAlwaysHave` pin what stays.
+  - `ScanOutcomeTest` pins the classification.
+- **B64-2, a cut-off `stream: OK` stays clean.** The clean verdict is all there is to it, and requiring the NUL would not
+  stop a forged answer, which would carry a NUL too. Pinned by `aCutOffCleanVerdictIsClean`.
+- **B64-3, a complete unexpected reply is logged escaped and capped:**
+  `improv(web): an unexpected clamd reply is logged escaped and capped, with its length`.
 
 ### B65 — an error while reporting a stored upload: resolved 2026-12-14, caught and reported
 
