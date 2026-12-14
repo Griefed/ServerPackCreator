@@ -192,7 +192,7 @@ propose this major". Re-create it from the Dependency Dashboard
 Vitest and `quasar build`. Then plant a type error in a `.ts` file, one in a `.vue` script block, and a lint
 error, and check that each fails `quasar build`. A checker that silently checks nothing passes the first four.
 
-### B60 — the i18n4k plugin will fail the build on Gradle 10
+### B60 — the i18n4k plugin will fail the build on Gradle 10: analysed 2026-12-14, deferred until the first 10.0 RC
 
 **What:** `./gradlew help --warning-mode all` reports two Gradle deprecations, both from plugins rather than our
 build logic (`-Dorg.gradle.deprecation.trace=true` gives the frames):
@@ -208,6 +208,42 @@ and Gradle 9.9.3 is current, with no 10.x build published (2026-12-05). Both dep
 **Unblocks when:** an i18n4k release stops calling `Project.getProperties`. Check it before the Gradle 10 wrapper
 bump: run that bump with `--warning-mode fail`, or read `--warning-mode all`, so the plugin is not first noticed
 as a failed build.
+
+**Analysed 2026-12-14 — deferred, with a deadline.** The evidence comes from the plugin's own sources jar
+(`i18n4k-gradle-plugin-0.11.2-sources.jar`, already in the Gradle cache).
+- **The call:** `I18n4kPlugin.addGeneratedSourcesDirectoryToSourceSets` and `addGeneratedLanguageFilesDirectoryToResources`
+  each read `project.properties["sourceSets"] as SourceSetContainer`, and only in their `GenerationTargetPlatform.JVM`
+  branch. The other branches find the source set through `KotlinProjectExtension`, which is not deprecated. Gradle's API
+  documentation says `Project.getProperties` "will be removed in Gradle 10.0.0", so applying the plugin to a Kotlin/JVM
+  project then fails.
+- **No setting avoids it.** The plugin detects the platform and runs both methods inside `apply()`, before any
+  `i18n4k {}` block in a build script is evaluated, and it detects JVM for every `kotlin("jvm")` project. Both modules
+  take that branch: `-api`, which has no block, and `-plugin-example`, whose `generationTargetPlatform = JVM` therefore
+  changes nothing about the wiring.
+- **What it generates here:** one `build/generated/sources/i18n4k/Translations.kt` (5,306 lines) with the bundle and an
+  embedded `MessagesProvider` per locale (`en_GB`, `pt_BR`, `zn_GB`). The generated resources directory stays empty.
+- **Upstream:** 0.11.2 is still the newest release (Gradle Plugin Portal, klibs.io), and no issue about this was found.
+  The fix is one line in each method: `project.extensions.getByType(SourceSetContainer::class.java)`.
+- **Gradle:** 9.9.4 is current (2026-12-10; the wrapper's 9.9.3 is left for Renovate). No 10.0 release candidate exists,
+  but a 10.0.0 nightly does (2026-12-13). Griefed declined a run against it, so the Gradle 10 failure is read from the
+  source rather than observed.
+- **Options weighed:**
+  - Upgrade: no release carries a fix.
+  - Upstream fix: the two-line change above, as an issue or a PR to `comahe-de/i18n4k`. Posting it is Griefed's call.
+  - Replace the plugin with a `buildSrc` convention that calls `i18n4k-generator` directly for the JVM target: generate,
+    add the directory to `main`, make compilation depend on it. That is the plugin's whole job in this build; it is
+    feasible, but it keeps a copy of upstream logic.
+  - Fork: heavier than replacing, for the same result.
+- **Recommendation: defer, report upstream now.** The failure will be loud, not silent: Gradle 10 removes the method, so
+  the wrapper bump's own build fails at configuration, and nothing on 9.x is affected. Reporting it now gives an upstream
+  release the most time.
+- **Deadline:** the first Gradle 10.0 release candidate, when `https://services.gradle.org/versions/release-candidate`
+  names a 10.x. By then either an i18n4k release carries the fix, or the `buildSrc` replacement lands, before the
+  wrapper moves.
+- **The build test that goes with either fix:** a unit test in `-api` that resolves one message key through the
+  generated `Translations` under `en_GB` and under `pt_BR` and gets the two different texts. That fails if generation
+  stops, drops a locale or leaves the main source set. `-api` cannot compile without the generated object, so packaging
+  follows from the main classes.
 
 ## 2026-11-11 — from making every clientside-mod request boot (`claude-clientside-always-boot`)
 
