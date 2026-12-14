@@ -786,10 +786,15 @@ export default defineComponent({
           return;
         }
         this.scanning = false;
-        if (progress.state === 'STORED' && progress.answer) {
-          this.uploadStored(progress.answer);
-        } else {
-          this.uploadRefused(progress.answer ?? undefined, 'The upload was not accepted.');
+        try {
+          if (progress.state === 'STORED' && progress.answer) {
+            this.uploadStored(progress.answer);
+          } else {
+            this.uploadRefused(progress.answer ?? undefined, 'The upload was not accepted.');
+          }
+        } catch (failure) {
+          // Reporting the ended upload failed, not the upload, and the form has to be freed either way.
+          this.uploadUnreported(failure);
         }
       }, error => {
         if (this.follow.ended) {
@@ -818,6 +823,23 @@ export default defineComponent({
         icon: 'error',
         color: 'negative',
         message: this.$t(messageKey)
+      });
+      this.progress = 0;
+      this.resetForm();
+      void this.allowance.refresh();
+    },
+    /**
+     * Frees the form after the report of an ended upload failed with [failure], and says so without calling the upload
+     * failed: it has ended, and the modpack list shows how.
+     */
+    uploadUnreported(failure: unknown) {
+      this.$q.notify({
+        timeout: 10000,
+        progress: true,
+        position: 'center',
+        icon: 'warning',
+        color: 'warning',
+        message: this.$t('upload.unreported', {reason: failure instanceof Error ? failure.message : String(failure)})
       });
       this.progress = 0;
       this.resetForm();

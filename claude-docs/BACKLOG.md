@@ -56,18 +56,22 @@ WARN naming the `INSTREAM` exchange, clamd's host and port and the byte count, a
 warning, its context and the absence of the reply's bytes; `aCompleteReplyIsNotReported` pins silence for a complete
 reply, and `aReplyCutOffBeforeItsNulIsTheTextThatArrived` the unchanged return value.
 
-### B65 — pin that an error in the upload page's own success path is not reported as a refusal
+### B65 — an error while reporting a stored upload: resolved 2026-12-14, caught and reported
 
-**What:** `SubmitModPackForm.followUpload` handles a poll with `.then(stored, failed)`, so an exception thrown by
-`uploadStored` no longer reaches the refusal path, as the old `.catch` let it. Nothing pins that.
+**Finding:** the pin found a defect, not only a gap. `SubmitModPackForm.followUpload` handles a poll with
+`.then(ok, fail)`, so an exception thrown while reporting an ended upload (`uploadStored`, or `uploadRefused`) did not
+reach the refusal path, but it reached nothing else either: it was an unhandled rejection, nothing told the user, and
+when it came before `resetForm()` the form kept waiting at 100 % for an upload that had long ended.
 
-**Why it waited:** throwing inside `uploadStored` leaves an unhandled promise rejection, which fails the Vitest run, so
-the pin needs either a deliberate way to observe the rejection in the test or production code that catches and reports
-the handler's own error.
+**Decision:** catch it around the report and tell the user that the upload has ended but its result could not be shown,
+naming the error and pointing at the modpack list, without calling the upload failed, since the server stored it. The
+form is freed, the progress cleared and the allowance asked again, as every other end of an upload does.
 
-**To pick it up:** in `SubmitModPackForm.test.ts`, make `uploadStored` throw and capture the rejection with Vitest's
-`onUnhandledRejection` hook, or catch it in `followUpload` and notify a distinct message; assert that the refusal path
-was not taken.
+**Implemented:** `fix(frontend): a stored upload whose report fails is still reported, and the form is freed`.
+`SubmitModPackForm.test.ts`'s "reports a stored upload whose own report fails, and frees the form instead of waiting on
+it" makes the success notification throw once, standing in for any error in that report, and was observed red with
+"the failed report was not told to the user: expected [] to deeply equal [StringContaining]" and an unhandled rejection.
+The refusal, 404, unknown-status and unmount tests pass unchanged.
 
 ### B66 — measure a scan on a production-like host before sizing `max-concurrent-scans`
 

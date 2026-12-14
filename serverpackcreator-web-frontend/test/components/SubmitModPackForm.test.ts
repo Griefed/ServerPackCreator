@@ -373,6 +373,36 @@ describe('SubmitModPackForm', () => {
   })
 
   /** Submits upload [uploadId] and leaves its first status poll pending; resolve it by calling the returned function. */
+  /**
+   * The upload has ended stored, and reporting it fails: here its own notification throws, standing in for any error in
+   * that report. The page has to say so, without calling the upload failed, and free the form; otherwise the error is an
+   * unhandled rejection and the form waits for an upload that is long over.
+   */
+  it('reports a stored upload whose own report fails, and frees the form instead of waiting on it', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted('u-9'))
+    vi.mocked(modpacks.get).mockImplementation((url?: string) => url === 'upload/u-9'
+      ? Promise.resolve(storedStatus('u-9'))
+      : Promise.resolve({ data: url === 'upload/allowance' ? fullAllowance : [] }))
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+    notify.mockImplementationOnce(() => {
+      throw new TypeError('the notification could not be shown')
+    })
+
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    const messages = notify.mock.calls.map(([options]) => String((options as { message?: unknown }).message))
+    expect(messages.slice(1), 'the failed report was not told to the user').toEqual(
+      [expect.stringContaining('the notification could not be shown')]
+    )
+    expect(messages.join(' '), 'the stored upload was called failed').not.toContain('Upload failed')
+    expect(wrapper.vm.uploading, 'the form still waits for the upload').toBe(false)
+    expect(wrapper.vm.scanning).toBe(false)
+    expect(wrapper.vm.progress).toBe(0)
+  })
+
   async function submitWithPendingPoll(uploadId: string) {
     const { modpacks } = await import('@/boot/axios')
     vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted(uploadId))
