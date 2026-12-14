@@ -82,8 +82,7 @@ class DatabaseCleanupSchedule @Autowired constructor(
             }
             val modpack = modpackService.getByServerPack(serverpack)
             if (modpack.isPresent) {
-                modpack.get().serverPacks.removeIf { pack -> pack.id == serverpack.id }
-                modpackService.saveModpack(modpack.get())
+                modpackService.removeServerPack(modpack.get(), serverpack)
             }
             serverPackRepository.delete(serverpack)
             log.info("Deleted Server Pack ${serverpack.id}, whose archive is gone.")
