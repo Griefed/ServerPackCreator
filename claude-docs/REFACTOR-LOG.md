@@ -6065,3 +6065,76 @@ the test-warning commit:
 
 Main-source warnings in `-api`, `-app`, `-clientside` and `-grinder` stay at 25. After the test-warning commit the
 five affected modules ran again with the same counts and no test-source warning.
+
+## 2026-12-14 — Griefed's decisions on B64, B42, B60 and B66 applied (`claude-backlog-decisions`)
+
+Griefed answered the follow-ups' "Decisions for you" and asked for them applied exactly. Work stays local, with no push,
+tag, upstream contact or branch deletion, and nothing downloaded without asking. The commits are on
+`claude-backlog-decisions`, from local `develop`, in this order:
+
+- **B64:**
+  - `fix(web): a clamd verdict cut off before its end is refused, even under fail-open` (B64-1). A cut-off `stream: OK`
+    stays clean (B64-2).
+  - `improv(web): an unexpected clamd reply is logged escaped and capped, with its length` (B64-3). The advisor found
+    recognised replies (a signature, a heuristic, the size limit's words) still unescaped; that repair was folded in.
+  - `fix(web): a size-limit answer cut off by a reset still refuses the upload as not scannable`. This was a call made
+    while applying B64-1, in its own commit.
+- **B42a:** `fix(web): a browser's write from another website is refused`. B42a-2 is recorded: no authentication in the
+  application, and HELP.md says reach is the deployment's business.
+- **B42b:** `breaking(web): every list route answers one page of at most 100 rows, with its total and links`.
+  - The `/all` routes stay and are paged. A size outside 1 to 100 is a `400`, and `/runconfigs/allpaginated` joins the
+    others.
+  - The SPA walks the pages, and server-side pagination in the SPA is documented as the next step.
+  - The per-day statistics still read whole collections; bounding them needs a MongoDB `$group`.
+- **B42c:** `fix(api): the logs roll at 50 MB as well as at a start, and archives older than 30 days are deleted`
+  (B42c-2, option c).
+  - The new file reaches a home only where none exists yet, or on a dev or pre-release build. An installation of an
+    earlier release keeps its own `log4j2.xml`, and HELP.md says so.
+  - Whether a migration should patch that file is left open for Griefed.
+  - B42c-1, the retention of data, stays pending, and no data is deleted.
+- **B42-gen:**
+  - `fix(web): a build already queued or being generated is not queued again`. Identical requests used to queue the same
+    build twice.
+  - `refactor(web): the per-address limit's parts are named and shaped for more than uploads`: `HourlyLimiter`,
+    `AdmissionStore` and `SharedAddressWarning`.
+  - `feat(web): generation requests are limited per address, and the generation queue holds at most fifty builds`.
+    `init-spc-config-test.sh` ran against the pinned base image already present locally, so nothing was pulled: three
+    of its four new assertions were red before the s6 mapping, and 33 of 33 passed after.
+- **B60:** `docs: B60 keeps the i18n4k plugin until the first Gradle 10 RC, with a migration checklist`. Nothing was
+  reported upstream, and Gradle was not touched.
+- **B66:** `docs: B66 leaves the scan concurrency unmeasured, and HELP.md names the risk to operators`. The default stays
+  at 10.
+- **Found on the way, each fixed in its own commit:**
+  - `fix(web): a modpack is written field by field, so no build or cleanup undoes another's write`. The queue saved a
+    copy of the modpack read at request time, and so did the cleanup in a smaller window. That dropped another build's
+    server pack and the downloads counted meanwhile, and brought back a modpack the cleanup had deleted.
+    `ModPackFieldUpdatesIT` was red in five of its six cases before the fix.
+  - `test(web): the gate's racing test waits twenty seconds for a drain, so a loaded host cannot fail it`. In a full
+    `-app` run it failed after 36.5 s, against 2.3 s alone.
+- **Folds and detail branches, all local:**
+  - `claude-backlog-decisions-before-fold` holds the B64-3 and B42a repairs as their own commits.
+  - `claude-backlog-decisions-before-fold-2` holds the tip from before one test-only warning, a bare `Unit` that the
+    rerun compile found, was folded into the duplicate-fix commit. The two trees differ by that one line.
+  - `claude-backlog-decisions-before-fold-3` holds the tip from before the final review's repairs were folded in:
+    - into the B42c commit, the log file's reach;
+    - into the feature commit, `GenerationAdmissionStoreIT` and a behaviour row that had overclaimed what spends no
+      budget;
+    - into the field-update commit, a cleanup test that reaches `removeServerPack`, where deleting that call had left
+      every cleanup test green.
+
+    That tree differs from the final one by those six files only.
+- **`api-docs.yaml`** was regenerated each time a contract moved: `CROSS_SITE`, the paging parameters and headers, and
+  `QUEUE_FULL`. Each time the committed `info` block was restored and springdoc's `servers` entry dropped.
+
+**Gate:** `./gradlew --offline --rerun-tasks --continue build -x :serverpackcreator-web-frontend:build`, green at the
+tip before the last fold:
+- 2,858 tests across eight modules, 32 skipped, 0 failures, plus `buildSrc`'s 31;
+- every embedded-MongoDB class ran, `ModPackFieldUpdatesIT` among them, and none was skipped;
+- the gate's racing test took 2.25 s;
+- main-source warnings in `-api`, `-app`, `-clientside` and `-grinder` stay at 25, and the test sources have none.
+
+The fold's two additions, `GenerationAdmissionStoreIT` (4) and the cleanup test (1), ran green on their own, and each
+was red under a mutation: the store comparing with `gte`, and the cleanup without its call.
+
+The frontend was excluded from the gate and not run again: the SPA has not changed since the B42b commit, when Vitest
+(119), vue-tsc and lint passed through the installed tooling.
