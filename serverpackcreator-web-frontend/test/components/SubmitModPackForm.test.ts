@@ -373,6 +373,74 @@ describe('SubmitModPackForm', () => {
   })
 
   /** Submits upload [uploadId] and leaves its first status poll pending; resolve it by calling the returned function. */
+  /**
+   * The upload has ended stored, and reporting it fails: here its own notification throws, standing in for any error in
+   * that report. The page has to say so, without calling the upload failed, and free the form; otherwise the error is an
+   * unhandled rejection and the form waits for an upload that is long over.
+   */
+  /** Submits an upload that ends stored as upload [uploadId], the first time its status is asked. */
+  async function submitStored(uploadId: string) {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted(uploadId))
+    vi.mocked(modpacks.get).mockImplementation((url?: string) => url === 'upload/' + uploadId
+      ? Promise.resolve(storedStatus(uploadId))
+      : Promise.resolve({ data: url === 'upload/allowance' ? fullAllowance : [] }))
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+    const polls = () => vi.mocked(modpacks.get).mock.calls.filter(([url]) => url === 'upload/' + uploadId)
+    return { wrapper, notify, polls }
+  }
+
+  it('reports a stored upload whose own report fails, and frees the form instead of waiting on it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { wrapper, notify, polls } = await submitStored('u-9')
+      notify.mockImplementationOnce(() => {
+        throw new TypeError('the notification could not be shown')
+      })
+
+      await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      const messages = notify.mock.calls.map(([options]) => String((options as { message?: unknown }).message))
+      expect(messages.slice(1), 'the failed report was not told to the user').toEqual(
+        [expect.stringContaining('the notification could not be shown')]
+      )
+      expect(messages.join(' '), 'the stored upload was called failed').not.toContain('Upload failed')
+      expect(wrapper.vm.uploading, 'the form still waits for the upload').toBe(false)
+      expect(wrapper.vm.scanning).toBe(false)
+      expect(wrapper.vm.progress).toBe(0)
+      expect(polls(), 'the ended upload was asked about again').toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  /**
+   * Not even the notification saying so can be shown: the form is freed all the same, and the failure goes to the
+   * console, the one place left, instead of becoming an unhandled rejection.
+   */
+  it('frees the form when no notification can be shown at all', async () => {
+    const { wrapper, notify } = await submitStored('u-10')
+    notify.mockImplementation(() => {
+      throw new TypeError('no notification can be shown')
+    })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+      await flushPromises()
+
+      expect(wrapper.vm.uploading, 'the form still waits for the upload').toBe(false)
+      expect(wrapper.vm.progress).toBe(0)
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.any(String), expect.any(TypeError), expect.any(TypeError)
+      )
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+
   async function submitWithPendingPoll(uploadId: string) {
     const { modpacks } = await import('@/boot/axios')
     vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted(uploadId))

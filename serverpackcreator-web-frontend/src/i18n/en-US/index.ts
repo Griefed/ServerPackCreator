@@ -23,6 +23,8 @@ export default {
       'when it is done.',
     lost: 'The server no longer knows this upload, perhaps because it restarted. Please upload it again.',
     statusUnknown: 'The upload arrived, but this page lost track of it, and the server may still be storing it. ' +
+      'Check the modpack list before you upload it again.',
+    unreported: 'The upload has ended, but this page could not show its result ({reason}). ' +
       'Check the modpack list before you upload it again.'
   }
 }
