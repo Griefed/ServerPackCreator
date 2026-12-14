@@ -99,7 +99,7 @@ class UploadLimitMultipartTest {
         context.refresh()
         MockMvcBuilders.webAppContextSetup(context)
             .addFilters<DefaultMockMvcBuilder>(UploadLimitFilter(
-                    UploadLimiter(true, 1, store, clock), UploadBans(false, InMemoryBanStore(), clock), true, ObjectMapper()
+                    HourlyLimiter(true, 1, store, clock), UploadBans(false, InMemoryBanStore(), clock), true, ObjectMapper()
                 ))
             .build()
     }

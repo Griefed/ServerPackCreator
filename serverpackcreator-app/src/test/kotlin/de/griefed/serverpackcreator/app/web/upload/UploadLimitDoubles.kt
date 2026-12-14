@@ -36,7 +36,7 @@ internal class MutableClock(var now: Instant) : Clock() {
 }
 
 /** Admissions held in memory. [readDelay] holds every read open for a while, which widens any check-then-record race. */
-internal class InMemoryAdmissionStore(private val readDelay: Duration = Duration.ZERO) : UploadAdmissionStore {
+internal class InMemoryAdmissionStore(private val readDelay: Duration = Duration.ZERO) : AdmissionStore {
     val records: MutableList<Pair<String, Instant>> = Collections.synchronizedList(mutableListOf())
 
     override fun admittedAfter(clientKey: String, since: Instant): List<Instant> {
@@ -53,7 +53,7 @@ internal class InMemoryAdmissionStore(private val readDelay: Duration = Duration
 }
 
 /** A store whose database cannot be reached, failing the way Spring Data reports it. */
-internal class UnreachableAdmissionStore : UploadAdmissionStore {
+internal class UnreachableAdmissionStore : AdmissionStore {
     private fun unreachable(): Nothing = throw DataAccessResourceFailureException(
         "Timed out", MongoTimeoutException("No server chosen within 30000 ms")
     )

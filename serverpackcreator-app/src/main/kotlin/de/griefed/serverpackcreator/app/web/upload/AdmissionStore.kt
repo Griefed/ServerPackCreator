@@ -25,19 +25,19 @@ import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Component
 import java.time.Instant
 
-/** Where admitted uploads are recorded, so the limit survives a restart. */
-interface UploadAdmissionStore {
+/** Where a limiter's admitted requests are recorded, so its limit survives a restart. */
+interface AdmissionStore {
 
-    /** When each of [clientKey]'s uploads admitted strictly after [since] was admitted, in no particular order. */
+    /** When each of [clientKey]'s requests admitted strictly after [since] was admitted, in no particular order. */
     fun admittedAfter(clientKey: String, since: Instant): List<Instant>
 
-    /** Records that an upload counting against [clientKey] was admitted [at]. */
+    /** Records that a request counting against [clientKey] was admitted [at]. */
     fun record(clientKey: String, at: Instant)
 }
 
-/** The admissions in MongoDB, one [UploadAdmission] document each. */
+/** The upload limit's admissions in MongoDB, one [UploadAdmission] document each. */
 @Component
-class MongoUploadAdmissionStore(private val mongoTemplate: MongoTemplate) : UploadAdmissionStore {
+class MongoUploadAdmissionStore(private val mongoTemplate: MongoTemplate) : AdmissionStore {
 
     override fun admittedAfter(clientKey: String, since: Instant): List<Instant> =
         mongoTemplate.find(

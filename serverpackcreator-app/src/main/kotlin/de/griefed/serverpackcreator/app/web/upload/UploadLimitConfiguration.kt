@@ -29,7 +29,7 @@ import org.springframework.core.env.Environment
 import java.time.Clock
 
 /**
- * Builds the [UploadLimiter], the [AddressLists] and the [UploadBans] from the webservice's settings and registers
+ * Builds the [HourlyLimiter], the [AddressLists] and the [UploadBans] from the webservice's settings and registers
  * [UploadLimitFilter] as a plain servlet filter for every request, right behind the maintenance filter.
  */
 @Configuration
@@ -37,11 +37,11 @@ class UploadLimitConfiguration {
 
     /** The limiter, with the settings Spring resolved for it. */
     @Bean
-    fun uploadLimiter(environment: Environment, store: UploadAdmissionStore): UploadLimiter {
+    fun uploadLimiter(environment: Environment, store: AdmissionStore): HourlyLimiter {
         val settings = webserviceConfigOf(
             environment, WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY, WebserviceConfig.UPLOAD_LIMIT_HOURLY_KEY
         )
-        return UploadLimiter(settings.uploadLimitEnabled, settings.uploadLimitHourly, store, Clock.systemUTC())
+        return HourlyLimiter(settings.uploadLimitEnabled, settings.uploadLimitHourly, store, Clock.systemUTC())
     }
 
     /** The whitelist and the blacklist, as the webservice's settings spell them. */
@@ -66,7 +66,7 @@ class UploadLimitConfiguration {
      */
     @Bean
     fun uploadLimitFilter(
-        limiter: UploadLimiter,
+        limiter: HourlyLimiter,
         bans: UploadBans,
         environment: Environment,
         objectMapper: ObjectMapper

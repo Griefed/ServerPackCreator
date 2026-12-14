@@ -34,7 +34,7 @@ class UploadAdmission(
     /** The key the upload counted against, from [ClientKey]. */
     @Indexed
     val clientKey: String,
-    /** When the upload was admitted. Expires after [UploadLimiter.WINDOW], which `UploadAdmissionIndexTest` holds it to. */
+    /** When the upload was admitted. Expires after [HourlyLimiter.WINDOW], which `UploadAdmissionIndexTest` holds it to. */
     @Indexed(expireAfter = "1h")
     val at: Instant
 ) {

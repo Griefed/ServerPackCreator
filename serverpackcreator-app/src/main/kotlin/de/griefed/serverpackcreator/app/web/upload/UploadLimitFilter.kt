@@ -31,7 +31,6 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.http.HttpMethod
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Refuses an upload from a blacklisted address, then one from a banned address, and then one whose client key has used
@@ -44,18 +43,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  * upload, passes through unwrapped.
  */
 class UploadLimitFilter(
-    private val limiter: UploadLimiter,
+    private val limiter: HourlyLimiter,
     private val bans: UploadBans,
-    private val forwardedHeadersHandled: Boolean,
+    forwardedHeadersHandled: Boolean,
     private val objectMapper: ObjectMapper
 ) : Filter {
-    private val sharedAddressReported = AtomicBoolean(false)
+    private val sharedAddressWarning = SharedAddressWarning("Uploads", forwardedHeadersHandled, log)
 
     override fun doFilter(request: ServletRequest, response: ServletResponse, chain: FilterChain) {
         if (request is HttpServletRequest && response is HttpServletResponse && isUpload(request)) {
             val remoteAddress = request.remoteAddr
             if (limiter.enabled) {
-                reportASharedAddress(remoteAddress)
+                sharedAddressWarning.check(remoteAddress)
             }
             val refused = try {
                 refuseIfBlacklisted(remoteAddress, response) ||
@@ -106,7 +105,7 @@ class UploadLimitFilter(
 
     /** Admits an upload counting against [clientKey], or writes the limit's refusal and says it did. */
     private fun refuseIfOverTheLimit(clientKey: String, response: HttpServletResponse): Boolean {
-        val admission = limiter.admit(clientKey) as? UploadLimiter.Admission.Rejected ?: return false
+        val admission = limiter.admit(clientKey) as? HourlyLimiter.Admission.Rejected ?: return false
         EarlyRefusal.write(
             response,
             objectMapper,
@@ -119,21 +118,6 @@ class UploadLimitFilter(
 
     private fun isUpload(request: HttpServletRequest): Boolean =
         request.method == HttpMethod.POST.name() && EarlyRefusal.pathOf(request) == UPLOAD_PATH
-
-    /**
-     * Warns, once, that a loopback or private peer is counted while forwarded-header handling is off: behind a reverse
-     * proxy every user arrives from the proxy's address, so all of them would share one limit.
-     */
-    private fun reportASharedAddress(remoteAddress: String) {
-        if (!forwardedHeadersHandled && ClientKey.isLocal(remoteAddress) && sharedAddressReported.compareAndSet(false, true)) {
-            log.warn(
-                "Uploads are limited per client address, and $remoteAddress is a loopback or private address while " +
-                        "forwarded-header handling is off. If ServerPackCreator runs behind a reverse proxy, all users " +
-                        "may share one limit: set ${ForwardedHeaderHandling.STRATEGY_KEY} and make sure the container " +
-                        "trusts the proxy. This warning is shown once."
-            )
-        }
-    }
 
     private fun reportUncheckedLimit(ex: RuntimeException) {
         if (DatabaseAvailability.isUnreachable(ex)) {

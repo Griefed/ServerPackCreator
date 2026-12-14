@@ -36,7 +36,7 @@ import org.springframework.web.server.ResponseStatusException
 @RestController
 @CrossOrigin(origins = ["*"])
 @RequestMapping("/api/v2/modpacks/upload")
-class UploadAllowanceController(private val limiter: UploadLimiter, private val bans: UploadBans) {
+class UploadAllowanceController(private val limiter: HourlyLimiter, private val bans: UploadBans) {
 
     /**
      * The asking address's allowance, ban and standing on the blacklist, as an upload from it would meet them. 503 while

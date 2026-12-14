@@ -30,7 +30,7 @@ import de.griefed.serverpackcreator.app.web.upload.InMemoryAdmissionStore
 import de.griefed.serverpackcreator.app.web.upload.MutableClock
 import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
-import de.griefed.serverpackcreator.app.web.upload.UploadLimiter
+import de.griefed.serverpackcreator.app.web.upload.HourlyLimiter
 import de.griefed.serverpackcreator.app.web.upload.on27th
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
@@ -166,7 +166,7 @@ class CrossSiteWriteFilterTest {
     fun aRefusedCrossSiteUploadUsesNoSlot() {
         val clock = MutableClock(on27th("11:55:00"))
         val limit = UploadLimitFilter(
-            UploadLimiter(true, 1, InMemoryAdmissionStore(), clock),
+            HourlyLimiter(true, 1, InMemoryAdmissionStore(), clock),
             UploadBans(true, InMemoryBanStore(), clock, AddressLists.NONE),
             true,
             mapper

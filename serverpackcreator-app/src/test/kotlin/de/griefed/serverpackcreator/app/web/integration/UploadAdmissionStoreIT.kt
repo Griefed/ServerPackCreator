@@ -21,8 +21,8 @@ package de.griefed.serverpackcreator.app.web.integration
 
 import de.griefed.serverpackcreator.app.web.WebService
 import de.griefed.serverpackcreator.app.web.upload.UploadAdmission
-import de.griefed.serverpackcreator.app.web.upload.UploadAdmissionStore
-import de.griefed.serverpackcreator.app.web.upload.UploadLimiter
+import de.griefed.serverpackcreator.app.web.upload.AdmissionStore
+import de.griefed.serverpackcreator.app.web.upload.HourlyLimiter
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -65,7 +65,7 @@ internal class UploadAdmissionStoreIT {
     private lateinit var mongoTemplate: MongoTemplate
 
     @Autowired
-    private lateinit var store: UploadAdmissionStore
+    private lateinit var store: AdmissionStore
 
     @AfterEach
     fun removeTheAdmissions() {
@@ -78,13 +78,13 @@ internal class UploadAdmissionStoreIT {
         val expiring = indexes.filter { it.expireAfter.isPresent }
 
         assertEquals(listOf(listOf("at")), expiring.map { index -> index.indexFields.map { it.key } }, "indexes: $indexes")
-        assertEquals(UploadLimiter.WINDOW, expiring.single().expireAfter.get())
+        assertEquals(HourlyLimiter.WINDOW, expiring.single().expireAfter.get())
     }
 
     @Test
     fun aLookupReturnsOnlyTheClientsOwnAdmissionsYoungerThanTheWindow() {
         val now = Instant.parse("2027-03-27T12:55:00Z")
-        val hourAgo = now.minus(UploadLimiter.WINDOW)
+        val hourAgo = now.minus(HourlyLimiter.WINDOW)
         store.record("203.0.113.7", hourAgo)
         store.record("203.0.113.7", hourAgo.plusMillis(1))
         store.record("203.0.113.7", now.minus(Duration.ofMinutes(5)))
@@ -97,20 +97,20 @@ internal class UploadAdmissionStoreIT {
 
     @Test
     fun concurrentUploadsAgainstTheDatabaseAdmitExactlyTheLimit() {
-        val limiter = UploadLimiter(true, 5, store, Clock.systemUTC())
+        val limiter = HourlyLimiter(true, 5, store, Clock.systemUTC())
         val threads = 16
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(threads)
         try {
             val decisions = (1..threads).map {
-                pool.submit<UploadLimiter.Admission> {
+                pool.submit<HourlyLimiter.Admission> {
                     start.await()
                     limiter.admit("192.0.2.44")
                 }
             }
             start.countDown()
 
-            val admitted = decisions.map { it.get(60, TimeUnit.SECONDS) }.count { it == UploadLimiter.Admission.Admitted }
+            val admitted = decisions.map { it.get(60, TimeUnit.SECONDS) }.count { it == HourlyLimiter.Admission.Admitted }
 
             assertEquals(5, admitted, "admitted out of $threads concurrent uploads")
             assertEquals(

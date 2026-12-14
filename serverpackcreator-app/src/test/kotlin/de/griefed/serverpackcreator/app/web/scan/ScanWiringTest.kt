@@ -24,7 +24,7 @@ import de.griefed.serverpackcreator.api.settings.WebserviceConfig
 import de.griefed.serverpackcreator.app.web.WebService
 import de.griefed.serverpackcreator.app.web.shippedProperties
 import de.griefed.serverpackcreator.app.web.upload.InMemoryAdmissionStore
-import de.griefed.serverpackcreator.app.web.upload.UploadAdmissionStore
+import de.griefed.serverpackcreator.app.web.upload.AdmissionStore
 import de.griefed.serverpackcreator.app.web.upload.UploadBanStore
 import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import de.griefed.serverpackcreator.app.web.upload.UploadLimitConfiguration
@@ -67,7 +67,7 @@ class ScanWiringTest {
     @Import(ScanConfiguration::class, UploadLimitConfiguration::class)
     class ScanOnly {
         @Bean
-        fun uploadAdmissionStore(): UploadAdmissionStore = InMemoryAdmissionStore()
+        fun uploadAdmissionStore(): AdmissionStore = InMemoryAdmissionStore()
 
         @Bean
         fun uploadBanStore(): UploadBanStore = InMemoryBanStore()
