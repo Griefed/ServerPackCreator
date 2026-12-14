@@ -38,17 +38,23 @@ B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated 
 
 ## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
 
-### B64 — a clamd reply cut off before its NUL: keep the text or call it a protocol error
+### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged and otherwise unchanged
 
-**What:** `ClamdClient.readReply` returns whatever text arrived when clamd closes the connection without the terminating
-NUL, and `ClamdClientTest.aReplyCutOffBeforeItsNulIsTheTextThatArrived` pins that. A cut-off reply that lacks `OK` and
-`FOUND` reads as Unavailable in `ScanOutcome.of`, which is also what an `IOException` would become.
+**Decision:** keep reading the text that arrived as the reply, and log the cut. The scan's outcome stays what
+`ScanOutcome.of` makes of that text: exactly `stream: OK` is clean, `stream: <name> FOUND` is a threat (or not
+scannable for `Heuristics.*`), anything else is Unavailable and follows the fail-open setting. A strict reading,
+throwing an `IOException`, would land on Unavailable too, so it would have changed only the log.
 
-**Why it waited:** both readings end in the same outcome, so the choice changes only what the log says, and the M10-22
-guard pinned the behaviour as it stood rather than decide it.
+**Evidence:** the cut is detected in one place, `ClamdClient.readReply`, when the stream ends after at least one byte
+and before the NUL; nothing else could tell it from a complete reply. Before the change nothing was logged there. The
+reply is capped at 4096 bytes of US-ASCII, but its bytes are whatever answered on the configured port, so they are not
+logged; the Unavailable reason `unexpected reply: '<text>'` already carries them downstream, unchanged here.
 
-**To pick it up:** decide whether a reply without its NUL should log as a protocol error; if so, throw an `IOException`
-from `readReply` and change the guard's expectation in the same commit.
+**Implemented:** `improv(web): a clamd reply cut off before its NUL is logged, by its length only`. `readReply` logs one
+WARN naming the `INSTREAM` exchange, clamd's host and port and the byte count, and returns the same text as before.
+`ClamdClientTest.aReplyCutOffBeforeItsNulIsReportedWithoutItsContent` (observed red with no warning at all) pins the
+warning, its context and the absence of the reply's bytes; `aCompleteReplyIsNotReported` pins silence for a complete
+reply, and `aReplyCutOffBeforeItsNulIsTheTextThatArrived` the unchanged return value.
 
 ### B65 — pin that an error in the upload page's own success path is not reported as a refusal
 

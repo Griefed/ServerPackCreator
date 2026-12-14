@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.app.web.scan
 
+import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -42,6 +43,7 @@ class ClamdClient(
     private val port: Int,
     private val timeout: Duration
 ) {
+    private val log by lazy { cachedLoggerOf(this.javaClass) }
 
     /** clamd's reply to [input], without the NUL that ends it, for example `stream: OK`. */
     fun scan(input: InputStream): String = exchange("zINSTREAM") { socket, output ->
@@ -104,14 +106,25 @@ class ClamdClient(
         }
     }
 
-    /** The reply up to its NUL; `null` when clamd closed without sending anything. */
+    /**
+     * The reply up to its NUL; `null` when clamd closed without sending anything. A reply cut off before its NUL is the
+     * text that arrived, reported as a warning with its length only: the bytes are whatever answered on that port.
+     */
     private fun readReply(socket: Socket): String? {
         val input = BufferedInputStream(socket.getInputStream())
         val reply = ByteArrayOutputStream()
         while (true) {
             val next = input.read()
             if (next < 0) {
-                return if (reply.size() == 0) null else reply.toString(Charsets.US_ASCII)
+                if (reply.size() == 0) {
+                    return null
+                }
+                log.warn(
+                    "clamd at $host:$port ended its INSTREAM reply after ${reply.size()} bytes without the NUL that " +
+                            "terminates it. Those bytes are read as the reply, so the scan's outcome follows from them as " +
+                            "from any other reply."
+                )
+                return reply.toString(Charsets.US_ASCII)
             }
             if (next == 0) {
                 return reply.toString(Charsets.US_ASCII)
