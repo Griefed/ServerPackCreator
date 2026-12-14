@@ -50,12 +50,42 @@ sealed interface ScanOutcome {
         /** How clamd begins every verdict about an `INSTREAM`, clean, infected or failed. */
         private const val VERDICT_PREFIX = "stream:"
 
+        /** The most characters of an unexpected reply's escaped text that its reason carries. */
+        private const val LOGGED_REPLY_CHARS = 256
+
+        /**
+         * [text] as one quoted log line: printable ASCII as it is, a backslash doubled, CR, LF and tab as `\r`, `\n` and
+         * `\t`, every other character as `\uXXXX`. It is cut between two escapes once it would pass [LOGGED_REPLY_CHARS],
+         * and followed by the reply's length in bytes, one per character, since replies are read as US-ASCII.
+         */
+        private fun loggable(text: String): String {
+            val escaped = StringBuilder()
+            var cut = false
+            for (character in text) {
+                val unit = when (character) {
+                    '\\' -> "\\\\"
+                    '\r' -> "\\r"
+                    '\n' -> "\\n"
+                    '\t' -> "\\t"
+                    in ' '..'~' -> character.toString()
+                    else -> "\\u" + character.code.toString(16).padStart(4, '0')
+                }
+                if (escaped.length + unit.length > LOGGED_REPLY_CHARS) {
+                    cut = true
+                    break
+                }
+                escaped.append(unit)
+            }
+            return "'$escaped'${if (cut) "..." else ""} (${text.length} bytes)"
+        }
+
         /**
          * The outcome clamd's [reply] to an `INSTREAM` means, read from its text whether or not it arrived complete. A
          * `Heuristics.*` name is clamd reporting what it could not scan in full (with `AlertExceedsMax` and
          * `AlertEncrypted` on), never a signature. A cut-off reply that had begun a verdict about the stream, and is
          * neither the clean verdict nor a whole `FOUND` or `ERROR` line, is an [IncompleteVerdict]. Any other unexpected
-         * reply that was cut off is named by its length alone, because its bytes are whatever answered on clamd's port.
+         * reply that was cut off is named by its length alone, because its bytes are whatever answered on clamd's port; a
+         * complete one is clamd's own diagnostic and is kept, made safe for the log by [loggable].
          */
         fun of(reply: ClamdReply): ScanOutcome {
             val text = reply.text
@@ -74,7 +104,7 @@ sealed interface ScanOutcome {
                 return IncompleteVerdict("a verdict cut off after ${text.length} bytes, before its end")
             }
             return Unavailable(
-                if (reply.complete) "unexpected reply: '$text'" else "a reply cut off after ${text.length} bytes, before its NUL"
+                if (reply.complete) "unexpected reply: ${loggable(text)}" else "a reply cut off after ${text.length} bytes, before its NUL"
             )
         }
     }

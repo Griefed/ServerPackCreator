@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.scan
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -101,12 +102,44 @@ class ScanOutcomeTest {
         }
     }
 
-    /** A complete unexpected reply is clamd's own words and keeps them. */
+    /** A complete unexpected reply is clamd's own diagnostic: printable, it keeps its words, followed by its length. */
     @Test
-    fun aCompleteUnexpectedReplyKeepsItsWords() {
+    fun aCompleteUnexpectedReplyKeepsItsWordsAndItsLength() {
         assertEquals(
-            ScanOutcome.Unavailable("unexpected reply: 'stream: Win.Test.EICAR_HDB-1 FOU'"),
+            ScanOutcome.Unavailable("unexpected reply: 'stream: Can't allocate memory ERROR' (35 bytes)"),
+            ScanOutcome.of(complete("stream: Can't allocate memory ERROR"))
+        )
+        assertEquals(
+            ScanOutcome.Unavailable("unexpected reply: 'stream: Win.Test.EICAR_HDB-1 FOU' (32 bytes)"),
             ScanOutcome.of(complete("stream: Win.Test.EICAR_HDB-1 FOU"))
+        )
+    }
+
+    /** Whatever could end a log line, drive a terminal or read ambiguously is escaped, so one reply is one line. */
+    @Test
+    fun anUnexpectedReplyIsEscapedForTheLog() {
+        val forged = "ERR\r\n2026-12-14 INFO forged\u001b[2J\tend\\\u007f\ufffd"
+
+        val reason = (ScanOutcome.of(complete(forged)) as ScanOutcome.Unavailable).reason
+
+        assertEquals("unexpected reply: 'ERR\\r\\n2026-12-14 INFO forged\\u001b[2J\\tend\\\\\\u007f\\ufffd' (38 bytes)", reason)
+        assertTrue(reason.none { it.code < 0x20 || it.code > 0x7e }, reason)
+    }
+
+    /** A long reply is cut at 256 characters of its escaped text, between two escapes, and still names its whole length. */
+    @Test
+    fun aLongUnexpectedReplyIsCappedAndNamesItsLength() {
+        assertEquals(
+            ScanOutcome.Unavailable("unexpected reply: '${"x".repeat(256)}'... (4096 bytes)"),
+            ScanOutcome.of(complete("x".repeat(4096)))
+        )
+        assertEquals(
+            ScanOutcome.Unavailable("unexpected reply: '${"\\u001b".repeat(42)}'... (300 bytes)"),
+            ScanOutcome.of(complete("\u001b".repeat(300)))
+        )
+        assertEquals(
+            ScanOutcome.Unavailable("unexpected reply: '${"y".repeat(256)}' (256 bytes)"),
+            ScanOutcome.of(complete("y".repeat(256)))
         )
     }
 }

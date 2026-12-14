@@ -217,6 +217,19 @@ class UploadScreeningTest {
         }
     }
 
+    /** An unexpected reply reaches the log escaped, so whatever answered on clamd's port cannot forge a log line. */
+    @Test
+    fun anUnexpectedReplyCannotForgeALogLine() {
+        val forged = "stream: x\r\n2026-12-14 INFO forged\u001b[2J ERROR"
+
+        val (answer, logged) = screenAgainst(FakeClamd.Behaviour.Reply(forged), failOpen = false)
+
+        assertRefusal(answer, 503, "SCANNER_UNAVAILABLE")
+        val warning = logged.single { it.startsWith("ClamAV gave no answer") }
+        assertTrue(warning.none { it == '\r' || it == '\n' || it == '\u001b' }, "a raw control character was logged: $warning")
+        assertTrue(warning.contains("x\\r\\n2026-12-14 INFO forged\\u001b[2J ERROR' (43 bytes)"), warning)
+    }
+
     /** Complete verdicts end to end: a clean one stores the upload, a signature discards it and bans its address. */
     @Test
     fun completeVerdictsDecideAsTheyAlwaysHave() {
