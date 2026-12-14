@@ -223,7 +223,7 @@ propose this major". Re-create it from the Dependency Dashboard
 Vitest and `quasar build`. Then plant a type error in a `.ts` file, one in a `.vue` script block, and a lint
 error, and check that each fails `quasar build`. A checker that silently checks nothing passes the first four.
 
-### B60 — the i18n4k plugin will fail the build on Gradle 10: analysed 2026-12-14, deferred until the first 10.0 RC
+### B60 — the i18n4k plugin will fail the build on Gradle 10: deferred until the first 10.0 RC, Griefed's option c
 
 **What:** `./gradlew help --warning-mode all` reports two Gradle deprecations, both from plugins rather than our
 build logic (`-Dorg.gradle.deprecation.trace=true` gives the frames):
@@ -275,6 +275,34 @@ as a failed build.
   generated `Translations` under `en_GB` and under `pt_BR` and gets the two different texts. That fails if generation
   stops, drops a locale or leaves the main source set. `-api` cannot compile without the generated object, so packaging
   follows from the main classes.
+
+**Decided by Griefed, 2026-12-14 — option c: keep the plugin, report nothing, migrate at the trigger.**
+- No upstream issue, pull request or contact with the i18n4k maintainers. No Gradle upgrade to experiment, and no
+  replacement written before the trigger.
+- **Trigger:** the first Gradle 10 release candidate, when `https://services.gradle.org/versions/release-candidate` names
+  a 10.x, or a Renovate pull request moving the wrapper to 10.x, whichever comes first. Do this before that wrapper bump
+  is merged.
+- **Migration checklist, in order:**
+  1. Look for an i18n4k release after 0.11.2. If its `I18n4kPlugin` (sources jar) no longer calls
+     `Project.getProperties`, bump `i18n4k` in `gradle/libs.versions.toml`, run `./gradlew help --warning-mode all` to
+     confirm the deprecation is gone, and go to step 8.
+  2. Otherwise write the translation test first: in `-api`, one message key through the generated `Translations` under
+     `en_GB` and under `pt_BR`, two different texts. Keep a copy of today's generated
+     `build/generated/sources/i18n4k/Translations.kt` from both `-api` and `-plugin-example` for step 6.
+  3. Add `de.comahe.i18n4k:i18n4k-generator` at the `i18n4k` catalog version to buildSrc's dependencies.
+  4. Write a `serverpackcreator.i18n4k-conventions` plugin in buildSrc: a cacheable task that runs the generator over
+     `src/main/i18n/*.properties` into `build/generated/sources/i18n4k`, that directory added to the `main` Kotlin source
+     set, and `compileKotlin` (and Dokka's source collection) depending on the task.
+  5. Carry over what the plugin is told today: `-api` uses its defaults, `-plugin-example` sets
+     `generationTargetPlatform = JVM`. Read the generator's defaults (source-code locale, package name) from the 0.11.2
+     sources jar rather than guessing them.
+  6. Apply the convention in place of `alias(libs.plugins.i18n4k)` in both modules, and compare the newly generated
+     `Translations.kt` with the copies from step 2. They must be identical.
+  7. Remove the `i18n4k` plugin alias from the catalog's `[plugins]`; keep `i18n4kCore` and `i18n4kCoreJvm`, which are
+     the runtime.
+  8. Run `./gradlew help --warning-mode fail`, the translation test, and the full build, excluding the frontend, before
+     moving the wrapper to 10.x in its own commit.
+- **Do not** keep both the plugin and the convention: two generators would write the same `Translations` object.
 
 ## 2026-11-11 — from making every clientside-mod request boot (`claude-clientside-always-boot`)
 
