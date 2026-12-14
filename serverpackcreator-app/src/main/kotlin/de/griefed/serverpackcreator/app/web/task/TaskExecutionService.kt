@@ -19,7 +19,6 @@
  */
 package de.griefed.serverpackcreator.app.web.task
 
-import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import java.time.Duration
 
 
@@ -31,14 +30,16 @@ interface TaskExecutionService {
     /** Queue one generation. Returns immediately; watch the events for what happens next. */
     fun submitTaskInQueue(taskDetail: TaskDetail)
 
+    /**
+     * Queue a newly requested build, unless the same modpack with the same run configuration is already queued or
+     * running, or maintenance holds the queue. Says which.
+     */
+    fun admit(taskDetail: TaskDetail): QueueAdmission
+
     /** How many tasks are waiting, for the dashboard. */
     fun getQueueSize(): Int
 
-    /** Drop every waiting task, returning what was done as a message for the operator. */
-    fun clearQueue(): String
 
-    /** Drop the waiting task for one modpack — used when that modpack is deleted underneath it. */
-    fun removeTaskForModpack(modpack: ModPack): String
 
     /** What is currently queued, so an operator can see the backlog rather than just its size. */
     fun getQueueDetails(): List<TaskDetail>

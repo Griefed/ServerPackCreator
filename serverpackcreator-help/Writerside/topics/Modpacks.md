@@ -209,7 +209,7 @@ Every list route on this page answers one page at a time. `page` counts from 0, 
     <request>
         <sample lang="bash">
             curl --location 'http://localhost:8080/api/v2/modpacks/generate' \
-            --form 'id="1"' \
+            --form 'modPackID="1"' \
             --form 'minecraftVersion="1.12.2"' \
             --form 'modloader="Forge"' \
             --form 'modloaderVersion="14.23.5.2860"' \
@@ -248,7 +248,19 @@ Every list route on this page answers one page at a time. `page` counts from 0, 
             "modPackId": 1,
             "runConfigId": 2,
             "serverPackId": 3,
-            "status": "ERROR"
+            "status": "GENERATED"
+        }
+        </sample>
+    </response>
+    <response type="409">
+        <sample>
+        {
+            "message": "This modpack is already queued or being generated with this configuration. Wait for it to finish.",
+            "success": false,
+            "modPackId": 1,
+            "runConfigId": 2,
+            "serverPackId": null,
+            "status": "QUEUED"
         }
         </sample>
     </response>
