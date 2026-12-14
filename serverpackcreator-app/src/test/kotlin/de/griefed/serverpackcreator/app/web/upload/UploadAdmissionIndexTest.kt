@@ -47,7 +47,7 @@ class UploadAdmissionIndexTest {
 
         assertEquals(listOf(setOf("at")), expiring.map { it.indexKeys.keys }, "the expiring indexes")
         assertEquals(
-            UploadLimiter.WINDOW.seconds,
+            HourlyLimiter.WINDOW.seconds,
             (expiring.single().indexOptions["expireAfterSeconds"] as Number).toLong()
         )
     }
