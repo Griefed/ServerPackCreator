@@ -1,0 +1,164 @@
+/* Copyright (C) 2026 Griefed
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301
+ * USA
+ *
+ * The full license can be found at https:github.com/Griefed/ServerPackCreator/blob/main/LICENSE
+ */
+package de.griefed.serverpackcreator.app.web.scan
+
+import org.springframework.core.io.FileSystemResource
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.ceil
+
+/** One scan of a capacity measurement: the fixture, the level it ran at, how long it took and what it came to. */
+internal data class CapacitySample(
+    val fixture: String,
+    val bytes: Long,
+    val level: Int,
+    val millis: Long,
+    /** `Clean`, `Threat`, `NotScannable` or `Unavailable`, or `Error` when the scan threw. */
+    val outcome: String,
+    /** The signature, reason or exception message behind [outcome], empty for a clean scan. */
+    val detail: String
+)
+
+/** One fixture at one concurrency level: how many scans ran, how long they took and what they came to. */
+internal data class CapacityLevel(
+    val fixture: String,
+    val bytes: Long,
+    val level: Int,
+    val scans: Int,
+    val p50Millis: Long,
+    val p95Millis: Long,
+    val maxMillis: Long,
+    /** Every scan's bytes over the time from the level's start to its last scan's end. */
+    val mebibytesPerSecond: Double,
+    val outcomes: Map<String, Int>
+) {
+    /** Summarising a level's samples. */
+    companion object {
+        private const val MEBIBYTE = 1024.0 * 1024.0
+
+        /** The level [samples] were taken at, which ran for [wallMillis]; percentiles are nearest-rank. */
+        fun of(samples: List<CapacitySample>, wallMillis: Long): CapacityLevel {
+            val first = samples.first()
+            val sorted = samples.map { it.millis }.sorted()
+            fun rank(share: Double) = sorted[(ceil(share * sorted.size).toInt() - 1).coerceIn(sorted.indices)]
+            return CapacityLevel(
+                fixture = first.fixture,
+                bytes = first.bytes,
+                level = first.level,
+                scans = samples.size,
+                p50Millis = rank(0.50),
+                p95Millis = rank(0.95),
+                maxMillis = sorted.last(),
+                mebibytesPerSecond = samples.sumOf { it.bytes } / MEBIBYTE / (wallMillis.coerceAtLeast(1) / 1000.0),
+                outcomes = samples.groupingBy { it.outcome }.eachCount()
+            )
+        }
+    }
+}
+
+/**
+ * The scans among [samples] that clamd most likely answered from its clean-file cache: those under a tenth of
+ * [firstMillis], the fixture's first scan. With the cache on, every repeat of a fixture is answered from it, so a run
+ * would measure the cache instead of the scan.
+ */
+internal fun answeredFromCache(samples: List<CapacitySample>, firstMillis: Long): List<CapacitySample> =
+    samples.filter { it.millis * 10 < firstMillis }
+
+/**
+ * Scans each fixture at each concurrency level through [scanner]: as many workers as the level, [rounds] scans each. A
+ * level starts no further scan once one did not come back clean, and a fixture climbs no higher once a level did not,
+ * because a scan that timed out or ran into clamd's `MaxScanTime` only gets slower with more beside it. A run is
+ * bounded by that: at most `level × rounds` scans per level, each within the scanner's own timeout.
+ */
+internal class ScanCapacityMeasurement(
+    private val scanner: FileScanner,
+    private val levels: List<Int>,
+    private val rounds: Int
+) {
+
+    /** Every level each of [fixtures] reached, in order; [onLevel] receives each with its samples as soon as it ends. */
+    fun measure(
+        fixtures: List<File>,
+        onLevel: (CapacityLevel, List<CapacitySample>) -> Unit = { _, _ -> }
+    ): List<CapacityLevel> {
+        val reached = mutableListOf<CapacityLevel>()
+        for (fixture in fixtures) {
+            for (level in levels) {
+                val (samples, summary) = run(fixture, level)
+                reached += summary
+                onLevel(summary, samples)
+                if (summary.outcomes.keys != setOf(CLEAN)) {
+                    break
+                }
+            }
+        }
+        return reached
+    }
+
+    private fun run(fixture: File, level: Int): Pair<List<CapacitySample>, CapacityLevel> {
+        val samples = Collections.synchronizedList(mutableListOf<CapacitySample>())
+        val failed = AtomicBoolean(false)
+        val workers = Executors.newFixedThreadPool(level)
+        val started = System.nanoTime()
+        repeat(level) {
+            workers.execute {
+                repeat(rounds) {
+                    if (!failed.get()) {
+                        val sample = scan(fixture, level)
+                        samples += sample
+                        if (sample.outcome != CLEAN) {
+                            failed.set(true)
+                        }
+                    }
+                }
+            }
+        }
+        workers.shutdown()
+        // Each scan ends within the scanner's own timeout, so the level does too.
+        workers.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
+        val taken = samples.toList()
+        return taken to CapacityLevel.of(taken, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started))
+    }
+
+    private fun scan(fixture: File, level: Int): CapacitySample {
+        val started = System.nanoTime()
+        val (outcome, detail) = try {
+            when (val found = scanner.scan(FileSystemResource(fixture))) {
+                ScanOutcome.Clean -> CLEAN to ""
+                is ScanOutcome.Threat -> "Threat" to found.signature
+                is ScanOutcome.NotScannable -> "NotScannable" to found.reason
+                is ScanOutcome.Unavailable -> "Unavailable" to found.reason
+            }
+        } catch (failure: Exception) {
+            // A measurement records a failed scan as a sample rather than losing the level's other samples.
+            "Error" to (failure.message ?: failure.javaClass.simpleName)
+        }
+        val millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        return CapacitySample(fixture.name, fixture.length(), level, millis, outcome, detail)
+    }
+
+    /** The outcome a level has to come to throughout for its fixture to climb on. */
+    private companion object {
+        const val CLEAN = "Clean"
+    }
+}

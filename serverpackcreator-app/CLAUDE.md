@@ -250,6 +250,12 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   `docker compose -f docker/docker-compose-dev.yml --profile clamav up -d clamav`, then
   `SPC_TEST_CLAMD=127.0.0.1:3310 ./gradlew :serverpackcreator-app:test --tests '*ClamdIT'`. It builds the EICAR file
   from two halves at runtime: never commit the whole string, which trips antivirus on developer machines and CI hosts.
+- **`ClamdCapacityIT` measures clamd's scan capacity on a host, through the webservice's own scanner, and runs only when
+  `SPC_MEASURE_CLAMD` names a clamd.** `claude-docs/SCAN-CAPACITY.md` has the procedure and how to read it; size
+  `max-concurrent-scans` from that, never from a laptop. Run it with `--rerun`: the environment is not a task input.
+  The measured clamd needs `DisableCache yes`, or every repeat of a fixture is answered from clamd's clean-file cache;
+  the runner stops at the first level that looks answered from it. `ScanCapacityMeasurementTest` pins the harness's own
+  mechanics against `FakeClamd`.
 - **A Mac that sleeps distorts clamd's time limits.** clamd's `MaxScanTime` runs on the Docker VM's wall clock, which
   jumps forward on wake, so a scan measured across a sleep reports `Heuristics.Limits.Exceeded.MaxScanTime` early.
   Measure under `caffeinate`, with a monotonic clock on the client side.
