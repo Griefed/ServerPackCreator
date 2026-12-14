@@ -6008,3 +6008,60 @@ vitest run` passed 112 tests, and `vue-tsc --noEmit` and the lint are clean. Mai
 `-clientside` and `-grinder` stay at 25, and no repair added one. Test sources carry 21 of Kotlin 2.5's
 unused-return-value warnings, which the batch's move to Kotlin 2.5 brought and the definition of done does not
 measure. `misc/commit-body-reference-check.py` is clean on every commit from `origin/develop`.
+
+## 2026-12-14 — the follow-ups to the 10.0.0 batch: post-push administration and five backlog items (`claude-backlog-followups`)
+
+Griefed pushed the repaired batch (`origin/develop` at `docs: record the audit of the 10.0.0 batch, the fold of its
+repairs, and the lessons it taught`) and asked for the follow-ups in order.
+
+- **Forgejo:** PRs 808 and 809 closed, their changes being in `develop` (809's "conflict" was lockfile context only).
+  806, 807 and 810 stay open, because Renovate has since moved each to a newer digest or tag than `develop` holds.
+- **Dependabot:** 21 alerts open on GitHub, which scans `main`. Every patched version is already in `develop`: the npm
+  lockfiles' cross-spawn 7.1.2, minimatch 11.0.10 and glob 15.0.0, and the catalog and `buildSrc` pins for Jackson,
+  BouncyCastle, FreeMarker, commons-lang3 and org.json. None needs its own update or a dismissal; re-check once the
+  release reaches `main`.
+- **The 10.0.0 changelog,** previewed with an approved semantic-release dry run in an isolated clone with a `file://`
+  remote: 24 commits, a major, the intended features listed, and no audit repair as an entry of its own. The commits
+  below came after it. By `.releaserc.yml`:
+  - the `improv` commit adds an Improvements entry;
+  - the two `test` commits add Tests entries;
+  - the `fix` and `docs` commits join their sections.
+
+  The release stays a major.
+- **B64:** `improv(web): a clamd reply cut off before its NUL is logged, by its length only`. The first version's own
+  warning carried no bytes while the screening's next line quoted them through the outcome's reason; the advisor's review
+  found it, and the repair (`ClamdReply.complete`, a cut-off unexpected reply named by its length) was folded in.
+- **B65:** `fix(frontend): a stored upload whose report fails is still reported, and the form is freed`. The pin found
+  a defect, an unhandled rejection that could leave the form waiting for good; the repair that frees the form before
+  notifying was folded in.
+- **B66:** `test(web): measure clamd's scan capacity on a host, through the webservice's own scanner`, with
+  `claude-docs/SCAN-CAPACITY.md`. Against a real clamd it first measured clamd's clean-file cache; the repair, a runner
+  that stops at a cache-answered level and a procedure that turns the cache off, was folded in. No default moved.
+- **B42 and B60:** analysed in `docs:` commits; every decision is left to Griefed. B42's claim that Log4j's `max="5"`
+  prunes nothing under a date-only pattern was checked with the catalog's Log4j 2.26.1, where ten rollovers kept ten
+  archives. Griefed declined a run against the Gradle 10.0.0 nightly, so B60 reads the failure from the plugin's
+  source.
+- **Test warnings:** `test: every swallowed failure in the test sources is discarded on purpose, and they compile
+  without warnings`. That is 27 to 0: 21 unused `runCatching` results, each a deliberate swallow now discarded with
+  `val _ =`, plus two deprecated `Locale` constructors, three unnecessary safe calls and one redundant cast. Main
+  sources stay at 25.
+- **`api-docs.yaml`,** regenerated with the documented command on a throwaway home, came out byte for byte the
+  committed file (33,166 bytes) once the committed `info` block was put back and springdoc's default `servers` entry
+  dropped. No contract moved, so nothing was written.
+- **The untagged ClamAV image was not removed.** It is the exact digest both compose files pin (pulled by digest, so
+  no tag), no tagged copy exists, and the dev compose's `clamav` container references it, so the conditions the task
+  set for removing it do not hold.
+- **Detail branches, local:** `claude-backlog-followups-unfolded` (the B64 and B65 repairs as their own commits),
+  `claude-backlog-followups-before-b66-fold` and `claude-backlog-followups-before-b42-fold`.
+- **A download that was not asked for:** the first gate ran `build --rerun-tasks` without excluding the frontend, so its
+  `installNode` downloaded the pinned Node.js again from nodejs.org, and npm installed the Quasar CLI. It was stopped and
+  re-run without the frontend, as the previous gate ran.
+
+**Gate:** `./gradlew --offline --rerun-tasks --continue build -x :serverpackcreator-web-frontend:build`, green before
+the test-warning commit:
+- 2,779 tests across eight modules, 32 skipped (`ClamdCapacityIT` is the new one), 0 failures;
+- `buildSrc`'s 31 ran too, as did every class that boots an embedded MongoDB;
+- the frontend's Vitest passed 21 files and 114 tests in the stopped first run, at the same frontend sources.
+
+Main-source warnings in `-api`, `-app`, `-clientside` and `-grinder` stay at 25. After the test-warning commit the
+five affected modules ran again with the same counts and no test-source warning.

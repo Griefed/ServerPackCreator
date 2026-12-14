@@ -242,3 +242,15 @@ GUI-verified. **Next (optional):** broaden component-test coverage further.
   `@Version`, Spring Data's `save` inserts what it no longer finds, so a counter that read its pack before a reset's
   wipe wrote the pack back after it. A counter is one atomic `$inc` that cannot insert; a hundred concurrent votes
   counted 11 before the change, which is the measurement that made the race visible at all.
+- **Keeping a value out of the log is checked where it is logged, not where it is produced.** The first version of the
+  clamd fix logged a cut-off reply by its length only, and its own test said so, while the screening's warning on the
+  next line still quoted the bytes, because `ScanOutcome.of` had put them into the outcome's reason. A pin that captures
+  every logger the value passes through, end to end, is what found it.
+- **A repeated fixture measures the cache, not the work.** clamd remembers what it found clean, so the second scan of
+  the same 10 MiB took 0.1 s after the first took 25.7 s, and a capacity run built on repeats would have measured
+  memory lookups. The harness now refuses a level whose repeats are far faster than the first scan, and the measured
+  clamd runs with its cache off; ask what a system remembers before timing it twice.
+- **A recovery path that repeats the failed operation inherits its failure.** The upload page's handler for a report
+  that threw while notifying called the notification again before freeing the form, so it only survived a notification
+  that failed once. A recovery frees what it must free first, then tries to tell anyone, and a pin has to make the
+  failure persistent, not one-shot.
