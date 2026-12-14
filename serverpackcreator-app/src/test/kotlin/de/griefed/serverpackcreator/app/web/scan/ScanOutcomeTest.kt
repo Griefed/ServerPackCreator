@@ -102,6 +102,29 @@ class ScanOutcomeTest {
         }
     }
 
+    /**
+     * clamd refuses a stream past its size limit with one fixed answer, and a reset can cut it off. Cut off after at least
+     * "INSTREAM size", it can only be that answer, and the upload could not be scanned in full; anything shorter says too
+     * little to be read as anything but no answer.
+     */
+    @Test
+    fun aSizeLimitAnswerCutOffIsStillNotScannable() {
+        for (cut in listOf("INSTREAM size limit exc", "INSTREAM size", "INSTREAM size limit exceeded. ERR")) {
+            assertEquals(
+                ScanOutcome.NotScannable("INSTREAM size limit exceeded, cut off after ${cut.length} bytes"),
+                ScanOutcome.of(ClamdReply(cut, complete = false)),
+                "'$cut'"
+            )
+        }
+        for (cut in listOf("INSTREAM", "INSTREAM siz", "INSTREAM sizes")) {
+            assertEquals(
+                ScanOutcome.Unavailable("a reply cut off after ${cut.length} bytes, before its NUL"),
+                ScanOutcome.of(ClamdReply(cut, complete = false)),
+                "'$cut'"
+            )
+        }
+    }
+
     /** A complete unexpected reply is clamd's own diagnostic: printable, it keeps its words, followed by its length. */
     @Test
     fun aCompleteUnexpectedReplyKeepsItsWordsAndItsLength() {

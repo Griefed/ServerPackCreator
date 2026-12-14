@@ -223,7 +223,7 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
     `upload/allowance` from being read as an id; `ModPackUploadRouteTest` pins both.
 - **`UploadScreening` decides from a scan whether an upload may be stored**, and its refusal is the upload's `answer`.
 - **Five outcomes, and a signature is the only threat.** `ScanOutcome.of` reads clamd's reply: a signature is `Threat`,
-  any `Heuristics.*` name or clamd's size-limit `ERROR` is `NotScannable`, a cut-off reply that had begun a verdict
+  any `Heuristics.*` name or clamd's size-limit `ERROR`, even cut off after `INSTREAM size`, is `NotScannable`, a cut-off reply that had begun a verdict
   (`stream:`) and holds no whole one is `IncompleteVerdict`, anything else `Unavailable`. Only a threat bans. Fail-open
   lets only `Unavailable` through, never an `IncompleteVerdict`, which may have been naming a threat; both are refused
   as `SCANNER_UNAVAILABLE`. Never report a scanner that failed as a malicious file.

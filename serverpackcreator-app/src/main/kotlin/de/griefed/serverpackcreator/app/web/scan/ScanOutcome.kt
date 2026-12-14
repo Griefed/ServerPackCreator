@@ -50,6 +50,12 @@ sealed interface ScanOutcome {
         /** How clamd begins every verdict about an `INSTREAM`, clean, infected or failed. */
         private const val VERDICT_PREFIX = "stream:"
 
+        /** clamd's answer to a stream past its `StreamMaxLength`, which it sends before closing, so a reset can cut it off. */
+        private const val SIZE_LIMIT_REPLY = "INSTREAM size limit exceeded. ERROR"
+
+        /** The shortest cut-off start of [SIZE_LIMIT_REPLY] that can only be that answer. */
+        private const val SIZE_LIMIT_PREFIX = "INSTREAM size"
+
         /** The most characters of a reply's escaped text that an outcome carries into the log. */
         private const val LOGGED_REPLY_CHARS = 256
 
@@ -91,7 +97,8 @@ sealed interface ScanOutcome {
          * The outcome clamd's [reply] to an `INSTREAM` means, read from its text whether or not it arrived complete. A
          * `Heuristics.*` name is clamd reporting what it could not scan in full (with `AlertExceedsMax` and
          * `AlertEncrypted` on), never a signature. A cut-off reply that had begun a verdict about the stream, and is
-         * neither the clean verdict nor a whole `FOUND` or `ERROR` line, is an [IncompleteVerdict]. Any other unexpected
+         * neither the clean verdict nor a whole `FOUND` or `ERROR` line, is an [IncompleteVerdict]; the size limit's answer
+         * cut off after at least `INSTREAM size` is still [NotScannable]. Any other unexpected
          * reply that was cut off is named by its length alone, because its bytes are whatever answered on clamd's port; a
          * complete one is clamd's own diagnostic and is kept, made safe for the log by [loggable]. A signature or the size
          * limit's words are logged too, and made safe by [printable].
@@ -108,6 +115,9 @@ sealed interface ScanOutcome {
             }
             if (text.endsWith(" ERROR") && text.contains("size limit exceeded")) {
                 return NotScannable(printable(text))
+            }
+            if (!reply.complete && text.length >= SIZE_LIMIT_PREFIX.length && SIZE_LIMIT_REPLY.startsWith(text)) {
+                return NotScannable("INSTREAM size limit exceeded, cut off after ${text.length} bytes")
             }
             if (!reply.complete && text.startsWith(VERDICT_PREFIX) && !text.endsWith(" ERROR")) {
                 return IncompleteVerdict("a verdict cut off after ${text.length} bytes, before its end")
