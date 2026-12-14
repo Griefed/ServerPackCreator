@@ -726,9 +726,13 @@ too, never deprecated and never cut silently.
   would take.
 
 **Decided by Griefed, 2026-12-14:**
-- **B42c-1, retention of data, stays pending.** No age-based cleanup of queue history, orphaned run configurations,
-  download records or packs is built, and no data is deleted. The proposal, its durations and its risks above stand for
-  a later decision.
+- **B42c-1, retention of data: left to the operator, deferred (Griefed, 2026-12-14, second round).**
+  - Nothing deletes queue history, orphaned run configurations, download records or packs by age. No existing data is
+    deleted, and ServerPackCreator makes no retention promise.
+  - HELP.md's "How Long Data Is Kept" says that data stays until someone deletes it, and names the only three things
+    that remove any: the two nightly cleanups and the optional reset.
+  - The analysis, the proposal with its durations, and its risks above stay as they are, for a deliberate revisit.
+  - **Pick it up when** an operator asks for automatic retention, or storage growth outpaces the reset as a remedy.
 - **B42c-2, the logs roll by size and their archives are deleted by age (option c):**
   `fix(api): the logs roll at 50 MB as well as at a start, and archives older than 30 days are deleted`.
   - Both appenders in the shipped `log4j2.xml` roll at every start (as before) and at **50 MB**, into archives named
