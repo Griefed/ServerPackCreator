@@ -1400,6 +1400,22 @@ blacklisted, with a warning.
 The lists match the address the servlet container resolved for the connection. Behind a reverse proxy they see your
 users' own addresses only while forwarded-header handling is on; see [Limiting Uploads](#limiting-uploads).
 
+## Writes From Other Websites
+
+A page on another website could make its visitors' browsers send your instance an upload, a generation request or a
+vote, spending their addresses' upload allowance and, with the scanner on, getting those addresses banned. So a `POST`
+to `/api/v2/modpacks/upload`, `/api/v2/modpacks/generate` or `/api/v2/serverpacks/vote/…` that the browser marks
+`Sec-Fetch-Site: cross-site` is refused before it is read, with `403` and `rejection` `CROSS_SITE`, and uses none of
+the address's allowance. Nothing else changes:
+
+- ServerPackCreator's own page sends `same-origin`, behind a reverse proxy too, and a page on another host of the same
+  site sends `same-site`; both write as before.
+- Reads stay open to every website.
+- A client outside a browser sends no `Sec-Fetch-Site` and writes as before, under the upload limit and the bans.
+
+ServerPackCreator does not authenticate anyone. Who can reach an instance at all is up to its deployment: a firewall, a
+reverse proxy or a VPN in front of it.
+
 ## Keeping Data
 
 Running a server straight out of a generated server pack is normal, and it means that directory stops

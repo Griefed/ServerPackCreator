@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import jakarta.servlet.RequestDispatcher
 import de.griefed.serverpackcreator.app.web.index.DeclaredIndexCreator
 import de.griefed.serverpackcreator.app.web.index.IndexStore
+import de.griefed.serverpackcreator.app.web.crosssite.CrossSiteWriteFilter
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
 import de.griefed.serverpackcreator.app.web.scan.UploadScanner
 import de.griefed.serverpackcreator.app.web.scan.UploadScreening
@@ -220,6 +221,20 @@ internal class WebServiceContextTest {
         Assertions.assertEquals(1, registrations.size, "MaintenanceFilter registrations: $registrations")
         Assertions.assertEquals(listOf("/*"), registrations.single().urlPatterns.toList())
         Assertions.assertEquals(MaintenanceFilter.ORDER, registrations.single().order)
+    }
+
+    /**
+     * The cross-site filter must be in the servlet chain for every path, ahead of the maintenance filter, so a write from
+     * another site is refused before anything could spend a slot on it or tell it to wait.
+     */
+    @Test
+    fun theCrossSiteWriteFilterIsRegisteredForEveryPathAheadOfTheMaintenanceFilter() {
+        val registrations = context.getBeansOfType(FilterRegistrationBean::class.java).values
+            .filter { it.filter is CrossSiteWriteFilter }
+        Assertions.assertEquals(1, registrations.size, "CrossSiteWriteFilter registrations: $registrations")
+        Assertions.assertEquals(listOf("/*"), registrations.single().urlPatterns.toList())
+        Assertions.assertEquals(CrossSiteWriteFilter.ORDER, registrations.single().order)
+        Assertions.assertTrue(registrations.single().order < MaintenanceFilter.ORDER)
     }
 
     /**

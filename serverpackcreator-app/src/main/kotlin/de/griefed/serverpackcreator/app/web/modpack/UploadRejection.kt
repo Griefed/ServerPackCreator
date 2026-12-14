@@ -20,8 +20,8 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
 /**
- * Why an upload was refused before it was read, carried in [ZipResponse.rejection] so a client can react to the reason
- * rather than only show the message.
+ * Why an upload, or for [CROSS_SITE] any write, was refused, carried in [ZipResponse.rejection] so a client can react to
+ * the reason rather than only show the message.
  */
 enum class UploadRejection {
     /** The client's address used up its hourly allowance; [ZipResponse.retryAfterSeconds] says when the next upload is admitted. */
@@ -40,5 +40,8 @@ enum class UploadRejection {
     NOT_SCANNABLE,
 
     /** The virus scanner gave no answer, so the upload was refused unscanned. */
-    SCANNER_UNAVAILABLE
+    SCANNER_UNAVAILABLE,
+
+    /** A browser sent the write from a page on another website, which is refused whatever the address may do. */
+    CROSS_SITE
 }

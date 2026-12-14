@@ -548,7 +548,22 @@ would change for an embedder, and every behaviour change it names gets its row i
    - CORS preflights;
    - `/api/` errors still answered as a `ProblemDetail`, never redirected (the `ErrorRedirect` landmine).
 
-**Waits on Griefed:** whether third-party pages may write (1), and whether private instances are a supported mode (2, 3).
+**Decided by Griefed, 2026-12-14:**
+- **B42a-1, cross-site writes are refused (option 1):** `fix(web): a browser's write from another website is refused`.
+  `CrossSiteWriteFilter` refuses a `POST` to the upload, generation or vote route whose `Sec-Fetch-Site` is `cross-site`
+  with 403 and `rejection` `CROSS_SITE`, through `EarlyRefusal` and before the maintenance gate and the upload limit, so
+  a refused write uses no slot. Unchanged:
+  - `same-origin`, `same-site`, `none` and a missing header pass, as does a value that is none of the four tokens;
+  - reads stay open to every site;
+  - no forwarded header, origin or address enters the decision.
+
+  `CrossSiteWriteFilterTest` was observed red against a pass-through stub, and `WebServiceContextTest` pins the
+  registration ahead of the maintenance filter, red with the registration's `@Configuration` removed.
+- **B42a-2, no private-instance mode in the application:** ServerPackCreator gains no authentication, Spring Security,
+  OIDC or proxy-authentication setting. Restricting who can reach an installation is the business of the operator's
+  firewall, reverse proxy, VPN or deployment environment, and HELP.md's "Writes From Other Websites" says so in one
+  sentence, without advertising a mechanism. Options 2 and 3 above are therefore not pursued; the first route that
+  administers something would reopen the question.
 
 #### B42b — the unbounded list routes
 
