@@ -19,7 +19,7 @@
       </PatternLayout>
     </Console>
 
-    <RollingFile name="ApplicationLogger" fileName="${log-path}/serverpackcreator.log" filePattern="${archive}/serverpackcreator.%d{MM-dd-yyyy-HH-mm}.log">
+    <RollingFile name="ApplicationLogger" fileName="${log-path}/serverpackcreator.log" filePattern="${archive}/serverpackcreator.%d{MM-dd-yyyy-HH-mm}-%i.log">
       <PatternLayout>
         <Charset>
           ${charset}
@@ -30,11 +30,19 @@
       </PatternLayout>
       <Policies>
         <OnStartupTriggeringPolicy />
+        <SizeBasedTriggeringPolicy size="50 MB" />
       </Policies>
-      <DefaultRolloverStrategy max="5" />
+      <!-- The index tells apart the archives one minute's rollovers make; age, not count, decides how long they stay. -->
+      <DefaultRolloverStrategy fileIndex="nomax">
+        <Delete basePath="${archive}" maxDepth="1">
+          <IfFileName glob="serverpackcreator.*.log">
+            <IfLastModified age="30d" />
+          </IfFileName>
+        </Delete>
+      </DefaultRolloverStrategy>
     </RollingFile>
 
-    <RollingFile name="PluginsLogger" fileName="${log-path}/plugins.log" filePattern="${archive}/plugins.%d{MM-dd-yyyy-HH-mm}.log">
+    <RollingFile name="PluginsLogger" fileName="${log-path}/plugins.log" filePattern="${archive}/plugins.%d{MM-dd-yyyy-HH-mm}-%i.log">
       <PatternLayout>
         <Charset>
           ${charset}
@@ -45,8 +53,16 @@
       </PatternLayout>
       <Policies>
         <OnStartupTriggeringPolicy />
+        <SizeBasedTriggeringPolicy size="50 MB" />
       </Policies>
-      <DefaultRolloverStrategy max="5" />
+      <!-- The index tells apart the archives one minute's rollovers make; age, not count, decides how long they stay. -->
+      <DefaultRolloverStrategy fileIndex="nomax">
+        <Delete basePath="${archive}" maxDepth="1">
+          <IfFileName glob="plugins.*.log">
+            <IfLastModified age="30d" />
+          </IfFileName>
+        </Delete>
+      </DefaultRolloverStrategy>
     </RollingFile>
   </Appenders>
 
