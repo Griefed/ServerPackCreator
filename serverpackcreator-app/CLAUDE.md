@@ -234,7 +234,10 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   `SO_TIMEOUT` does not cover a write clamd stopped reading. A reply cut off before its NUL is read by its text, so it
   decides as before, and comes back with `ClamdReply.complete` false: the client logs a WARN with its length, a begun
   verdict becomes `IncompleteVerdict` and any other unexpected one `Unavailable`, both named by their length, so no log
-  carries its bytes, which are whatever answered on that port. A complete unexpected reply is clamd's own diagnostic and is logged as it came, up to 4096 bytes.
+  carries its bytes, which are whatever answered on that port. A complete unexpected reply is clamd's own diagnostic:
+  it is logged escaped (control and non-ASCII characters as `\r`, `\n`, `\t`, `\uXXXX`), cut at 256 characters and
+  followed by its length in bytes, so it can neither forge a log line nor drive a terminal. A signature, a heuristic's
+  name and the size limit's words are escaped and cut the same way, since they reach the log too.
 - **LANDMINE — JUnit's `@Timeout` interrupts by default, and a blocked socket write ignores interrupts.** The client's
   two timeout tests carry `threadMode = SEPARATE_THREAD`; without it, a broken deadline hangs the run instead of failing.
 - **Bans are checked by `UploadLimitFilter` before the limiter**, so a banned upload uses no slot. One `UploadBan` per

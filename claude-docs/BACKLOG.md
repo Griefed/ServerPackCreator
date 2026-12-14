@@ -88,6 +88,17 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
   stop a forged answer, which would carry a NUL too. Pinned by `aCutOffCleanVerdictIsClean`.
 - **B64-3, a complete unexpected reply is logged escaped and capped:**
   `improv(web): an unexpected clamd reply is logged escaped and capped, with its length`.
+  - `ScanOutcome.of` puts it into the reason quoted and made safe: printable ASCII as it is, a backslash doubled, CR, LF
+    and tab as `\r`, `\n` and `\t`, and every other character as `\uXXXX`.
+  - It is cut between two escapes at 256 characters, the figure the decision write-up proposed (no audit names one), and
+    is always followed by its length in bytes: `unexpected reply: 'stream: Can't allocate memory ERROR' (35 bytes)`.
+  - `ScanOutcomeTest` pins the escaping, the cap, the cut between escapes, the length and a normal clamd reply, all
+    observed red against the raw text first. `UploadScreeningTest.anUnexpectedReplyCannotForgeALogLine` pins that a
+    forged line reaches the log as one escaped line.
+  - A recognised reply is logged too, a threat's signature or a heuristic's name, and the size limit's words, so those
+    are escaped and cut the same way, without the quotes and the length; clamd's own names and words come through
+    unchanged. `aRecognisedReplyIsEscapedForTheLogToo` and `aRecognisedReplyCannotForgeALogLine` were observed red with a
+    raw escape character in a signature.
 
 ### B65 — an error while reporting a stored upload: resolved 2026-12-14, caught and reported
 

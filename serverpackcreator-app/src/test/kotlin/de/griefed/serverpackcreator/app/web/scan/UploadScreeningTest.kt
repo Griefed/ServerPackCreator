@@ -217,6 +217,33 @@ class UploadScreeningTest {
         }
     }
 
+    /** An unexpected reply reaches the log escaped, so whatever answered on clamd's port cannot forge a log line. */
+    @Test
+    fun anUnexpectedReplyCannotForgeALogLine() {
+        val forged = "stream: x\r\n2026-12-14 INFO forged\u001b[2J ERROR"
+
+        val (answer, logged) = screenAgainst(FakeClamd.Behaviour.Reply(forged), failOpen = false)
+
+        assertRefusal(answer, 503, "SCANNER_UNAVAILABLE")
+        val warning = logged.single { it.startsWith("ClamAV gave no answer") }
+        assertTrue(warning.none { it == '\r' || it == '\n' || it == '\u001b' }, "a raw control character was logged: $warning")
+        assertTrue(warning.contains("x\\r\\n2026-12-14 INFO forged\\u001b[2J ERROR' (43 bytes)"), warning)
+    }
+
+    /** A recognised reply reaches the log escaped as well: neither a signature nor the size limit's words can forge a line. */
+    @Test
+    fun aRecognisedReplyCannotForgeALogLine() {
+        val threat = screenAgainst(FakeClamd.Behaviour.Reply("stream: Evil\u001b[2JName FOUND"), failOpen = false)
+        assertRefusal(threat.first, 422, "THREAT")
+        val limit = screenAgainst(FakeClamd.Behaviour.Reply("INSTREAM size limit exceeded.\r\n2026 forged ERROR"), failOpen = false)
+        assertRefusal(limit.first, 422, "NOT_SCANNABLE")
+
+        val logged = threat.second + limit.second
+        assertTrue(logged.none { line -> line.any { it == '\r' || it == '\n' || it == '\u001b' } }, "a raw control character was logged: $logged")
+        assertTrue(logged.any { it.contains("Evil\\u001b[2JName") }, "logged: $logged")
+        assertTrue(logged.any { it.contains("exceeded.\\r\\n2026 forged ERROR") }, "logged: $logged")
+    }
+
     /** Complete verdicts end to end: a clean one stores the upload, a signature discards it and bans its address. */
     @Test
     fun completeVerdictsDecideAsTheyAlwaysHave() {
