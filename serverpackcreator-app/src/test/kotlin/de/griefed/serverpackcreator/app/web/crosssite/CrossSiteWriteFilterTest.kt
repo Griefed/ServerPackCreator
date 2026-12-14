@@ -117,13 +117,15 @@ class CrossSiteWriteFilterTest {
      */
     @Test
     fun aMalformedFetchSitePassesUnlessItNamesCrossSite() {
-        for (malformed in listOf("", "bogus", "cross-site-ish", "same-origin;cross")) {
-            assertPassedThrough(run(request("/api/v2/modpacks/upload", "POST", malformed)), "'$malformed'")
+        for (route in writeRoutes) {
+            for (malformed in listOf("", "bogus", "cross-site-ish", "same-origin;cross")) {
+                assertPassedThrough(run(request(route, "POST", malformed)), "'$malformed' to $route")
+            }
+            assertRefused(run(request(route, "POST", "CROSS-SITE")), "upper case to $route")
+            assertRefused(run(request(route, "POST", " cross-site ")), "padded to $route")
+            assertRefused(run(request(route, "POST", "same-origin, cross-site")), "a list to $route")
+            assertRefused(run(request(route, "POST", "same-origin", "cross-site")), "two headers to $route")
         }
-        assertRefused(run(request("/api/v2/modpacks/upload", "POST", "CROSS-SITE")), "upper case")
-        assertRefused(run(request("/api/v2/modpacks/upload", "POST", " cross-site ")), "padded")
-        assertRefused(run(request("/api/v2/modpacks/upload", "POST", "same-origin, cross-site")), "a list")
-        assertRefused(run(request("/api/v2/modpacks/upload", "POST", "same-origin", "cross-site")), "two headers")
     }
 
     /** Reads stay open to other sites, as `CORS *` intends, and nothing else is guarded. */
