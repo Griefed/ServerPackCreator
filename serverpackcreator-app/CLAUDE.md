@@ -229,8 +229,10 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   them (`aLargeStreamIsSentWhileItIsReadNeverHeldWhole` withholds the last chunk until clamd has the first). It checks
   for an early reply before every chunk, because clamd answers and closes once a stream exceeds `StreamMaxLength`, and
   a reset after that close can lose the answer. A deadline closes the socket after `timeout-seconds`, since
-  `SO_TIMEOUT` does not cover a write clamd stopped reading. A reply cut off before its NUL is the text that arrived,
-  logged as a WARN with its length and never its bytes, which are whatever answered on that port.
+  `SO_TIMEOUT` does not cover a write clamd stopped reading. A reply cut off before its NUL is read by its text, so it
+  decides as before, and comes back with `ClamdReply.complete` false: the client logs a WARN with its length, and an
+  unexpected one becomes Unavailable named by its length, so no log carries its bytes, which are whatever answered on
+  that port. A complete unexpected reply is clamd's own diagnostic and is logged as it came, up to 4096 bytes.
 - **LANDMINE — JUnit's `@Timeout` interrupts by default, and a blocked socket write ignores interrupts.** The client's
   two timeout tests carry `threadMode = SEPARATE_THREAD`; without it, a broken deadline hangs the run instead of failing.
 - **Bans are checked by `UploadLimitFilter` before the limiter**, so a banned upload uses no slot. One `UploadBan` per

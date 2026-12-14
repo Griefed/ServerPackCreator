@@ -38,23 +38,47 @@ B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated 
 
 ## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
 
-### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged and otherwise unchanged
+### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged by its length, decided as before
 
-**Decision:** keep reading the text that arrived as the reply, and log the cut. The scan's outcome stays what
-`ScanOutcome.of` makes of that text: exactly `stream: OK` is clean, `stream: <name> FOUND` is a threat (or not
-scannable for `Heuristics.*`), anything else is Unavailable and follows the fail-open setting. A strict reading,
-throwing an `IOException`, would land on Unavailable too, so it would have changed only the log.
+**Decision:** a reply cut off before its NUL is still read by its text, so the outcome is whatever `ScanOutcome.of` makes
+of that text, as before: `stream: OK` is clean, a `FOUND` line a threat (not scannable for `Heuristics.*`), clamd's
+size-limit `ERROR` not scannable, and anything else Unavailable, which follows the fail-open setting. What changed is
+what reaches the log. `ClamdClient.scan` returns a `ClamdReply` whose `complete` says whether the NUL arrived; a cut-off
+reply is logged once as a WARN naming the exchange, clamd's address and the byte count; and an unexpected cut-off reply
+becomes Unavailable named by its length (`a reply cut off after N bytes, before its NUL`), so `UploadScreening`'s WARN no
+longer quotes it. No log message carries a cut-off reply's bytes. Reading the cut as a protocol error (an `IOException`)
+was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line into Unavailable, which changes the verdict.
 
-**Evidence:** the cut is detected in one place, `ClamdClient.readReply`, when the stream ends after at least one byte
-and before the NUL; nothing else could tell it from a complete reply. Before the change nothing was logged there. The
-reply is capped at 4096 bytes of US-ASCII, but its bytes are whatever answered on the configured port, so they are not
-logged; the Unavailable reason `unexpected reply: '<text>'` already carries them downstream, unchanged here.
+**Evidence:**
+- The cut is detected in one place, `ClamdClient.readReply`, when the stream ends after at least one byte and before the
+  NUL. Before this change nothing told it apart from a complete reply.
+- The bytes are capped at 4096 (`MAX_REPLY_BYTES`; a longer reply is an `IOException` whose message carries none of them)
+  and decoded as US-ASCII, so CR, LF and ESC pass through. They come from whatever answers on the configured port.
+  clamd's `INSTREAM` replies name a signature or an error, not the stream's content, so an uploader does not choose them.
+- Where they went: `ScanOutcome.of` put an unexpected reply verbatim into `Unavailable.reason`
+  (`unexpected reply: '<text>'`), and `UploadScreening` logs that reason at WARN in both the fail-open and the fail-closed
+  branch. `ScanRefusal.unavailable()` takes no reason, so the reason reaches the log and never the client. The first
+  version of this change missed that path: its own WARN carried no bytes while the screening's next line quoted them.
 
-**Implemented:** `improv(web): a clamd reply cut off before its NUL is logged, by its length only`. `readReply` logs one
-WARN naming the `INSTREAM` exchange, clamd's host and port and the byte count, and returns the same text as before.
-`ClamdClientTest.aReplyCutOffBeforeItsNulIsReportedWithoutItsContent` (observed red with no warning at all) pins the
-warning, its context and the absence of the reply's bytes; `aCompleteReplyIsNotReported` pins silence for a complete
-reply, and `aReplyCutOffBeforeItsNulIsTheTextThatArrived` the unchanged return value.
+**Implemented:** `improv(web): a clamd reply cut off before its NUL is logged, by its length only`.
+- `UploadScreeningTest.aReplyCutOffBeforeItsNulDecidesAsBeforeAndIsLoggedWithoutItsBytes` drives `FakeClamd` through
+  the real `ClamdClient`, `UploadScanner` and `UploadScreening`, fail-closed (503 `SCANNER_UNAVAILABLE`) and fail-open
+  (stored), and captures every message of both loggers. Observed red with the screening's WARN quoting
+  `unexpected reply: 'stream: Win.Test.EICAR_HDB-1 FOU'`.
+- `ClamdClientTest.aReplyCutOffBeforeItsNulIsReportedWithoutItsContent`, observed red with no warning at all, and
+  `aCompleteReplyIsNotReported`.
+- `ScanOutcomeTest.aReplyCutOffBeforeItsNulIsReadByItsTextAndNamedByItsLengthAlone`: a cut-off reply that reads as a
+  recognised answer decides as it would complete, and a complete unexpected reply keeps clamd's words.
+
+**Open, for Griefed.** Each changes a verdict or the logged diagnostic, so none was taken here:
+- **A threat reply cut off mid-`FOUND` is Unavailable**, so with fail-open on, an upload answered
+  `stream: Win.Test.EICAR_HDB-1 FOU` is stored unscanned; fail-closed, the default, refuses it. Reading a cut-off reply
+  that starts `stream: ` and is not exactly `stream: OK` as not scannable would refuse it under fail-open too.
+- **A cut-off `stream: OK` is clean.** The text is clamd's whole answer, but a missing NUL is no proof that the exchange
+  ended normally.
+- **A complete unexpected reply is still logged verbatim**, up to 4096 bytes and with control characters as they came.
+  It is clamd's own diagnostic (`stream: Can't allocate memory ERROR`), which is why it stays. Escaping non-printable
+  characters and capping it at a few hundred would keep that and take log forging away from a foreign endpoint.
 
 ### B65 — an error while reporting a stored upload: resolved 2026-12-14, caught and reported
 
