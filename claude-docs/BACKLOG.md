@@ -686,7 +686,25 @@ too, never deprecated and never cut silently.
   shows. But a TTL deletes without a dry run or a summary, so it comes only after the dry-run pass has shown what it
   would take.
 
-**Waits on Griefed:** which kinds of data get a pass, the durations, and whether the log archives may be pruned.
+**Decided by Griefed, 2026-12-14:**
+- **B42c-1, retention of data, stays pending.** No age-based cleanup of queue history, orphaned run configurations,
+  download records or packs is built, and no data is deleted. The proposal, its durations and its risks above stand for
+  a later decision.
+- **B42c-2, the logs roll by size and their archives are deleted by age (option c):**
+  `fix(api): the logs roll at 50 MB as well as at a start, and archives older than 30 days are deleted`.
+  - Both appenders in the shipped `log4j2.xml` roll at every start (as before) and at **50 MB**, into archives named
+    `<log>.MM-dd-yyyy-HH-mm-<index>.log` (`%i`, `fileIndex="nomax"`).
+  - Each rollover runs a `Delete` scoped to `logs/archive`, depth 1, and its own log's name
+    (`serverpackcreator.*.log` or `plugins.*.log`) for files older than **30 days**. The values are the decision
+    write-up's examples, recorded here as the shipped ones.
+  - The configuration is shared by the GUI, the CLI and the webservice.
+  - The first rollover after the update deletes the archives older than 30 days that earlier versions left, since
+    their date-only names match too. HELP.md's "Log Files" says so.
+  - `ShippedLogRollingTest` runs the shipped file in a context of its own, with only the log directory moved and, for
+    the size, a 16 KB trigger. It covers a size rollover into an indexed archive, deletion of only that log's archives
+    older than 30 days (a young one, the other log's, an older naming and an unrelated file stay), all four kinds of
+    logger landing where they did, and no status errors. It was observed red against the previous file (no rollover,
+    no deletion).
 
 #### Found on the way
 
