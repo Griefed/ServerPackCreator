@@ -1,8 +1,10 @@
 package de.griefed.serverpackcreator.app.web.serverpack
 
+import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
+import de.griefed.serverpackcreator.app.web.pageOf
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import io.mockk.every
 import io.mockk.mockk
@@ -10,6 +12,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.springframework.data.domain.Pageable
 import org.springframework.http.ContentDisposition
 import org.springframework.http.ResponseEntity
 import org.springframework.test.web.servlet.MockMvc
@@ -252,8 +255,18 @@ internal class ServerPackControllerTest {
      * 200, while an unknown ID returns 404.
      */
     @Test
+    fun everyServerPackListRouteIsPaged() {
+        val asked = mutableListOf<Pageable>()
+        every { serverPackService.getServerPackPage(capture(asked)) } answers { pageOf(firstArg(), 250) { serverPack("serverpack$it") } }
+
+        for (path in listOf("/api/v2/serverpacks/all", "/api/v2/serverpacks/allpaginated")) {
+            mockMvc.assertListRoute(path, asked, ServerPackService.ORDER)
+        }
+    }
+
+    @Test
     fun serverPacksAreServedByListAndId() {
-        every { serverPackService.getServerPacks() } returns listOf(serverPack("serverpack1"))
+        every { serverPackService.getServerPackPage(any()) } answers { pageOf(firstArg(), 1) { serverPack("serverpack1") } }
         every { serverPackService.getServerPack("serverpack1") } returns Optional.of(serverPack("serverpack1"))
         every { serverPackService.getServerPack("missing") } returns Optional.empty()
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/serverpacks/all"))

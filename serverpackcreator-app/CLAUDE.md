@@ -118,6 +118,14 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   and never adds a stack trace; `spring.web.error.whitelabel.enabled=false` removes Boot's unused `error` view.
   Boot 4 binds only `spring.web.error.*`, never `server.error.*`. `WebServiceContextTest` asks the running context,
   and the shipped and test `application.properties` must set both alike.
+- **Every list route pages through `Paging`, and none reads a collection whole.** `page` from 0 and `size` from 1 to 100
+  (default 100) are checked before a query runs, so anything else is a 400 that `ErrorRedirect` answers as a
+  `ProblemDetail`. The answer is a bare JSON array with `X-Total-Count` and a relative RFC 8288 `Link`, both listed in
+  the controllers' `@CrossOrigin(exposedHeaders)`. Each list has a fixed order ending on the document's id
+  (`ModPackService.ORDER` and its siblings; `DownloadRowMappingTest` holds every one to its document), so equal dates
+  cannot straddle a page boundary. A new list route takes the same parameters and answers through `Paging.answer`; its
+  service offers a paged method only. Counts per day (`/stats/downloads/*`, `/stats/creation/*`) still load their whole
+  collection, which only counting in MongoDB would bound.
 - **Already MVC-layered:** controllers delegate to services (`ModPackService`, `ServerPackService`,
   `RunConfigurationService`, `EventService`, the stats services); no controller is bloated;
   scheduling isolated in `web/scheduling`. No restructuring warranted here.

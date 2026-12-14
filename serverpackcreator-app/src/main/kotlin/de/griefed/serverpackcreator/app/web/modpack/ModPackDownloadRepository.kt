@@ -19,12 +19,15 @@
  */
 package de.griefed.serverpackcreator.app.web.modpack
 
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.mongodb.repository.MongoRepository
 import org.springframework.stereotype.Repository
 
 /** Recorded modpack downloads. */
 @Repository
 interface ModPackDownloadRepository : MongoRepository<ModPackDownload, String> {
-    /** Every recorded download of one modpack. */
-    fun findAllByModPack(modPack: ModPack): List<ModPackDownload>
+
+    /** One page of one modpack's recorded downloads. */
+    fun findAllByModPack(modPack: ModPack, pageable: Pageable): Page<ModPackDownload>
 }

@@ -19,12 +19,15 @@
  */
 package de.griefed.serverpackcreator.app.web.serverpack
 
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.mongodb.repository.MongoRepository
 import org.springframework.stereotype.Repository
 
 /** Recorded server-pack downloads. */
 @Repository
 interface ServerPackDownloadRepository : MongoRepository<ServerPackDownload, String> {
-    /** Every recorded download of one server pack. */
-    fun findAllByServerPack(serverPack: ServerPack): List<ServerPackDownload>
+
+    /** One page of one server pack's recorded downloads. */
+    fun findAllByServerPack(serverPack: ServerPack, pageable: Pageable): Page<ServerPackDownload>
 }

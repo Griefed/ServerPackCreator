@@ -23,6 +23,7 @@ import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 
@@ -63,28 +64,24 @@ class EventService @Autowired constructor(
         queueEventRepository.save(event)
     }
 
-    /** Every event, newest first. */
-    fun loadAll(sort: Sort = Sort.by(Sort.Direction.DESC, "timestamp")): MutableList<QueueEvent> {
-        return queueEventRepository.findAll(sort)
-    }
+    /** One page of every event. */
+    fun loadPage(page: Pageable): Page<QueueEvent> = queueEventRepository.findAll(page)
 
-    /** One page of events, as a `Page` so the caller learns the total. */
-    fun loadAll(sizedPage: PageRequest, sort: Sort = Sort.by(Sort.Direction.DESC, "timestamp")) : Page<QueueEvent> {
-        return queueEventRepository.findAll(sizedPage.withSort(sort))
-    }
+    /** One page of one modpack's events: the history of a single upload. */
+    fun loadPageByModPackId(modPackId: String, page: Pageable): Page<QueueEvent> =
+        queueEventRepository.findAllByModPackId(modPackId, page)
 
-    /** Every event for one modpack — the history of a single upload. */
-    fun loadAllByModPackId(modPackId: String): MutableList<QueueEvent> {
-        return queueEventRepository.findAllByModPackId(modPackId)
-    }
+    /** One page of one server pack's events. */
+    fun loadPageByServerPackId(serverPackId: String, page: Pageable): Page<QueueEvent> =
+        queueEventRepository.findAllByServerPackId(serverPackId, page)
 
-    /** Every event for one server pack. */
-    fun loadAllByServerPackId(serverPackId: String): MutableList<QueueEvent> {
-        return queueEventRepository.findAllByServerPackId(serverPackId)
-    }
+    /** One page of the events that reported a given status, for finding what failed. */
+    fun loadPageByStatus(status: ModPackStatus, page: Pageable): Page<QueueEvent> =
+        queueEventRepository.findAllByStatus(status, page)
 
-    /** Every event that reported a given status, for finding what failed. */
-    fun loadAllByStatus(status: ModPackStatus): MutableList<QueueEvent> {
-        return queueEventRepository.findAllByStatus(status)
+    /** The order events are listed in. */
+    companion object {
+        /** Newest first, ties broken by id so that neighbouring pages neither overlap nor skip a row. */
+        val ORDER: Sort = Sort.by(Sort.Direction.DESC, "timestamp").and(Sort.by(Sort.Direction.DESC, "id"))
     }
 }

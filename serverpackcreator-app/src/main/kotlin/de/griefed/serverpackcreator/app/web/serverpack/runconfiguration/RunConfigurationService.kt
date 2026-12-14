@@ -22,6 +22,9 @@ package de.griefed.serverpackcreator.app.web.serverpack.runconfiguration
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.*
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import java.util.*
 
@@ -140,8 +143,12 @@ class RunConfigurationService @Autowired constructor(
         )
     }
 
-    /** Every stored configuration. */
-    fun loadAll(): List<RunConfiguration> {
-        return runConfigurationRepository.findAll()
+    /** One page of the stored configurations. */
+    fun loadPage(page: Pageable): Page<RunConfiguration> = runConfigurationRepository.findAll(page)
+
+    /** The order configurations are listed in. */
+    companion object {
+        /** By id, newest first since ids grow with time, and unique, so that neighbouring pages never overlap. */
+        val ORDER: Sort = Sort.by(Sort.Direction.DESC, "id")
     }
 }

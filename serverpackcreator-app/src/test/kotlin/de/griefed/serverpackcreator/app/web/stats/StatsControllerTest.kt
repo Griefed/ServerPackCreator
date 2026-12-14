@@ -1,7 +1,9 @@
 package de.griefed.serverpackcreator.app.web.stats
 
+import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
+import de.griefed.serverpackcreator.app.web.pageOf
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
 import de.griefed.serverpackcreator.app.web.stats.creation.AmountPerDate
@@ -13,6 +15,7 @@ import de.griefed.serverpackcreator.app.web.stats.packs.AmountStatsService
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
+import org.springframework.data.domain.Pageable
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers
@@ -51,7 +54,8 @@ internal class StatsControllerTest {
      */
     @Test
     fun downloadHistoryForModPackIsServedById() {
-        every { downloadStatsService.downloadHistoryForModPack("someModPack") } returns listOf(ModPackDownload(ModPack()))
+        every { downloadStatsService.modPackDownloadHistory("someModPack", any()) } answers
+                { pageOf(secondArg(), 1) { ModPackDownload(ModPack()) } }
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/stats/downloads/modpacks/someModPack"))
             .andExpect(MockMvcResultMatchers.status().isOk)
             .andExpect(MockMvcResultMatchers.jsonPath("$").isArray)
@@ -64,9 +68,8 @@ internal class StatsControllerTest {
      */
     @Test
     fun downloadHistoryForServerPackIsServedById() {
-        every { downloadStatsService.downloadHistoryForServerPack("someServerPack") } returns listOf(
-            ServerPackDownload(ServerPack(0, null, null, "test", null, "modpack1"))
-        )
+        every { downloadStatsService.serverPackDownloadHistory("someServerPack", any()) } answers
+                { pageOf(secondArg(), 1) { ServerPackDownload(ServerPack(0, null, null, "test", null, "modpack1")) } }
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/stats/downloads/serverpacks/someServerPack"))
             .andExpect(MockMvcResultMatchers.status().isOk)
             .andExpect(MockMvcResultMatchers.jsonPath("$").isArray)
@@ -78,12 +81,40 @@ internal class StatsControllerTest {
      */
     @Test
     fun historyEndpointsWinOverIdEndpoints() {
-        every { downloadStatsService.allModPackDownloadsHistory() } returns listOf()
-        every { downloadStatsService.allServerPackDownloadsHistory() } returns listOf()
+        every { downloadStatsService.modPackDownloadHistory(any<Pageable>()) } answers
+                { pageOf(firstArg(), 0) { ModPackDownload(ModPack()) } }
+        every { downloadStatsService.serverPackDownloadHistory(any<Pageable>()) } answers
+                { pageOf(firstArg(), 0) { ServerPackDownload(ServerPack(0, null, null, "test", null, "modpack1")) } }
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/stats/downloads/modpacks/history"))
             .andExpect(MockMvcResultMatchers.status().isOk)
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/stats/downloads/serverpacks/history"))
             .andExpect(MockMvcResultMatchers.status().isOk)
+    }
+
+    /**
+     * Every download list route answers one page of recorded downloads at a time, newest first, and never reads the
+     * history whole; the per-day routes count one such page, and carry its total and links.
+     */
+    @Test
+    fun everyDownloadListRouteIsPaged() {
+        val asked = mutableListOf<Pageable>()
+        val serverPack = ServerPack(0, null, null, "test", null, "modpack1")
+        every { downloadStatsService.modPackDownloadHistory(capture(asked)) } answers { pageOf(firstArg(), 250) { ModPackDownload(ModPack()) } }
+        every { downloadStatsService.serverPackDownloadHistory(capture(asked)) } answers { pageOf(firstArg(), 250) { ServerPackDownload(serverPack) } }
+        every { downloadStatsService.modPackDownloadHistory("someModPack", capture(asked)) } answers
+                { pageOf(secondArg(), 250) { ModPackDownload(ModPack()) } }
+        every { downloadStatsService.serverPackDownloadHistory("someServerPack", capture(asked)) } answers
+                { pageOf(secondArg(), 250) { ServerPackDownload(serverPack) } }
+        every { downloadStatsService.perDay(any()) } returns listOf(AmountPerDate(1, "2026-06-11"))
+
+        for (path in listOf(
+            "/api/v2/stats/downloads/modpacks/history", "/api/v2/stats/downloads/modpacks/historypaginated",
+            "/api/v2/stats/downloads/serverpacks/history", "/api/v2/stats/downloads/serverpacks/historypaginated",
+            "/api/v2/stats/downloads/modpacks/someModPack", "/api/v2/stats/downloads/serverpacks/someServerPack",
+            "/api/v2/stats/downloads/modpackspaginated", "/api/v2/stats/downloads/serverpackspaginated"
+        )) {
+            mockMvc.assertListRoute(path, asked, DownloadStatsService.HISTORY_ORDER)
+        }
     }
 
     /**

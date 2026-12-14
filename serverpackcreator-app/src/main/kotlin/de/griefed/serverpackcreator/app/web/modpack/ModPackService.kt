@@ -31,6 +31,7 @@ import de.griefed.serverpackcreator.app.web.storage.StorageSystem
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.MongoOperations
@@ -180,11 +181,6 @@ class ModPackService @Autowired constructor(
         return modpackRepository.findAll(sort)
     }
 
-    /** One page of modpacks, as a `Page` so the caller learns the total. */
-    fun getModpacks(sizedPage: PageRequest, sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")): Page<ModPack> {
-        return modpackRepository.findAll(sizedPage.withSort(sort))
-    }
-
     /** The modpack a server pack was generated from, by the server pack's id. */
     fun getByServerPack(id: String): Optional<ModPack> {
         val serverPack = serverPackRepository.findById(id)
@@ -249,5 +245,14 @@ class ModPackService @Autowired constructor(
     @Throws(IOException::class, IllegalArgumentException::class)
     fun getModPackArchive(modPack: ModPack): Optional<File> {
         return storage.load(modPack.fileID!!)
+    }
+
+    /** One page of the modpacks. */
+    fun getModpackPage(page: Pageable): Page<ModPack> = modpackRepository.findAll(page)
+
+    /** The order modpacks are listed in. */
+    companion object {
+        /** Newest first, ties broken by id so that neighbouring pages neither overlap nor skip a row. */
+        val ORDER: Sort = Sort.by(Sort.Direction.DESC, "dateCreated").and(Sort.by(Sort.Direction.DESC, "id"))
     }
 }

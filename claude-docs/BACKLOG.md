@@ -614,7 +614,40 @@ would change for an embedder, and every behaviour change it names gets its row i
 5. Meanwhile, without code: HELP.md's proxy section can rate-limit `GET /api/v2/` per address (nginx `limit_req`). That
    is the operator's lever until 1–3 exist.
 
-**Waits on Griefed:** the cap (2) and the deprecation (4). Items 1 and 3 change no contract.
+**Decided by Griefed, 2026-12-14:** every list route is paged with a cap of 100, and `/all` keeps its name but is paged
+too, never deprecated and never cut silently.
+`breaking(web): every list route answers one page of at most 100 rows, with its total and links`.
+- **The contract** (`Paging`):
+  - `page` counts from 0; `size` holds 1 to 100 and is 100 when absent.
+  - Anything else is answered 400 before a query runs: 0, negative, malformed or over 100.
+  - The body stays a bare JSON array of the page's rows, so a collection of 100 rows or fewer reads exactly as before.
+  - `X-Total-Count` names the whole collection's size, and an RFC 8288 `Link` names the first, previous, next and last
+    pages, relative to the request. Both are exposed to other origins.
+- **The routes:** `/all` and `/allpaginated` of modpacks, server packs, run configurations (whose `/allpaginated` is
+  new) and events; the event filters by modpack, server pack and status; both download histories (`/history` and
+  `/historypaginated`) and the per-pack download lists; and the per-day `*paginated` download counts, whose page and
+  links are those of the downloads they count.
+- **Order:** each list has a fixed order ending on the document's id (`ModPackService.ORDER` and its siblings), so rows
+  with equal dates cannot fall on both sides of a page boundary.
+- **No unbounded read from a route:** the services' unpaged list methods that only routes used are deleted.
+  `getModpacks()` and `getServerPacks()` remain for the per-day creation counts.
+- **Still reading whole collections, and why:** `/stats/downloads/modpacks`, `/stats/downloads/serverpacks` and
+  `/stats/creation/*` count per day. Their answers are a row per day, but they load every download or pack to count
+  them. Paging their output would falsify the counts without bounding the read; bounding it means counting in MongoDB
+  (`$group`), which is a change of its own and is not made here.
+- **The SPA,** which read three `/all` routes whole, walks their pages through `utils/pages.everyPage`, 100 rows a
+  request. The tables and the upload form's selectors therefore show, sort and search everything as before. Server-side
+  pagination for the tables is documented in the frontend `CLAUDE.md` rather than built: it would confine sorting and
+  the search box to one page unless the API also learns server-side sort and search.
+- **Pins:**
+  - `PagingTest`, observed red against a stub, for the contract;
+  - the five controller tests' list-route checks (`assertListRoute`), observed red with "no answer found" from strict
+    service doubles while the routes still asked for whole collections;
+  - `DownloadRowMappingTest.everyListOrderNamesFieldsTheDocumentHasAndEndsOnItsId`, red with the tie-breaker removed;
+  - `ListPagingIT`, against the embedded MongoDB over real HTTP: 250 modpacks and 250 events with one shared date
+    walked through `Link` with every row once, and the 400s as `ProblemDetail`s through the container's error forward.
+    It is red with the `next` link removed.
+- **Not done, not required by this change:** the nginx example for rate-limiting `GET` requests.
 
 #### B42c — retention
 

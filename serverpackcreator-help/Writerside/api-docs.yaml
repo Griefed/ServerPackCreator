@@ -340,6 +340,20 @@ paths:
         required: true
         schema:
           type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -383,6 +397,21 @@ paths:
       tags:
       - stats-controller
       operationId: serverPackDownloadHistory
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -446,6 +475,20 @@ paths:
         required: true
         schema:
           type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -489,6 +532,21 @@ paths:
       tags:
       - stats-controller
       operationId: modPackDownloadHistory
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -657,6 +715,21 @@ paths:
       tags:
       - server-pack-controller
       operationId: getAllServerPacks
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -684,11 +757,55 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RunConfiguration"
+  /api/v2/runconfigs/allpaginated:
+    get:
+      tags:
+      - run-configuration-controller
+      operationId: getAllRunConfigurationsPaginated
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RunConfiguration"
   /api/v2/runconfigs/all:
     get:
       tags:
       - run-configuration-controller
       operationId: getAllRUnConfigurations
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -822,6 +939,21 @@ paths:
       tags:
       - mod-pack-controller
       operationId: getAllModPacks
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -849,6 +981,20 @@ paths:
           - GENERATING
           - GENERATED
           - ERROR
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -869,6 +1015,20 @@ paths:
         required: true
         schema:
           type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -889,6 +1049,20 @@ paths:
         required: true
         schema:
           type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK
@@ -932,6 +1106,21 @@ paths:
       tags:
       - event-controller
       operationId: getEvents
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
       responses:
         "200":
           description: OK

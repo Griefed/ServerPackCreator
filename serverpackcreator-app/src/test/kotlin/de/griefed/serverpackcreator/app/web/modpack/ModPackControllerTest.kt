@@ -1,8 +1,10 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
+import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
+import de.griefed.serverpackcreator.app.web.pageOf
 import de.griefed.serverpackcreator.app.web.scan.UploadIntake
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
@@ -13,6 +15,7 @@ import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Test
+import org.springframework.data.domain.Pageable
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
@@ -244,7 +247,7 @@ internal class ModPackControllerTest {
      */
     @Test
     fun modpacksAreServedByListAndId() {
-        every { modpackService.getModpacks() } returns listOf(modPack("modpack1"))
+        every { modpackService.getModpackPage(any()) } answers { pageOf(firstArg(), 1) { modPack("modpack1") } }
         every { modpackService.getModpack("modpack1") } returns Optional.of(modPack("modpack1"))
         every { modpackService.getModpack("missing") } returns Optional.empty()
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/modpacks/all"))
@@ -255,6 +258,17 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.id").value("modpack1"))
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/modpacks/missing"))
             .andExpect(MockMvcResultMatchers.status().isNotFound)
+    }
+
+    /** Both modpack list routes answer one page at a time, in newest-first order, and never read the collection whole. */
+    @Test
+    fun everyModpackListRouteIsPaged() {
+        val asked = mutableListOf<Pageable>()
+        every { modpackService.getModpackPage(capture(asked)) } answers { pageOf(firstArg(), 250) { modPack("modpack$it") } }
+
+        for (path in listOf("/api/v2/modpacks/all", "/api/v2/modpacks/allpaginated")) {
+            mockMvc.assertListRoute(path, asked, ModPackService.ORDER)
+        }
     }
 
     /**

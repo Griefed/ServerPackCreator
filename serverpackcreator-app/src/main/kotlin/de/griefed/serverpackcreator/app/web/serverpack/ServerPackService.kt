@@ -25,6 +25,7 @@ import de.griefed.serverpackcreator.app.web.storage.StorageSystem
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.MongoOperations
@@ -103,14 +104,6 @@ class ServerPackService @Autowired constructor(
         return serverPackRepository.findAll(sort)
     }
 
-    /** One page of server packs, as a `Page` so the caller learns the total. */
-    fun getServerPacks(
-        sizedPage: PageRequest,
-        sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")
-    ): Page<ServerPack> {
-        return serverPackRepository.findAll(sizedPage.withSort(sort))
-    }
-
     /**
      * Save a server pack to the database.
      *
@@ -179,5 +172,14 @@ class ServerPackService @Autowired constructor(
     @Suppress("unused")
     fun getServerPackView(id: String): Optional<ServerPack> {
         return serverPackRepository.findById(id)
+    }
+
+    /** One page of the server packs. */
+    fun getServerPackPage(page: Pageable): Page<ServerPack> = serverPackRepository.findAll(page)
+
+    /** The order server packs are listed in. */
+    companion object {
+        /** Newest first, ties broken by id so that neighbouring pages neither overlap nor skip a row. */
+        val ORDER: Sort = Sort.by(Sort.Direction.DESC, "dateCreated").and(Sort.by(Sort.Direction.DESC, "id"))
     }
 }

@@ -561,6 +561,7 @@ import {modpacks, runConfigs, versions} from '@/boot/axios';
 import {settingsStore} from '@/stores/setting-store';
 import {uploadAllowanceStore} from '@/stores/upload-allowance-store';
 import {formatInstant} from '@/utils/format';
+import {everyPage} from '@/utils/pages';
 import UploadAllowanceNotice from '@/components/UploadAllowanceNotice.vue';
 import {date, useQuasar, type QRejectedEntry} from 'quasar';
 import type {ModPack, RunConfiguration, UploadAnswer, UploadProgress} from '@/types/api';
@@ -670,9 +671,9 @@ export default defineComponent({
   },
   methods: {
     refreshModPackIDs() {
-      modpacks.get('all').then(response => {
-        this.modPackIDs = response.data.map((modpack: ModPack) => modpack.id);
-        response.data.forEach((modpack: ModPack) => this.modPacks[modpack.id] = modpack);
+      everyPage<ModPack>(modpacks, 'all').then(rows => {
+        this.modPackIDs = rows.map(modpack => modpack.id);
+        rows.forEach(modpack => this.modPacks[modpack.id] = modpack);
       }).catch(error => {
         this.$q.notify({
           timeout: 5000,
@@ -687,9 +688,9 @@ export default defineComponent({
       this.modPackID = id;
     },
     refreshRunConfigurationIDs() {
-      runConfigs.get('all').then(response => {
-        this.runConfigurationIDs = response.data.map((runconfig: RunConfiguration) => runconfig.id);
-        response.data.forEach((runConfig: RunConfiguration) => this.runConfigurations[runConfig.id] = runConfig);
+      everyPage<RunConfiguration>(runConfigs, 'all').then(rows => {
+        this.runConfigurationIDs = rows.map(runconfig => runconfig.id);
+        rows.forEach(runConfig => this.runConfigurations[runConfig.id] = runConfig);
       }).catch(error => {
         this.$q.notify({
           timeout: 5000,

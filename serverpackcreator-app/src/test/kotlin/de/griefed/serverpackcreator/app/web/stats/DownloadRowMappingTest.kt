@@ -19,6 +19,12 @@
  */
 package de.griefed.serverpackcreator.app.web.stats
 
+import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
+import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
+import de.griefed.serverpackcreator.app.web.serverpack.ServerPackService
+import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
+import de.griefed.serverpackcreator.app.web.modpack.ModPack
+import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownloadRepository
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
@@ -89,21 +95,25 @@ class DownloadRowMappingTest {
         )
     }
 
+    /**
+     * Every list route pages in one of these orders, so each must name fields its document has, or MongoDB silently does
+     * not order, and must end on the document's id, the only unique field, or rows with equal dates fall on either side of
+     * a page boundary and a caller walking the pages meets one twice and misses another.
+     */
     @Test
-    fun thePaginatedEventSortNamesAFieldTheDocumentActuallyHas() {
-        // Same defect, different service: the unpaginated overload sorts on "timestamp" correctly while
-        // the paginated one defaults to "dateCreated", which QueueEvent does not have.
-        val queueEventRepository: QueueEventRepository = mockk()
-        val requested = slot<Pageable>()
-        every { queueEventRepository.findAll(capture(requested)) } returns PageImpl(emptyList<QueueEvent>())
-
-        EventService(mockk<ErrorRepository>(), queueEventRepository).loadAll(PageRequest.of(0, 10))
-
-        val sortedOn = requested.captured.sort.map { it.property }.toList()
-        val persistent = entity(QueueEvent::class.java).map { it.name }.toSet()
-        Assertions.assertTrue(
-            persistent.containsAll(sortedOn),
-            "sorted on $sortedOn, but QueueEvent only has $persistent"
-        )
+    fun everyListOrderNamesFieldsTheDocumentHasAndEndsOnItsId() {
+        for ((order, type) in listOf(
+            ModPackService.ORDER to ModPack::class.java,
+            ServerPackService.ORDER to ServerPack::class.java,
+            RunConfigurationService.ORDER to RunConfiguration::class.java,
+            EventService.ORDER to QueueEvent::class.java,
+            DownloadStatsService.HISTORY_ORDER to ModPackDownload::class.java,
+            DownloadStatsService.HISTORY_ORDER to ServerPackDownload::class.java
+        )) {
+            val sortedOn = order.map { it.property }.toList()
+            val persistent = entity(type).map { it.name }.toSet()
+            Assertions.assertTrue(persistent.containsAll(sortedOn), "${type.simpleName} sorted on $sortedOn, but has only $persistent")
+            Assertions.assertEquals(entity(type).idProperty?.name, sortedOn.last(), "${type.simpleName} sorted on $sortedOn")
+        }
     }
 }
