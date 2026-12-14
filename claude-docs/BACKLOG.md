@@ -132,7 +132,7 @@ makes every notification throw, and was observed red with the form still waiting
 version of the fix notified before freeing the form, which only survived a notification that failed once. The refusal,
 404, unknown-status and unmount tests pass unchanged.
 
-### B66 — size `max-concurrent-scans` from a production-like host: measurement built 2026-12-14, host run pending
+### B66 — size `max-concurrent-scans` from a production-like host: measurement built 2026-12-14; Griefed chose to leave the default unmeasured
 
 **State:** the measurement exists and has been checked against a fake clamd and, locally, against a real one. It has not
 yet run on a production-like host, so nothing is sized. `claude-docs/SCAN-CAPACITY.md` describes what runs, which host facts to record,
@@ -185,7 +185,18 @@ fixture, under `caffeinate`). The machine was Docker Desktop with 1 CPU and 1.9 
 - **Afterwards:** the container was recreated with the dev compose's own configuration and left stopped. Its
   `clamav-db` volume and the pinned image stay.
 
-**Waiting on:** Griefed's host facts or a run on that host.
+**Decided by Griefed, 2026-12-14 — option c: document the risk, measure nothing more.**
+- No production host facts are collected and no production-like run is made. The default stays at 10, the upper bound at
+  64 and `WAITING_PER_WORKER` at 4. Nothing about the scanner is weakened, and no bound is set from the local measurement,
+  which sized nothing.
+- **The risk, now in HELP.md's "Scans take minutes":** `MaxScanTime` is wall-clock time and a scan holds one core, so
+  scans beyond clamd's cores slow each other. On one core, two at once took twice as long each, so two 214 MiB packs would
+  each pass the ten minutes and be refused as not scannable though clean. An operator on few cores is told to set
+  `max-concurrent-scans` near the cores the clamav container has.
+- `SCAN-CAPACITY.md` and `ClamdCapacityIT` stay as they are, the procedure for whoever measures a host later.
+- **Pick it up when** an operator reports clean packs refused with `Heuristics.Limits.Exceeded.MaxScanTime`, or a host
+  is available to measure. The two smaller proposals above (a byte budget for the quarantine, a startup check of
+  `max-concurrent-scans` against clamd's `MaxThreads`) wait with it.
 
 ## 2026-12-05 — from the dependency update (`claude-deps`)
 
