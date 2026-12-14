@@ -77,6 +77,14 @@ internal data class CapacityLevel(
 }
 
 /**
+ * The scans among [samples] that clamd most likely answered from its clean-file cache: those under a tenth of
+ * [firstMillis], the fixture's first scan. With the cache on, every repeat of a fixture is answered from it, so a run
+ * would measure the cache instead of the scan.
+ */
+internal fun answeredFromCache(samples: List<CapacitySample>, firstMillis: Long): List<CapacitySample> =
+    samples.filter { it.millis * 10 < firstMillis }
+
+/**
  * Scans each fixture at each concurrency level through [scanner]: as many workers as the level, [rounds] scans each. A
  * level starts no further scan once one did not come back clean, and a fixture climbs no higher once a level did not,
  * because a scan that timed out or ran into clamd's `MaxScanTime` only gets slower with more beside it. A run is

@@ -105,6 +105,16 @@ class ScanCapacityMeasurementTest {
         }
     }
 
+    /** A repeat a tenth as long as the fixture's first scan is read as clamd's clean-file cache answering it. */
+    @Test
+    fun aRepeatFarFasterThanTheFirstScanIsReadAsAnsweredFromTheCache() {
+        val first = CapacitySample("pack.zip", 1, 1, 25_700, "Clean", "")
+        val cached = first.copy(millis = 100)
+        val scanned = first.copy(millis = 24_000)
+
+        assertEquals(listOf(cached), answeredFromCache(listOf(first, cached, scanned), first.millis))
+    }
+
     @Test
     fun theSummaryReadsTheSamplesAsTheyAre() {
         val tenMebibytes = 10L * 1024 * 1024

@@ -25,8 +25,14 @@
   per address (per /64 for IPv6), so ten addresses reach that. An upload still arriving also holds its multipart
   temporary file, refused or not, until its request ends.
 - **Disk on clamd's side.** The shipped `clamd.conf` leaves `TemporaryDirectory` unset, so clamd's temporary files go to
-  `/tmp` inside its container. Whether `INSTREAM` spools the whole stream there before scanning, and how much archive
-  extraction adds to it, is measured (§3), not assumed. `StreamMaxLength` caps a stream at 2000M.
+  `/tmp` inside its container. `INSTREAM` spools each stream there while it is scanned, about the stream's size per scan
+  in flight, and `StreamMaxLength` caps a stream at 2000M. What archive extraction adds at the peak, with real packs,
+  is what §3 measures.
+- **clamd's clean-file cache.** clamd remembers the hash of every file it found clean, at every level of an archive,
+  and answers a repeat from memory. In production that makes packs sharing popular jars cheaper to scan, until a
+  signature reload empties the cache, which happens several times a day. A measurement that repeats a fixture would
+  therefore measure the cache, so the measured clamd runs with `DisableCache yes` (§3), and its numbers are the cold,
+  conservative bound.
 - **Memory.** clamd held 1015 MiB with its signatures loaded (2026-12-06); what each concurrent scan adds is unmeasured.
   `ConcurrentDatabaseReload no` halves a reload's memory, at the price of blocking new scans while it runs.
 - **clamd's own limits.** `MaxThreads 10` caps concurrent scans, and `max-concurrent-scans` must not exceed it. Nothing
@@ -63,9 +69,20 @@ prints the worst case: fixtures × levels × rounds × timeout.
    - one over 2000M, which should come back NotScannable ("INSTREAM size limit exceeded") at its first level and so
      confirms the limit rather than measuring capacity.
 2. **clamd:** the dev compose's `clamav` service. It publishes `127.0.0.1:3310`, pins the same image digest, and carries
-   a `clamd.conf` identical to the production compose's:
-   `docker compose -f docker/docker-compose-dev.yml --profile clamav up -d clamav`. Wait until it reports healthy. A fresh
-   `clamav-db` volume downloads the full signature set first.
+   a `clamd.conf` identical to the production compose's, which the measurement changes in one line, `DisableCache yes`.
+   Write an override file that repeats the dev compose's `configs.clamd-conf.content` with that line appended, and
+   start the service with both files:
+
+   ```
+   docker compose -f docker/docker-compose-dev.yml -f measure.yml --profile clamav up -d --force-recreate clamav
+   ```
+
+   `--force-recreate` matters when the container already exists: compose does not count a changed inline config as a
+   change to the service, and keeps the old one. `docker exec <clamav> grep DisableCache /etc/clamav/clamd.conf` shows
+   that the override took. Wait until clamd answers `PING`; a fresh
+   `clamav-db` volume downloads the full signature set first. The runner stops at the first level clamd answered from
+   its cache, but it can tell only by a repeat far faster than the fixture's first scan, which a cache still warm from an
+   earlier run hides. So restart clamd between runs.
 3. **Run**, from a checkout with JDK 25:
 
    ```

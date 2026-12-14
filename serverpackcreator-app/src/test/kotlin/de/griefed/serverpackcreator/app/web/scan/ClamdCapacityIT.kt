@@ -41,7 +41,9 @@ import java.util.concurrent.TimeUnit
  * `claude-docs/SCAN-CAPACITY.md` has the procedure, the host facts to record beside the results, and how to read them.
  *
  * It writes `fixtures.tsv` (name, bytes, SHA-256), `levels.csv`, `scans.csv`, and `stats.txt`, clamd's own `STATS`
- * every ten seconds, kept as clamd wrote it because its format is not stable between releases.
+ * every ten seconds, kept as clamd wrote it because its format is not stable between releases. It stops at the first
+ * level clamd answered from its clean-file cache, because the measured clamd has to run with `DisableCache yes`: every
+ * scan after a fixture's first would otherwise be a cache hit.
  */
 @EnabledIfEnvironmentVariable(named = "SPC_MEASURE_CLAMD", matches = "[^:]+:\\d+")
 class ClamdCapacityIT {
@@ -69,6 +71,7 @@ class ClamdCapacityIT {
         val levelsCsv = File(out, "levels.csv").apply { writeText("fixture,bytes,level,scans,p50_s,p95_s,max_s,mib_per_s,outcomes\n") }
         val scansCsv = File(out, "scans.csv").apply { writeText("fixture,level,seconds,outcome,detail\n") }
         val scanner = UploadScanner(true, ClamdClient(host, port, timeout), levels.max(), Duration.ofSeconds(5))
+        val firstScans = mutableMapOf<String, Long>()
         val sampler = Thread { sampleStats(host, port, File(out, "stats.txt")) }.apply { isDaemon = true; start() }
         try {
             ScanCapacityMeasurement(scanner, levels, rounds).measure(fixtures) { level, samples ->
@@ -83,6 +86,13 @@ class ClamdCapacityIT {
                     "${it.fixture},${it.level},${seconds(it.millis)},${it.outcome},\"${it.detail.replace("\"", "\"\"")}\"\n"
                 })
                 println("${level.fixture} at ${level.level}: ${level.scans} scans, p95 ${seconds(level.p95Millis)} s, ${level.outcomes}")
+                val first = firstScans.getOrPut(level.fixture) { samples.first().millis }
+                val cached = answeredFromCache(samples, first)
+                check(cached.isEmpty()) {
+                    "clamd answered ${cached.size} scan(s) of ${level.fixture} from its cache (the first took " +
+                            "${seconds(first)} s, then ${seconds(cached.first().millis)} s). Start the measured clamd with " +
+                            "`DisableCache yes`, as claude-docs/SCAN-CAPACITY.md describes."
+                }
             }
         } finally {
             sampler.interrupt()
