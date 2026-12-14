@@ -90,7 +90,7 @@ internal class GrindPoolShutdownTest {
                 entered.countDown()
                 val until = System.currentTimeMillis() + 20_000
                 while (System.currentTimeMillis() < until) {
-                    runCatching { Thread.sleep(50) } // deliberately ignores the interrupt
+                    val _ = runCatching { Thread.sleep(50) } // deliberately ignores the interrupt
                 }
                 return clientsideReport(candidate.slug, emptyList())
             }
@@ -185,7 +185,7 @@ internal class GrindPoolShutdownTest {
             override fun verify(candidate: GrindCandidate): ClientsideReport {
                 started.countDown()
                 while (holdOn.count > 0L) {
-                    runCatching { Thread.sleep(20) }
+                    val _ = runCatching { Thread.sleep(20) }
                 }
                 return clientsideReport(candidate.slug, emptyList())
             }
@@ -214,7 +214,7 @@ internal class GrindPoolShutdownTest {
             override fun verify(candidate: GrindCandidate): ClientsideReport {
                 started.countDown()
                 while (holdOn.count > 0L) {
-                    runCatching { Thread.sleep(20) }
+                    val _ = runCatching { Thread.sleep(20) }
                 }
                 return clientsideReport(candidate.slug, emptyList())
             }
