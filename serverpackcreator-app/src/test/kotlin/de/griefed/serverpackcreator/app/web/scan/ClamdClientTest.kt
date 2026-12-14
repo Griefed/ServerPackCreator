@@ -21,6 +21,12 @@ package de.griefed.serverpackcreator.app.web.scan
 
 import de.griefed.serverpackcreator.app.web.scan.ClamdClient.Companion.CHUNK_BYTES
 import de.griefed.serverpackcreator.app.web.scan.FakeClamd.Behaviour
+import org.apache.logging.log4j.Level
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.core.LogEvent
+import org.apache.logging.log4j.core.Logger
+import org.apache.logging.log4j.core.appender.AbstractAppender
+import org.apache.logging.log4j.core.config.Property
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,6 +38,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.ConnectException
 import java.time.Duration
+import java.util.Collections
 import java.util.concurrent.TimeUnit
 
 /**
@@ -64,7 +71,7 @@ class ClamdClientTest {
 
         val reply = client().scan(zeros(size))
 
-        assertEquals("stream: OK", reply)
+        assertEquals("stream: OK", reply.text)
         assertEquals(listOf("zINSTREAM"), clamd.commands)
         assertEquals(size.toLong(), clamd.received.get())
         assertTrue(clamd.chunkSizes.all { it in 1..CHUNK_BYTES }, "chunk sizes: ${clamd.chunkSizes}")
@@ -73,7 +80,7 @@ class ClamdClientTest {
 
     @Test
     fun anEmptyStreamIsOnlyTheTerminator() {
-        assertEquals("stream: OK", client().scan(zeros(0)))
+        assertEquals("stream: OK", client().scan(zeros(0)).text)
 
         assertEquals(emptyList<Int>(), clamd.chunkSizes)
         assertTrue(clamd.terminated)
@@ -83,7 +90,7 @@ class ClamdClientTest {
     fun theReplyComesBackWithoutItsNul() {
         clamd.behaviour = Behaviour.Reply("stream: Win.Test.EICAR_HDB-1 FOUND")
 
-        assertEquals("stream: Win.Test.EICAR_HDB-1 FOUND", client().scan(zeros(10)))
+        assertEquals("stream: Win.Test.EICAR_HDB-1 FOUND", client().scan(zeros(10)).text)
     }
 
     /**
@@ -113,7 +120,7 @@ class ClamdClientTest {
             }
         }
 
-        assertEquals("stream: OK", client().scan(input))
+        assertEquals("stream: OK", client().scan(input).text)
         assertTrue(input.largestRead <= CHUNK_BYTES, "the client asked for ${input.largestRead} bytes at once")
         assertEquals(input.size, clamd.received.get())
     }
@@ -122,7 +129,7 @@ class ClamdClientTest {
     fun aStreamOverClamdsLimitGetsClamdsAnswerRatherThanAnError() {
         clamd.behaviour = Behaviour.SizeLimit(maxBytes = CHUNK_BYTES * 4L)
 
-        assertEquals("INSTREAM size limit exceeded. ERROR", client().scan(zeros(CHUNK_BYTES * 64)))
+        assertEquals("INSTREAM size limit exceeded. ERROR", client().scan(zeros(CHUNK_BYTES * 64)).text)
     }
 
     @Test
@@ -154,12 +161,65 @@ class ClamdClientTest {
         assertThrows<IOException> { client().scan(zeros(CHUNK_BYTES)) }
     }
 
-    /** clamd closing right after its text, the NUL never sent, leaves the text it did send as the reply. */
+    /** clamd closing right after its text, the NUL never sent, leaves the text it did send as the reply, incomplete. */
     @Test
     fun aReplyCutOffBeforeItsNulIsTheTextThatArrived() {
         clamd.behaviour = Behaviour.ReplyWithoutNul("stream: Win.Test.EICAR_HDB-1 FOU")
 
-        assertEquals("stream: Win.Test.EICAR_HDB-1 FOU", client().scan(zeros(10)))
+        assertEquals(ClamdReply("stream: Win.Test.EICAR_HDB-1 FOU", complete = false), client().scan(zeros(10)))
+    }
+
+    /**
+     * A reply cut off before its NUL is logged once, as a warning naming the exchange, clamd's address and how many bytes
+     * arrived, and never the bytes themselves: they are whatever answered on that port. The reply it returns is the one
+     * it returned without the warning, so the scan's outcome does not change.
+     */
+    @Test
+    fun aReplyCutOffBeforeItsNulIsReportedWithoutItsContent() {
+        val cutOff = "stream: Win.Test.EICAR_HDB-1 FOU"
+        clamd.behaviour = Behaviour.ReplyWithoutNul(cutOff)
+
+        val warnings = warningsDuring { assertEquals(ClamdReply(cutOff, complete = false), client().scan(zeros(10))) }
+
+        assertEquals(1, warnings.size, "warnings: $warnings")
+        val warning = warnings.single()
+        assertTrue(
+            warning.contains("127.0.0.1:${clamd.port}") && warning.contains("${cutOff.length} bytes") && warning.contains("NUL"),
+            warning
+        )
+        assertTrue(!warning.contains("EICAR") && !warning.contains("FOU"), "the reply's bytes were logged: $warning")
+    }
+
+    /** A complete reply, NUL and all, is not reported. */
+    @Test
+    fun aCompleteReplyIsNotReported() {
+        clamd.behaviour = Behaviour.Reply("stream: OK")
+
+        val warnings = warningsDuring { assertEquals(ClamdReply("stream: OK", complete = true), client().scan(zeros(10))) }
+
+        assertEquals(emptyList<String>(), warnings)
+    }
+
+    /** The WARN and ERROR messages [ClamdClient] logs while [block] runs. */
+    private fun warningsDuring(block: () -> Unit): List<String> {
+        val logger = LogManager.getLogger(ClamdClient::class.java) as Logger
+        val messages = Collections.synchronizedList(mutableListOf<String>())
+        val appender = object : AbstractAppender("clamdClientTest", null, null, true, Property.EMPTY_ARRAY) {
+            override fun append(event: LogEvent) {
+                if (event.level.isMoreSpecificThan(Level.WARN)) {
+                    messages += event.message.formattedMessage
+                }
+            }
+        }
+        appender.start()
+        logger.addAppender(appender)
+        try {
+            block()
+        } finally {
+            logger.removeAppender(appender)
+            appender.stop()
+        }
+        return messages.toList()
     }
 
     /** The reply is bounded at 4096 bytes before its NUL: that many are read, one more is an error. */
@@ -167,7 +227,7 @@ class ClamdClientTest {
     fun aReplyLongerThanTheCapIsAnErrorWithOrWithoutItsNul() {
         val atTheCap = "x".repeat(4096)
         clamd.behaviour = Behaviour.Reply(atTheCap)
-        assertEquals(atTheCap, client().scan(zeros(10)))
+        assertEquals(atTheCap, client().scan(zeros(10)).text)
 
         val tooLong = mapOf(
             "with its NUL" to Behaviour.Reply("x".repeat(4097)),
@@ -185,7 +245,7 @@ class ClamdClientTest {
     fun aReplySplitAcrossSeveralReadsIsJoined() {
         clamd.behaviour = Behaviour.SplitReply(listOf("stream: Win.", "Test.EICAR", "_HDB-1 FOUND"))
 
-        assertEquals("stream: Win.Test.EICAR_HDB-1 FOUND", client().scan(zeros(10)))
+        assertEquals("stream: Win.Test.EICAR_HDB-1 FOUND", client().scan(zeros(10)).text)
     }
 
     @Test

@@ -39,22 +39,27 @@ sealed interface ScanOutcome {
         private val MATCH = Regex("^stream: (\\S.*) FOUND$")
 
         /**
-         * The outcome clamd's [reply] to an `INSTREAM` means. A `Heuristics.*` name is clamd reporting what it could not
-         * scan in full (with `AlertExceedsMax` and `AlertEncrypted` on), never a signature.
+         * The outcome clamd's [reply] to an `INSTREAM` means, read from its text whether or not it arrived complete. A
+         * `Heuristics.*` name is clamd reporting what it could not scan in full (with `AlertExceedsMax` and
+         * `AlertEncrypted` on), never a signature. An unexpected reply that was cut off is named by its length alone,
+         * because its bytes are whatever answered on clamd's port.
          */
-        fun of(reply: String): ScanOutcome {
-            if (reply == "stream: OK") {
+        fun of(reply: ClamdReply): ScanOutcome {
+            val text = reply.text
+            if (text == "stream: OK") {
                 return Clean
             }
-            val match = MATCH.matchEntire(reply)
+            val match = MATCH.matchEntire(text)
             if (match != null) {
                 val name = match.groupValues[1]
                 return if (name.startsWith("Heuristics.")) NotScannable(name) else Threat(name)
             }
-            if (reply.endsWith(" ERROR") && reply.contains("size limit exceeded")) {
-                return NotScannable(reply)
+            if (text.endsWith(" ERROR") && text.contains("size limit exceeded")) {
+                return NotScannable(text)
             }
-            return Unavailable("unexpected reply: '$reply'")
+            return Unavailable(
+                if (reply.complete) "unexpected reply: '$text'" else "a reply cut off after ${text.length} bytes, before its NUL"
+            )
         }
     }
 }

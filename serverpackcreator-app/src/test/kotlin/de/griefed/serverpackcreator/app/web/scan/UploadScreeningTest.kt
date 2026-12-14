@@ -41,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.ResponseEntity
 import org.springframework.mock.web.MockMultipartFile
+import java.time.Duration
 import java.util.Collections
 
 /**
@@ -153,6 +154,45 @@ class UploadScreeningTest {
         val logged = warnings.map { it.message.formattedMessage }
         assertEquals(1, logged.size, "warnings: $logged")
         assertTrue(logged.single().contains("unscanned"), logged.single())
+    }
+
+    /**
+     * A clamd reply cut off before its NUL decides the upload as it always did, refused or with fail-open stored, and no
+     * log message carries its bytes, which are whatever answered on clamd's port: the screening's warnings name the cut
+     * and its length instead.
+     */
+    @Test
+    fun aReplyCutOffBeforeItsNulDecidesAsBeforeAndIsLoggedWithoutItsBytes() {
+        val cutOff = "stream: Win.Test.EICAR_HDB-1 FOU"
+        val logged = Collections.synchronizedList(mutableListOf<String>())
+        val everything = object : AbstractAppender("cutOffReplyTest", null, null, true, Property.EMPTY_ARRAY) {
+            override fun append(event: LogEvent) {
+                logged += event.message.formattedMessage
+            }
+        }
+        val loggers = listOf(ClamdClient::class.java, UploadScreening::class.java).map { LogManager.getLogger(it) as Logger }
+        everything.start()
+        loggers.forEach { it.addAppender(everything) }
+        try {
+            FakeClamd().use { clamd ->
+                clamd.behaviour = FakeClamd.Behaviour.ReplyWithoutNul(cutOff)
+                val client = ClamdClient("127.0.0.1", clamd.port, Duration.ofSeconds(5))
+                val scanner = UploadScanner(true, client, 1, Duration.ofSeconds(5))
+                val bans = UploadBans(true, banStore, clock, AddressLists.NONE)
+
+                assertRefusal(UploadScreening(scanner, bans, false).screen(upload, this.client), 503, "SCANNER_UNAVAILABLE")
+                assertNull(UploadScreening(scanner, bans, true).screen(upload, this.client), "fail-open did not store it")
+            }
+        } finally {
+            loggers.forEach { it.removeAppender(everything) }
+            everything.stop()
+        }
+
+        assertTrue(logged.none { it.contains(cutOff) || it.contains("EICAR") }, "the reply's bytes were logged: $logged")
+        val screeningWarnings = logged.filter { it.startsWith("ClamAV gave no answer") }
+        assertEquals(2, screeningWarnings.size, "logged: $logged")
+        assertTrue(screeningWarnings.all { it.contains("${cutOff.length} bytes") }, "screening warnings: $screeningWarnings")
+        assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
     }
 
     @Test
