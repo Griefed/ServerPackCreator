@@ -113,7 +113,7 @@ internal class GrindTargetBootTest {
 
         Assertions.assertEquals(listOf(olderFile.fileName), requested)
         Assertions.assertTrue(
-            outcome.detail?.contains(olderFile.fileName) == true,
+            outcome.detail.contains(olderFile.fileName),
             "the refusal has to be about the file the caller asked for, was: ${outcome.detail}"
         )
     }
