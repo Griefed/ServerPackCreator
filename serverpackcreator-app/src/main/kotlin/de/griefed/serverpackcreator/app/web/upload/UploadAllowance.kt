@@ -39,6 +39,6 @@ data class UploadAllowance(
     val banned: Boolean = false,
     /** When the address's ban ends, as an ISO-8601 instant, while it is banned. */
     val bannedUntil: String? = null,
-    /** Whether the address is on the blacklist, which refuses every upload from it for good. */
+    /** Whether the address is on the blacklist, which refuses every API request from it for good. */
     val blacklisted: Boolean = false
 )

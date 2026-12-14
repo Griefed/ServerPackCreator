@@ -29,8 +29,9 @@ import org.springframework.core.env.Environment
 import java.time.Clock
 
 /**
- * Builds the [HourlyLimiter], the [AddressLists] and the [UploadBans] from the webservice's settings and registers
- * [UploadLimitFilter] as a plain servlet filter for every request, right behind the maintenance filter.
+ * Builds the [HourlyLimiter], the [AddressLists] and the [UploadBans] from the webservice's settings, and registers
+ * [AddressBanFilter] and then [UploadLimitFilter] as plain servlet filters for every request, right behind the
+ * maintenance filter.
  */
 @Configuration
 class UploadLimitConfiguration {
@@ -61,18 +62,34 @@ class UploadLimitConfiguration {
     }
 
     /**
+     * The address ban's registration, for every request right behind the maintenance filter. Refused under the
+     * `framework` forwarded-header strategy, which would let each client choose the address it judges.
+     */
+    @Bean
+    fun addressBanFilter(
+        bans: UploadBans,
+        environment: Environment,
+        objectMapper: ObjectMapper
+    ): FilterRegistrationBean<AddressBanFilter> {
+        ForwardedHeaderHandling.refuseFramework(environment)
+        val registration = FilterRegistrationBean(AddressBanFilter(bans, objectMapper))
+        registration.order = AddressBanFilter.ORDER
+        registration.urlPatterns = listOf("/*")
+        return registration
+    }
+
+    /**
      * The registration, with the filter's order and a pattern that covers every request. Refused under the `framework`
      * forwarded-header strategy, which would let each client choose the address the filter judges.
      */
     @Bean
     fun uploadLimitFilter(
         limiter: HourlyLimiter,
-        bans: UploadBans,
         environment: Environment,
         objectMapper: ObjectMapper
     ): FilterRegistrationBean<UploadLimitFilter> {
         ForwardedHeaderHandling.refuseFramework(environment)
-        val filter = UploadLimitFilter(limiter, bans, ForwardedHeaderHandling.isOn(environment), objectMapper)
+        val filter = UploadLimitFilter(limiter, ForwardedHeaderHandling.isOn(environment), objectMapper)
         val registration = FilterRegistrationBean(filter)
         registration.order = UploadLimitFilter.ORDER
         registration.urlPatterns = listOf("/*")

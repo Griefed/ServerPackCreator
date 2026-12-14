@@ -23,7 +23,6 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.RecordingChain
 import de.griefed.serverpackcreator.app.web.UntouchableRequest
-import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
 import jakarta.servlet.http.HttpServletRequest
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.LogManager
@@ -55,7 +54,6 @@ import java.util.Collections
 class UploadLimitFilterTest {
     private val clock = MutableClock(on27th("11:55:00"))
     private val store = InMemoryAdmissionStore()
-    private val banStore = InMemoryBanStore()
     private val mapper = ObjectMapper()
 
     private val logger = LogManager.getLogger(UploadLimitFilter::class.java) as Logger
@@ -84,15 +82,8 @@ class UploadLimitFilterTest {
         enabled: Boolean = true,
         limit: Int = 1,
         forwardedHeadersHandled: Boolean = true,
-        admissions: AdmissionStore = store,
-        banning: Boolean = true,
-        addresses: AddressLists = AddressLists.NONE
-    ) = UploadLimitFilter(
-        HourlyLimiter(enabled, limit, admissions, clock),
-        UploadBans(banning, banStore, clock, addresses),
-        forwardedHeadersHandled,
-        mapper
-    )
+        admissions: AdmissionStore = store
+    ) = UploadLimitFilter(HourlyLimiter(enabled, limit, admissions, clock), forwardedHeadersHandled, mapper)
 
     private fun request(
         method: String,
@@ -234,93 +225,5 @@ class UploadLimitFilterTest {
         filter(enabled = false, forwardedHeadersHandled = false).run(upload("10.0.0.2"))
 
         assertEquals(emptyList<String>(), warnings.map { it.message.formattedMessage })
-    }
-
-    @Test
-    fun aBannedAddressIsRefusedBeforeTheLimitAndUsesNoSlot() {
-        banStore.ban("203.0.113.7", on27th("12:30:00"))
-
-        val refused = filter(limit = 5).run(upload())
-
-        assertRefusedBeforeTheServlet(refused, 403, "2100")
-        assertEquals("BANNED", refused.body["rejection"].asText())
-        assertEquals("2027-03-27T12:30:00Z", refused.body["bannedUntil"].asText())
-        assertEquals(2100, refused.body["retryAfterSeconds"].asLong())
-        assertEquals(emptyList<Any>(), store.records, "a banned upload used a slot")
-    }
-
-    @Test
-    fun theBanAndTheLimitAreIndependentSwitches() {
-        for (banning in listOf(true, false)) {
-            for (limiting in listOf(true, false)) {
-                val case = "bans ${if (banning) "on" else "off"}, limit ${if (limiting) "on" else "off"}"
-                store.records.clear()
-                banStore.bans.clear()
-                banStore.ban("203.0.113.7", on27th("12:30:00"))
-                val filter = filter(enabled = limiting, limit = 1, banning = banning)
-
-                val first = filter.run(upload())
-                val second = filter.run(upload())
-
-                when {
-                    banning -> {
-                        assertEquals(403, first.response.status, case)
-                        assertEquals(403, second.response.status, case)
-                        assertEquals(emptyList<Any>(), store.records, "$case: a banned upload used a slot")
-                    }
-                    limiting -> {
-                        assertPassedThroughUntouched(first, "$case: the first upload")
-                        assertEquals(429, second.response.status, case)
-                    }
-                    else -> {
-                        assertPassedThroughUntouched(first, "$case: the first upload")
-                        assertPassedThroughUntouched(second, "$case: the second upload")
-                        assertEquals(emptyList<Any>(), store.records, "$case: something was recorded")
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
-    fun aBlacklistedAddressIsRefusedBeforeItsBanAndTheLimitAndUsesNoSlot() {
-        banStore.ban("80.234.1.2", on27th("12:30:00"))
-        val filter = filter(limit = 5, addresses = AddressLists.of(emptyList(), listOf("80.234.0.0/16")))
-
-        val refused = filter.run(upload("80.234.1.2"))
-
-        assertRefusedBeforeTheServlet(refused, 403, null)
-        assertEquals("BLACKLISTED", refused.body["rejection"].asText(), "${refused.body}")
-        assertFalse(refused.body.has("bannedUntil"), "a refusal for good named an end: ${refused.body}")
-        assertFalse(refused.body.has("retryAfterSeconds"), "a refusal for good named a time to retry: ${refused.body}")
-        assertEquals(emptyList<Any>(), store.records, "a blacklisted upload used a slot")
-        assertPassedThroughUntouched(filter.run(upload("203.0.113.7")), "an upload the blacklist does not name")
-    }
-
-    /** The blacklist is the operator's own decision, so neither the limit's switch nor the ban's turns it off. */
-    @Test
-    fun theBlacklistHoldsWhateverTheLimitAndTheBansSay() {
-        for (banning in listOf(true, false)) {
-            for (limiting in listOf(true, false)) {
-                val filter = filter(
-                    enabled = limiting, banning = banning,
-                    addresses = AddressLists.of(emptyList(), listOf("2.95.255.126"))
-                )
-
-                val refused = filter.run(upload("2.95.255.126"))
-
-                assertEquals(403, refused.response.status, "bans $banning, limit $limiting")
-                assertEquals("BLACKLISTED", refused.body["rejection"].asText(), "bans $banning, limit $limiting")
-            }
-        }
-    }
-
-    @Test
-    fun aWhitelistedAddressIsNotHeldByABanButStillCountsAgainstTheLimit() {
-        banStore.ban("172.9.0.1", on27th("12:30:00"))
-        val filter = filter(limit = 1, addresses = AddressLists.of(listOf("172.9.0.1"), emptyList()))
-
-        assertPassedThroughUntouched(filter.run(upload("172.9.0.1")), "a whitelisted address held by a ban")
-        assertRefusedBeforeTheServlet(filter.run(upload("172.9.0.1")), 429, "3600")
     }
 }

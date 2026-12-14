@@ -759,6 +759,20 @@ too, never deprecated and never cut silently.
     logger landing where they did, and no status errors. It was observed red against the previous file (no rollover,
     no deletion).
 
+#### Bans and the blacklist across the whole API
+
+**Decided by Griefed, 2026-12-14:** a ban, or the blacklist, holds every API request from its address, not only its
+uploads: `feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads`.
+- `AddressBanFilter` guards every `/api/` path, writes and reads alike, ahead of both limits. Griefed chose this scope
+  over "every write" and "writes and downloads".
+- Open stay the allowance, an upload's progress and `OPTIONS` preflights.
+  - The progress poll is a deliberate addition to the allowance Griefed named. The scan that bans an address answers
+    through that poll, so refusing it would leave the uploader unable to read why it was banned. The brief asked for
+    upload behaviour to stay intact.
+- **Not done, with the reason:** the web app shows no page-wide notice for a banned address. Its upload form already
+  says until when the ban holds, and its tables report each refusal, which the decision accepted. A page-wide notice
+  from the allowance route is the follow-up, if wanted.
+
 #### Found on the way: B42-gen, the generation route
 
 - **`POST /modpacks/generate` was unlimited, and its queue unbounded.** The single generation worker drains a
@@ -779,7 +793,8 @@ too, never deprecated and never cut silently.
       refusal of the `framework` forwarded-header strategy.
     - The controller checks the capacity again, atomically, when it queues the build.
     - An upload's build is never refused for a full queue, but counts.
-    - The bans and the address lists stay upload-only, which HELP.md says.
+    - Bans and the blacklist were upload-only here; they now refuse every API request, generation included
+      (`feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads`).
     - Settings: `generation-ip-restriction.enabled`/`.hourly-limit` and `generation-queue.capacity`, in
       `WebserviceConfig`, every properties copy, both compose files and the s6 mapping, with `init-spc-config-test.sh`
       Case 7b run against the local base image.

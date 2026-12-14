@@ -142,7 +142,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   path, reads neither the body nor a parameter, writes 503 + `Retry-After` + a `ZipResponse` itself through
   `EarlyRefusal` and never calls `sendError` (whose `/error` forward `ErrorRedirect` would answer with a
   `ProblemDetail`), and passes everything else through unwrapped. `MaintenanceFilterTest`'s request fails on any body
-  or parameter read. `UploadLimitFilter` runs right behind it and keeps all of those properties.
+  or parameter read. `AddressBanFilter` and then `UploadLimitFilter` run right behind it and keep all of those
+  properties.
 - **A refusal written by a filter never reaches Spring's CORS handling**, so `EarlyRefusal` sets the
   `Access-Control-Allow-Origin` that `ModPackController`'s `@CrossOrigin` declares; `EarlyRefusalTest` reads the
   annotation. Without it a browser on another origin sees status 0 instead of the refusal.
@@ -215,8 +216,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
 
 ## The generation limit (`web/generation`)
 
-- **`GenerationLimitFilter` sits at `UploadLimitFilter.ORDER + 1`**, so a request refused across sites, for maintenance
-  or by the upload limit spends none of its budget. It decides on the normalised path, the method and the remote address
+- **`GenerationLimitFilter` sits at `UploadLimitFilter.ORDER + 1`**, so a request refused across sites, for maintenance,
+  for its address or by the upload limit spends none of its budget. It decides on the normalised path, the method and the remote address
   only, writes through `EarlyRefusal`, and refuses a full queue (`QueueOccupancy.isFull`) *before* it counts the request.
   The controller asks again, atomically, through `TaskExecutionServiceImpl.admit`, and both answer `503` `QUEUE_FULL` with
   `Retry-After: 60`. `GenerationLimitFilterTest` holds the order, both budgets apart, and the cross-site refusal spending
@@ -270,13 +271,22 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   name and the size limit's words are escaped and cut the same way, since they reach the log too.
 - **LANDMINE — JUnit's `@Timeout` interrupts by default, and a blocked socket write ignores interrupts.** The client's
   two timeout tests carry `threadMode = SEPARATE_THREAD`; without it, a broken deadline hangs the run instead of failing.
-- **Bans are checked by `UploadLimitFilter` before the limiter**, so a banned upload uses no slot. One `UploadBan` per
-  key (unique index), a TTL at its own `until` (`expireAfter = "0s"`), every check by time. `UploadBans` is the switch:
-  off, it neither creates nor enforces a ban. On the reset's `KEEP` list.
+- **`AddressBanFilter` refuses every `/api/` request from a blacklisted or banned address (Griefed's call,
+  2026-12-14)**, writes and reads alike. It sits at `MaintenanceFilter.ORDER + 1`, ahead of both limits, so a refused
+  address spends no budget and the generation queue is never asked about it. Three things stay open:
+  - `GET .../upload/allowance`, which says until when the ban holds;
+  - `GET .../upload/{uploadId}`, the poll that carries the threat answer which created the ban; refusing it would leave
+    a newly banned uploader polling an upload the page then reports as unknown;
+  - `OPTIONS` preflights.
+
+  The page outside `/api/` loads. With bans on, an unreachable database refuses with 503, since the ban cannot be
+  checked; the blacklist is in memory and still answers 403. One `UploadBan` per key (unique index), a TTL at its own
+  `until` (`expireAfter = "0s"`), every check by time. `UploadBans` is the switch: off, it neither creates nor enforces a
+  ban. On the reset's `KEEP` list.
 - **`UploadBans` also holds the whitelist and the blacklist (`AddressLists`, read once at startup), and takes the
   client's remote address, deriving the `ClientKey` itself.** A whitelisted address is never banned nor held by a stored
-  ban, but is still scanned and still limited. A blacklisted one is refused by `UploadLimitFilter` before the ban and the
-  limit, with 403 `BLACKLISTED` and no `Retry-After`, whatever the limit's and the bans' switches say. The narrower
+  ban, but is still scanned and still limited. A blacklisted one is refused by `AddressBanFilter` before its ban is
+  looked up, with 403 `BLACKLISTED` and no `Retry-After`, whatever the limit's and the bans' switches say. The narrower
   entry decides between the lists, and a tie blacklists. An entry is matched against the whole address, never widened
   to the /64, and only a full dotted quad is an IPv4 entry: `InetAddress.ofLiteral` reads `10.8` as `10.0.0.8`. Nothing
   carries the client key on the request; whatever needs it derives it from `request.remoteAddr`.

@@ -19,7 +19,6 @@
  */
 package de.griefed.serverpackcreator.app.web.upload
 
-import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
 import de.griefed.serverpackcreator.app.web.scan.UploadIntake
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
@@ -98,9 +97,7 @@ class UploadLimitMultipartTest {
         })
         context.refresh()
         MockMvcBuilders.webAppContextSetup(context)
-            .addFilters<DefaultMockMvcBuilder>(UploadLimitFilter(
-                    HourlyLimiter(true, 1, store, clock), UploadBans(false, InMemoryBanStore(), clock), true, ObjectMapper()
-                ))
+            .addFilters<DefaultMockMvcBuilder>(UploadLimitFilter(HourlyLimiter(true, 1, store, clock), true, ObjectMapper()))
             .build()
     }
 

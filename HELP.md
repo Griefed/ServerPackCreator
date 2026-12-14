@@ -988,14 +988,14 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.spring.schedules.files.cleanup          | Web-only. Cron-schedule at which checks are run and files from server pack generations are cleaned up.                                                                                 |
 | de.griefed.serverpackcreator.spring.schedules.reset                  | Web-only. Cron-schedule of the reset, default `0 0 0 * * *`. Read only while `spring.reset.enabled` is `true`; `-` means it never runs.                                                |
 | de.griefed.serverpackcreator.spring.schedules.versions.refresh       | Web-only. Cron-schedule at which the available Minecraft, Forge and Fabric versions are refreshed.                                                                                     |
-| de.griefed.serverpackcreator.spring.security.ban-uploader-ip         | Web-only. `true` or `false`, default `true`. Whether an address that uploaded a threat may not upload for 24 hours. See [Scanning Uploads](#scanning-uploads). |
+| de.griefed.serverpackcreator.spring.security.ban-uploader-ip         | Web-only. `true` or `false`, default `true`. Whether an address that uploaded a threat is refused every API request for 24 hours. See [Bans](#bans). |
 | de.griefed.serverpackcreator.spring.security.clamav.enabled          | Web-only. `true` or `false`, default `false`. Whether ClamAV scans every upload before it is stored. See [Scanning Uploads](#scanning-uploads). |
 | de.griefed.serverpackcreator.spring.security.clamav.fail-open        | Web-only. `true` or `false`, default `false`. Whether an upload is stored unscanned while clamd cannot be reached, instead of being refused. |
 | de.griefed.serverpackcreator.spring.security.clamav.host             | Web-only. The host clamd listens on, default `localhost`.                                                                              |
 | de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans | Web-only. How many uploads are scanned at once, `1` to `64`, default `10`. Must not exceed clamd's `MaxThreads`.                 |
 | de.griefed.serverpackcreator.spring.security.clamav.port             | Web-only. The TCP port clamd listens on, default `3310`.                                                                               |
 | de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds  | Web-only. How many seconds one scan may take in total, the transfer included, default `900`.                                         |
-| de.griefed.serverpackcreator.spring.security.ip-blacklist            | Web-only. Comma-separated addresses and CIDR ranges that may never upload, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
+| de.griefed.serverpackcreator.spring.security.ip-blacklist            | Web-only. Comma-separated addresses and CIDR ranges that are refused every API request, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
 | de.griefed.serverpackcreator.spring.security.ip-whitelist            | Web-only. Comma-separated addresses and CIDR ranges that are never banned, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
 | de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled    | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many modpacks one address may upload in any hour. Only `false` switches it off. See [Limiting Uploads](#limiting-uploads). |
 | de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit | Web-only. How many uploads one address may make in any hour, default `5`. A value that is not a whole number of at least 1 falls back to `5`. |
@@ -1276,8 +1276,8 @@ unchecked.
 
 The address is the one uploads are counted by, so [Addresses, and running behind a reverse proxy](#addresses-and-running-behind-a-reverse-proxy)
 applies unchanged: behind a reverse proxy, turn on the container's forwarded-header handling, or all users share one
-limit. The bans and the address lists concern uploads only, so a banned or blacklisted address may still request
-generations within its limit.
+limit. A banned or blacklisted address is refused before its request counts, as everywhere in the API: see
+[Bans](#bans).
 
 The limit keeps one record per accepted request in the `generationAdmission` collection, with the same content and
 lifetime as an upload's record in `uploadAdmission`, and it too survives a restart and a reset. To lift someone's limit
@@ -1327,13 +1327,20 @@ form and before a run configuration or the archive is stored, so a refused uploa
 
 ### Bans
 
-While an address is banned, its uploads are refused before they are read, with `403`, a `Retry-After` header and
-`bannedUntil`, and use none of the hourly allowance. The web UI says until when uploads are paused. A ban lasts 24
-hours from the threat; a second threat starts a new 24 hours. Bans are stored one per address in the `uploadBan`
+While an address is banned, every request it makes to the API is refused before it is read, with `403`, `rejection`
+`BANNED`, a `Retry-After` header and `bannedUntil`. That holds for uploads, generation requests, votes, downloads and
+every read alike, and none of them uses an hourly allowance. Three things stay open:
+- the upload allowance, `GET /api/v2/modpacks/upload/allowance`, which says until when the ban holds;
+- an upload's progress, `GET /api/v2/modpacks/upload/{id}`, so the threat that caused the ban can still be read;
+- CORS preflights, so a page on another origin can read the refusal that follows.
+
+The web app itself still loads. Its upload form says until when uploads are paused, and its other pages report the
+refusals. With bans on and the database out of reach, a request to the API is refused with `503` and `Retry-After: 60`
+rather than let through unchecked. A ban lasts 24 hours from the threat; a second threat starts a new 24 hours. Bans are stored one per address in the `uploadBan`
 collection and survive a restart and a reset. There is no admin page: **to lift a ban, delete its document from the
 `uploadBan` collection**, matching on `clientKey`, which is the address as described under
 [Limiting Uploads](#limiting-uploads). With `ban-uploader-ip=false`, no ban is created and none is enforced. An address
-on the whitelist is never banned, and one on the blacklist may never upload at all: see
+on the whitelist is never banned, and one on the blacklist is refused every request to the API for good: see
 [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses).
 
 To keep a ban, ServerPackCreator stores the address (the full IPv4 address, or the IPv6 /64) and when the ban ends, for
@@ -1418,7 +1425,7 @@ Two lists decide about addresses up front. Both are empty by default.
 | Property                                                    | Default | Meaning                                              |
 |-------------------------------------------------------------|---------|------------------------------------------------------|
 | `de.griefed.serverpackcreator.spring.security.ip-whitelist` | empty   | Addresses and ranges that are never banned.          |
-| `de.griefed.serverpackcreator.spring.security.ip-blacklist` | empty   | Addresses and ranges that may never upload.          |
+| `de.griefed.serverpackcreator.spring.security.ip-blacklist` | empty   | Addresses and ranges refused every API request.      |
 
 Each is a comma-separated list of IPv4 and IPv6 addresses and CIDR ranges:
 
@@ -1433,14 +1440,14 @@ Changes take effect on the next start, which logs what both lists hold. In the D
 An address on the **whitelist** is never banned. A threat it uploads is still discarded, but its address is not paused,
 and a ban stored for it earlier no longer holds it. Its uploads are still scanned and still count against the hourly
 limit. **Behind a reverse proxy, put the proxy's own address on it**: whenever forwarded-header handling is off or
-misconfigured, every upload arrives from the proxy, and a single threat would otherwise pause uploads for everyone for
-24 hours.
+misconfigured, every request arrives from the proxy, and a single threat would otherwise shut everyone out of the API
+for 24 hours.
 
-An address on the **blacklist** may never upload. Its uploads are refused before they are read, with `403`, a
-`rejection` of `BLACKLISTED` and no `Retry-After`, since no wait changes that, and they use none of the hourly
-allowance. The blacklist holds whether or not the upload limit, the virus scan and bans are switched on, and the web UI
-tells the address it may not upload. It covers uploads only; to keep an address away from the whole webservice, block it
-at your reverse proxy or firewall.
+An address on the **blacklist** is refused every request to the API, writes and reads alike, before it is read. The
+answer is `403`, a `rejection` of `BLACKLISTED` and no `Retry-After`, since no wait changes that, and the request uses
+none of the hourly allowances. The routes that stay open during a ban stay open for it too, and the web app itself still
+loads and tells the address it may not upload. The blacklist holds whether or not the upload limit, the virus scan and
+bans are switched on. To keep an address away from the web app as well, block it at your reverse proxy or firewall.
 
 How an entry is read:
 
@@ -1467,7 +1474,7 @@ users' own addresses only while forwarded-header handling is on; see [Limiting U
 
 A page on another website could make its visitors' browsers send your instance an upload, a generation request or a
 vote, spending their addresses' upload and generation allowances and, with the scanner on, getting those addresses
-banned. So a `POST`
+banned from the whole API. So a `POST`
 to `/api/v2/modpacks/upload`, `/api/v2/modpacks/generate` or `/api/v2/serverpacks/vote/…` that the browser marks
 `Sec-Fetch-Site: cross-site` is refused before it is read, with `403` and `rejection` `CROSS_SITE`, and uses none of
 the address's allowance. Nothing else changes:

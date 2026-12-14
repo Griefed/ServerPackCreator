@@ -36,7 +36,7 @@ object ScanRefusal {
 
     /** A threat, discarded; [bannedUntil] is when the address's ban ends, or `null` when it was not banned. */
     fun threat(bannedUntil: Instant?): ResponseEntity<ZipResponse> {
-        val ban = if (bannedUntil == null) "" else " Uploads from this address are paused until $bannedUntil."
+        val ban = if (bannedUntil == null) "" else " Requests from this address are refused until $bannedUntil."
         return answer(
             HttpStatus.UNPROCESSABLE_CONTENT,
             refusal(

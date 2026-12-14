@@ -33,9 +33,9 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.http.HttpMethod
 
 /**
- * Refuses an upload from a blacklisted address, then one from a banned address, and then one whose client key has used
- * up its hourly allowance, before the servlet container reads the body: `DispatcherServlet` parses a multipart body
- * before any interceptor or controller runs, and an upload may be gigabytes. Only the limiter uses a slot.
+ * Refuses an upload whose client key has used up its hourly allowance before the servlet container reads the body:
+ * `DispatcherServlet` parses a multipart body before any interceptor or controller runs, and an upload may be gigabytes.
+ * A banned or blacklisted address never gets here, refused by [AddressBanFilter] first, so it uses no slot.
  *
  * The address is the container's resolved remote address, never a forwarded header read here, which anyone can send;
  * behind a reverse proxy the container's forwarded-header handling has to be on. Refusals are written through
@@ -44,7 +44,6 @@ import org.springframework.http.HttpMethod
  */
 class UploadLimitFilter(
     private val limiter: HourlyLimiter,
-    private val bans: UploadBans,
     forwardedHeadersHandled: Boolean,
     private val objectMapper: ObjectMapper
 ) : Filter {
@@ -57,9 +56,7 @@ class UploadLimitFilter(
                 sharedAddressWarning.check(remoteAddress)
             }
             val refused = try {
-                refuseIfBlacklisted(remoteAddress, response) ||
-                        refuseIfBanned(remoteAddress, response) ||
-                        refuseIfOverTheLimit(ClientKey.of(remoteAddress), response)
+                refuseIfOverTheLimit(ClientKey.of(remoteAddress), response)
             } catch (ex: RuntimeException) {
                 reportUncheckedLimit(ex)
                 EarlyRefusal.write(
@@ -76,31 +73,6 @@ class UploadLimitFilter(
             }
         }
         chain.doFilter(request, response)
-    }
-
-    /** Writes the blacklist's refusal when the blacklist names [remoteAddress], and says whether it did. */
-    private fun refuseIfBlacklisted(remoteAddress: String, response: HttpServletResponse): Boolean {
-        if (!bans.blacklisted(remoteAddress)) {
-            return false
-        }
-        EarlyRefusal.write(
-            response, objectMapper, UploadLimitRefusal.BLACKLISTED_STATUS, null, UploadLimitRefusal.blacklisted()
-        )
-        return true
-    }
-
-    /** Writes the ban's refusal when a ban holds [remoteAddress], and says whether it did. */
-    private fun refuseIfBanned(remoteAddress: String, response: HttpServletResponse): Boolean {
-        val until = bans.bannedUntil(remoteAddress) ?: return false
-        val retryAfterSeconds = bans.secondsUntil(until)
-        EarlyRefusal.write(
-            response,
-            objectMapper,
-            UploadLimitRefusal.BANNED_STATUS,
-            retryAfterSeconds,
-            UploadLimitRefusal.banned(until, retryAfterSeconds)
-        )
-        return true
     }
 
     /** Admits an upload counting against [clientKey], or writes the limit's refusal and says it did. */
@@ -121,9 +93,9 @@ class UploadLimitFilter(
 
     private fun reportUncheckedLimit(ex: RuntimeException) {
         if (DatabaseAvailability.isUnreachable(ex)) {
-            log.warn("Database not reachable, so the upload's ban and limit could not be checked. The upload was refused.")
+            log.warn("Database not reachable, so the upload's limit could not be checked. The upload was refused.")
         } else {
-            log.error("Could not check the upload's ban and limit. The upload was refused.", ex)
+            log.error("Could not check the upload's limit. The upload was refused.", ex)
         }
     }
 
@@ -131,8 +103,8 @@ class UploadLimitFilter(
     companion object {
         private val log by lazy { cachedLoggerOf(UploadLimitFilter::class.java) }
 
-        /** Right behind [MaintenanceFilter]: an upload refused for maintenance must not use up a slot. */
-        const val ORDER = MaintenanceFilter.ORDER + 1
+        /** Right behind [AddressBanFilter], and so behind maintenance: an upload either refuses must not use up a slot. */
+        const val ORDER = AddressBanFilter.ORDER + 1
 
         /** The route whose requests are counted. */
         const val UPLOAD_PATH = "/api/v2/modpacks/upload"

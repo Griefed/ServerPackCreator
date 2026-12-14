@@ -24,11 +24,8 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.RecordingChain
 import de.griefed.serverpackcreator.app.web.UntouchableRequest
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
-import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
-import de.griefed.serverpackcreator.app.web.upload.AddressLists
 import de.griefed.serverpackcreator.app.web.upload.InMemoryAdmissionStore
 import de.griefed.serverpackcreator.app.web.upload.MutableClock
-import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
 import de.griefed.serverpackcreator.app.web.upload.HourlyLimiter
 import de.griefed.serverpackcreator.app.web.upload.on27th
@@ -165,12 +162,7 @@ class CrossSiteWriteFilterTest {
     @Test
     fun aRefusedCrossSiteUploadUsesNoSlot() {
         val clock = MutableClock(on27th("11:55:00"))
-        val limit = UploadLimitFilter(
-            HourlyLimiter(true, 1, InMemoryAdmissionStore(), clock),
-            UploadBans(true, InMemoryBanStore(), clock, AddressLists.NONE),
-            true,
-            mapper
-        )
+        val limit = UploadLimitFilter(HourlyLimiter(true, 1, InMemoryAdmissionStore(), clock), true, mapper)
         fun throughBoth(request: HttpServletRequest): Pair<MockHttpServletResponse, RecordingChain> {
             val response = MockHttpServletResponse()
             val servlet = RecordingChain()

@@ -138,13 +138,13 @@ class WebserviceConfig(private val store: PropertyStore) {
          */
         const val MAX_SCAN_CONCURRENCY = 64
 
-        /** Property-key deciding whether an address that uploaded a threat is barred from uploading for a day. */
+        /** Property-key deciding whether an address that uploaded a threat is refused every API request for a day. */
         const val BAN_UPLOADER_KEY = "de.griefed.serverpackcreator.spring.security.ban-uploader-ip"
 
         /** Property-key holding the addresses and CIDR ranges whose uploads are never banned, comma-separated. */
         const val IP_WHITELIST_KEY = "de.griefed.serverpackcreator.spring.security.ip-whitelist"
 
-        /** Property-key holding the addresses and CIDR ranges that may never upload, comma-separated. */
+        /** Property-key holding the addresses and CIDR ranges refused every API request, comma-separated. */
         const val IP_BLACKLIST_KEY = "de.griefed.serverpackcreator.spring.security.ip-blacklist"
     }
 
@@ -445,7 +445,7 @@ class WebserviceConfig(private val store: PropertyStore) {
         }
 
     /**
-     * The addresses and CIDR ranges that may never upload, stored comma-separated under [IP_BLACKLIST_KEY] and read as
+     * The addresses and CIDR ranges refused every API request, stored comma-separated under [IP_BLACKLIST_KEY] and read as
      * [ipWhitelist] is.
      */
     var ipBlacklist: List<String>
