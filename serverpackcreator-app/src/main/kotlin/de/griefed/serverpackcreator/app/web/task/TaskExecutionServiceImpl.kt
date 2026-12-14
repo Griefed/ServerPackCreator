@@ -23,7 +23,6 @@ import de.griefed.serverpackcreator.api.config.ConfigurationHandler
 import de.griefed.serverpackcreator.api.serverpack.ServerPackGeneration
 import de.griefed.serverpackcreator.api.serverpack.ServerPackHandler
 import de.griefed.serverpackcreator.api.utilities.common.deleteQuietly
-import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
@@ -34,6 +33,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import java.io.File
 import java.time.Duration
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.locks.ReentrantLock
@@ -49,6 +50,9 @@ import kotlin.concurrent.withLock
  * Maintenance can pause it, wait for the running step and cancel that step. Cancellation is cooperative: a generation
  * runs plugin code, and interrupting it could leave a booted server behind or end this worker for good. A cancelled
  * task runs to its end, writes nothing from the moment it is cancelled, and deletes what it built.
+ *
+ * A build, one modpack with one run configuration, is queued once: [admit] refuses a request for a build that is
+ * queued or running, from its admission until its last step ends.
  */
 @Service
 class TaskExecutionServiceImpl @Autowired constructor(
@@ -62,11 +66,17 @@ class TaskExecutionServiceImpl @Autowired constructor(
     private val log by lazy { cachedLoggerOf(this.javaClass) }
     private val blockingQueue: BlockingQueue<TaskDetail> = LinkedBlockingDeque()
 
-    /** Guards [admitting] and [running] together, so a task is never both admitted and missed by a pause. */
+    /** Guards [admitting], [running] and [inFlight] together, so a task is never both admitted and missed by a pause. */
     private val state = ReentrantLock()
     private val idle = state.newCondition()
     private var admitting = true
     private var running: TaskDetail? = null
+
+    /**
+     * Every task from its admission until its last step ends, queued or running. Kept by identity, because a task's
+     * steps fill it in as they go and so change what it equals.
+     */
+    private val inFlight: MutableSet<TaskDetail> = Collections.newSetFromMap(IdentityHashMap())
 
     init {
         initiateThread()
@@ -92,6 +102,8 @@ class TaskExecutionServiceImpl @Autowired constructor(
                 val admitted = state.withLock {
                     if (admitting && !taskDetail.cancelled) {
                         running = taskDetail
+                    } else {
+                        inFlight.remove(taskDetail)
                     }
                     running === taskDetail
                 }
@@ -105,6 +117,10 @@ class TaskExecutionServiceImpl @Autowired constructor(
                 } finally {
                     state.withLock {
                         running = null
+                        // The task ends here unless the step just run queued its next one.
+                        if (blockingQueue.none { queued -> queued === taskDetail }) {
+                            inFlight.remove(taskDetail)
+                        }
                         idle.signalAll()
                     }
                 }
@@ -175,12 +191,61 @@ class TaskExecutionServiceImpl @Autowired constructor(
             admits(taskDetail).also { admitted ->
                 if (admitted) {
                     blockingQueue.add(taskDetail)
+                    inFlight.add(taskDetail)
                 }
             }
         }
         if (!queued) {
             log.info("Dropped the task for modpack ${taskDetail.modpack.id}: the queue was paused while it was submitted.")
         }
+    }
+
+    /**
+     * Queue a newly requested build, unless maintenance holds the queue or the same modpack with the same run
+     * configuration is queued or running. Its place is taken before its event is written outside the lock, so an
+     * identical request arriving meanwhile is refused, and given back if the build is not queued after all.
+     */
+    override fun admit(taskDetail: TaskDetail): QueueAdmission {
+        val refusal = state.withLock {
+            when {
+                !admits(taskDetail) -> QueueAdmission.PAUSED
+                inFlight.any { other -> isSameBuild(other, taskDetail) } -> QueueAdmission.ALREADY_QUEUED
+                else -> {
+                    inFlight.add(taskDetail)
+                    null
+                }
+            }
+        }
+        if (refusal != null) {
+            return refusal
+        }
+        try {
+            eventService.submit(
+                taskDetail.modpack.id,
+                taskDetail.serverPack?.id,
+                taskDetail.modpack.status,
+                "Submitted task to queue."
+            )
+        } catch (failure: Throwable) {
+            state.withLock { inFlight.remove(taskDetail) }
+            throw failure
+        }
+        return state.withLock {
+            if (admits(taskDetail)) {
+                blockingQueue.add(taskDetail)
+                QueueAdmission.QUEUED
+            } else {
+                inFlight.remove(taskDetail)
+                QueueAdmission.PAUSED
+            }
+        }
+    }
+
+    /** Whether [one] and [other] build the same: both modpack and run configuration stored, and the same. */
+    private fun isSameBuild(one: TaskDetail, other: TaskDetail): Boolean {
+        val modpackId = one.modpack.id ?: return false
+        val runConfigurationId = one.runConfiguration?.id ?: return false
+        return modpackId == other.modpack.id && runConfigurationId == other.runConfiguration?.id
     }
 
     private fun admits(taskDetail: TaskDetail): Boolean = state.withLock { admitting && !taskDetail.cancelled }
@@ -317,26 +382,6 @@ class TaskExecutionServiceImpl @Autowired constructor(
     }
 
     /**
-     * Method to clear all tasks from queue
-     */
-    override fun clearQueue(): String {
-        val size = getQueueSize()
-        blockingQueue.clear()
-        return "Cleared Queue. It had total tasks : $size"
-    }
-
-    /**
-     * Method to remove a Task from Queue
-     */
-    override fun removeTaskForModpack(modpack: ModPack): String {
-        val taskList = blockingQueue.stream().filter { task: TaskDetail ->
-            task.modpack == modpack
-        }.toList().toSet()
-        blockingQueue.removeAll(taskList)
-        return "Total ${taskList.size} removed from Queue."
-    }
-
-    /**
      * Method to get all Task details present in Queue
      */
     override fun getQueueDetails(): List<TaskDetail> {
@@ -347,6 +392,8 @@ class TaskExecutionServiceImpl @Autowired constructor(
         admitting = false
         val dropped = mutableListOf<TaskDetail>()
         blockingQueue.drainTo(dropped)
+        // A running task's queued next step is dropped too, but the task itself stays in flight until its step ends.
+        dropped.filterNot { task -> task === running }.forEach { task -> inFlight.remove(task) }
         if (dropped.isNotEmpty()) {
             log.info("Paused the generation queue, dropping ${dropped.size} waiting task(s).")
         }
