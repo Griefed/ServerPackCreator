@@ -488,7 +488,7 @@ would change for an embedder, and every behaviour change it names gets its row i
 #### B42a — authentication and the trust boundary
 
 **Findings:**
-- The controllers map 45 routes under `/api/v2`, all anonymous. Three change state:
+- Every route the controllers map under `/api/v2` is anonymous. Three change state:
   - `POST /modpacks/upload`: limited per address, banned, black- and whitelisted, scanned, refused during maintenance;
   - `POST /modpacks/generate`: refused during maintenance, otherwise unlimited;
   - `POST /serverpacks/vote/{id}&{vote}`: unlimited.
@@ -584,7 +584,7 @@ would change for an embedder, and every behaviour change it names gets its row i
 | Quarantine | `<home>/quarantine` | Each file deleted by its task, and the directory emptied at startup. Bounded by workers × 5 × `max-file-size` (B66). |
 | Upload outcomes | memory | An hour after the upload ended; lost on restart. |
 | Upload limit, bans | `UploadAdmission` (TTL one hour), `UploadBan` (TTL at its end) | Bounded, and kept across a reset. |
-| Logs | `logs/serverpackcreator.log`, `logs/plugins.log`, archives in `logs/archive` | The live file grows until the next start, because `OnStartupTriggeringPolicy` is the only trigger. Archives are never pruned: `DefaultRolloverStrategy max="5"` counts an `%i` index, and the date-only pattern has none. |
+| Logs | `logs/serverpackcreator.log`, `logs/plugins.log`, archives in `logs/archive` | The live file grows until the next start, because `OnStartupTriggeringPolicy` is the only trigger. Archives are never pruned: `DefaultRolloverStrategy max="5"` counts an `%i` index, and the date-only pattern has none. Checked with the catalog's Log4j 2.26.1: ten rollovers under `max="5"` and a date-only pattern kept all ten archives. |
 
 **Proposal — every deletion opt-in, dry-run first:**
 - **A retention pass per kind of data,** off by default, run in the nightly window inside the `MaintenanceGate` as the
