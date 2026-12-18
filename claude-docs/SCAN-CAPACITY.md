@@ -94,6 +94,10 @@ prints the worst case: fixtures × levels × rounds × timeout.
    ./gradlew :serverpackcreator-app:test --tests '*ClamdCapacityIT' --rerun
    ```
 
+   The levels must climb, each once, and `SPC_MEASURE_ROUNDS` must be at least 1, or the run refuses to start. A
+   fixture's first scan, at its lowest level, is the uncontended baseline the cache check compares with. So list the
+   example's levels in climbing order and drop any that repeat: four cores give `1,2,4,10`, sixteen `1,2,8,10,16`.
+
    `--rerun` matters. The environment is not an input of the test task, so without it Gradle can call the task up to date
    and measure nothing. The results are `levels.csv` (per fixture and level: scans, p50, p95, maximum, MiB/s, outcomes),
    `scans.csv` (every scan), `fixtures.tsv` and `stats.txt` (clamd's own `STATS` every ten seconds, as clamd wrote it).

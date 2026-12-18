@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.scan
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -58,6 +59,26 @@ class ScanCapacityMeasurementTest {
             assertEquals(mapOf("Clean" to level * 2), result.single().outcomes, "level $level")
             assertEquals(level * 2, scanned.get(), "level $level")
         }
+    }
+
+    /**
+     * A measurement refuses what it could not summarise or compare: no round, no level or a level under one leaves a level
+     * without a scan, and levels that do not climb, each once, would take a contended scan as a fixture's first, the
+     * baseline the cache check compares with.
+     */
+    @Test
+    fun aMeasurementRefusesRoundsAndLevelsItCannotSummariseOrCompare() {
+        val scanner = FileScanner { ScanOutcome.Clean }
+        for ((levels, rounds) in listOf(
+            listOf(1, 2) to 0,
+            emptyList<Int>() to 2,
+            listOf(0, 1) to 2,
+            listOf(2, 1) to 2,
+            listOf(1, 1, 2) to 2
+        )) {
+            assertThrows(IllegalArgumentException::class.java, { ScanCapacityMeasurement(scanner, levels, rounds) }, "levels $levels, rounds $rounds")
+        }
+        assertEquals(listOf(1, 2), ScanCapacityMeasurement(scanner, listOf(1, 2), 1).measure(listOf(fixture("pack.zip"))).map { it.level })
     }
 
     /** A failed scan starts no further one at its level, and no higher level runs for that fixture. */

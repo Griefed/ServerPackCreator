@@ -35,8 +35,8 @@ import java.util.concurrent.TimeUnit
 /**
  * How long a real clamd takes to scan fixed fixtures at fixed concurrency levels, through the webservice's own
  * [UploadScanner] and [ClamdClient]. Runs only when `SPC_MEASURE_CLAMD` names that clamd as `host:port`; nobody supplies
- * it in CI. `SPC_MEASURE_FIXTURES` lists the archives to scan, comma-separated. Optional: `SPC_MEASURE_LEVELS` (default
- * `1,2`), `SPC_MEASURE_ROUNDS` scans per worker and level (default 2), `SPC_MEASURE_TIMEOUT_SECONDS` per scan (default
+ * it in CI. `SPC_MEASURE_FIXTURES` lists the archives to scan, comma-separated. Optional: `SPC_MEASURE_LEVELS`, climbing
+ * (default `1,2`), `SPC_MEASURE_ROUNDS` scans per worker and level, at least one (default 2), `SPC_MEASURE_TIMEOUT_SECONDS` per scan (default
  * 900, the shipped `timeout-seconds`), and `SPC_MEASURE_OUT`, where the results go (default `build/clamd-capacity`).
  * `claude-docs/SCAN-CAPACITY.md` has the procedure, the host facts to record beside the results, and how to read them.
  *

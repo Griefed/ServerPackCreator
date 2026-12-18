@@ -88,13 +88,20 @@ internal fun answeredFromCache(samples: List<CapacitySample>, firstMillis: Long)
  * Scans each fixture at each concurrency level through [scanner]: as many workers as the level, [rounds] scans each. A
  * level starts no further scan once one did not come back clean, and a fixture climbs no higher once a level did not,
  * because a scan that timed out or ran into clamd's `MaxScanTime` only gets slower with more beside it. A run is
- * bounded by that: at most `level × rounds` scans per level, each within the scanner's own timeout.
+ * bounded by that: at most `level × rounds` scans per level, each within the scanner's own timeout. The levels climb,
+ * each once, since a fixture's first scan, at its lowest level, is the uncontended baseline the cache check compares with.
  */
 internal class ScanCapacityMeasurement(
     private val scanner: FileScanner,
     private val levels: List<Int>,
     private val rounds: Int
 ) {
+
+    init {
+        require(rounds >= 1) { "A measurement needs at least one round per worker: $rounds" }
+        require(levels.isNotEmpty() && levels.all { it >= 1 }) { "A measurement needs levels of at least one scan: $levels" }
+        require(levels.zipWithNext().all { (lower, higher) -> lower < higher }) { "The levels must climb, each once: $levels" }
+    }
 
     /** Every level each of [fixtures] reached, in order; [onLevel] receives each with its samples as soon as it ends. */
     fun measure(
