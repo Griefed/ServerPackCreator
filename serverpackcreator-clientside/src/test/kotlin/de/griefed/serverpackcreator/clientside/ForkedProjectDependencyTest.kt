@@ -92,7 +92,11 @@ internal class ForkedProjectDependencyTest {
     /** The candidate declares `create` in its manifest and nowhere else, which is the route under test. */
     private val candidate = projectOf("some-addon", listOf(fileFor("some-addon-1.0.0.jar", setOf("Fabric"))))
 
-    /** Every ref the staging actually asked the platform about, in order. */
+    /**
+     * Every ref the staging actually asked the platform about, in order. Where the booted Minecraft version has published
+     * patch neighbours, a ref with no usable build is asked twice, exactly and then across the line
+     * (`BootVerifier.resolveDependencyAcrossTheLine`), so the order of the refs is read from `asked.distinct()`.
+     */
     private val asked = mutableListOf<String>()
 
     /**
@@ -163,9 +167,10 @@ internal class ForkedProjectDependencyTest {
             "`create` publishes forge/neoforge only; the Fabric port is the project `create-fabric`"
         )
         Assertions.assertEquals(
-            listOf("create", "create-fabric"), asked,
+            listOf("create", "create-fabric"), asked.distinct(),
             "and the original is still asked first: the fork is the fallback, not the mapping"
         )
+        Assertions.assertEquals(1, asked.count { it == "create-fabric" }, "and the fork is asked once")
     }
 
     /**
