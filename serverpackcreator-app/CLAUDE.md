@@ -280,9 +280,11 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   for an early reply before every chunk, because clamd answers and closes once a stream exceeds `StreamMaxLength`, and
   a reset after that close can lose the answer. A deadline closes the socket after `timeout-seconds`, since
   `SO_TIMEOUT` does not cover a write clamd stopped reading. A reply cut off before its NUL is read by its text, so it
-  decides as before, and comes back with `ClamdReply.complete` false: the client logs a WARN with its length, a begun
-  verdict becomes `IncompleteVerdict` and any other unexpected one `Unavailable`, both named by their length, so no log
-  carries its bytes, which are whatever answered on that port. A complete unexpected reply is clamd's own diagnostic:
+  decides as before, and comes back with `ClamdReply.complete` false: the client logs a WARN with its length. A cut-off
+  reply that reads as a recognised answer, a whole `FOUND` line or the size limit's words, decides as it would complete
+  and is logged the same way, escaped and capped. Any other cut-off reply is `IncompleteVerdict` when it began a verdict
+  and `Unavailable` otherwise, named by its length alone, so no log carries the bytes of a reply nothing recognised,
+  which are whatever answered on that port. A complete unexpected reply is clamd's own diagnostic:
   it is logged escaped (control and non-ASCII characters as `\r`, `\n`, `\t`, `\uXXXX`), cut at 256 characters and
   followed by its length in bytes, so it can neither forge a log line nor drive a terminal. A signature, a heuristic's
   name and the size limit's words are escaped and cut the same way, since they reach the log too.

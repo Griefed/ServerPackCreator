@@ -28,10 +28,13 @@ sealed interface ScanOutcome {
     /** clamd scanned the upload in full and found nothing. */
     data object Clean : ScanOutcome
 
-    /** clamd matched a signature, named by [signature]. */
+    /** clamd matched a signature, named by [signature], which [of] escapes and caps for the log. */
     data class Threat(val signature: String) : ScanOutcome
 
-    /** clamd could not scan the upload in full: it is too large, too deep or encrypted. [reason] is clamd's word for it. */
+    /**
+     * clamd could not scan the upload in full: it is too large, too deep or encrypted. [reason] is clamd's word for it,
+     * escaped and capped like a signature.
+     */
     data class NotScannable(val reason: String) : ScanOutcome
 
     /**
