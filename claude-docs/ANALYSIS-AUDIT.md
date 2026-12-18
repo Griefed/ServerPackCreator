@@ -4105,3 +4105,136 @@ Each LOW's classification, tests needed and outcome are in the resolution sectio
   DOCTYPE refusal, comments and idempotence hold.
 - The address ban's order and `remoteAddr`-only key; the blacklist answers before the database is asked.
 - `misc/commit-body-reference-check.py` is clean on all 24 commits.
+
+# 2026-12-18 — resolution of A1-1 to A1-39 (pass 1)
+
+Applied on `claude-audit-a1`, from local `develop` at `feat(web): a ban or the blacklist refuses every API request from
+its address, not only its uploads`, after the record commit `docs: record the pass-1 analysis and audit of the
+follow-ups and Griefed's decisions`. Griefed decided four items:
+- D1: the cleanup keeps a modpack that holds server packs;
+- D2: an odd complete `stream:` reply is refused;
+- D3: indexes are added;
+- D4: a duplicated page or size answers 400, and a page past the last links back to the last.
+
+Every fix and test was written red first, or, for a test gap, given teeth by a mutation, and its commit quotes both. A
+commit labelled `refactor` changes no assertion.
+
+**Validation.** A dry run of `./gradlew --offline --rerun-tasks --continue build -x :serverpackcreator-web-frontend:build`
+listed no frontend, Node or npm task. The first full run was red on five tests that none of this pass's commits touched:
+- `VersionMetaTest.fabric` exposed a pre-existing defect, shipped since 9.0.0: `FabricInstaller` and `QuiltInstaller`
+  filled their URL maps from the previous list. Fixed by `fix(api): every installer a Fabric or Quilt manifest lists has
+  its URL from the first read on`.
+- Four clientside tests assumed that the newest Minecraft release has no patch neighbour, and Mojang's 26.4.1 of
+  2026-12-17 has 26.4. Fixed by `test(clientside): the cross-platform and fork tests assert their order, whichever
+  Minecraft release is newest`.
+
+Both surfaced because `ManifestUpdater` refreshed the test homes' manifests from upstream during the gate, as it does
+whenever the network answers.
+
+The rerun at `docs(dev): the api-docs recipe gives its run a Preferences node of its own` was green: 132 tasks, no
+failures.
+- **Tests:** `-api` 630, `-app` 730, `-clientside` 753, `-grinder` 587, the plugins 3, 95, 17 and 117, and `buildSrc` 31.
+- **Skips:** `-app` 4, the `ClamdIT` and `ClamdCapacityIT` cases that need a real clamd; `-grinder` 27; `servertest` 1.
+  Every MongoDB IT ran.
+- **Compiler warnings:** the same 30 in `buildSrc` and the four modules as the base `5e1621b62`, compiled in a worktree
+  with `--rerun-tasks` and compared file by file. Two in `plugin-servertest` lie outside that scope, and test sources have
+  none.
+- **Frontend:** the gate excludes it. Vitest (22 files, 124 tests), `npm run type-check` and `npm run lint` passed with
+  the installed tooling at `fix(frontend): a refused upload whose report fails is not sent to look for it in the modpack
+  list`, the last frontend change.
+
+| Id | Severity | Classification | Outcome | Commit | Tests |
+|---|---|---|---|---|---|
+| A1-1 | MEDIUM | real defect | fixed | `fix(app): a failed move of the log rolling leaves the 10.0.0 migration's PluginsLogger change standing` | `MigrationManagerTest.upgradingToTenZeroZeroKeepsThePluginsLoggerWhenMovingTheRollingFails` |
+| A1-2 | MEDIUM | real defect | fixed | `fix(web): a build generated while its request was read is answered as existing, not queued again` | `TaskExecutionServiceImplTest.aBuildGeneratedAfterTheRequestWasReadIsAnsweredAsBuiltOnceItsPlaceIsReserved`, `ModPackControllerTest.aBuildGeneratedMeanwhileIsAnsweredAsExisting` |
+| A1-3 | MEDIUM | real defect | fixed | `fix(web): a build no longer resets the project another build's check found` | `ModPackFieldUpdatesIT.aStaleCopyLeavesTheProjectAnotherBuildFound` |
+| A1-3a | HIGH | real defect, pre-existing | fixed per D1 | `fix(web): a failed regeneration no longer gets an upload with server packs deleted overnight` | `DatabaseCleanupScheduleTest.aModpackInErrorThatHoldsAServerPackIsKept`, `aModpackWhoseArchiveIsGoneIsDeletedEvenWhenItHoldsAServerPack` |
+| A1-4 | MEDIUM | real defect | fixed | `fix(frontend): the page walk reads every row when the total does not arrive` | four `pages.test.ts` cases: no header, an empty or unreadable one, a server ignoring the page, the cap |
+| A1-5 | MEDIUM | real defect, pre-existing | fixed | `fix(web): the per-day statistics count days, not minutes` | `PerDayTest` (five cases, both services) |
+| A1-6 | MEDIUM | real defect | fixed | `fix(web): fail-open no longer stores an upload whose clamd reply may be a verdict` | `UploadScreeningTest.aCutOffStartOfAVerdictIsRefusedWhetherOrNotFailOpenIsOn`, `ScanOutcomeTest` cut-off list |
+| A1-7 | MEDIUM | security hardening | fixed per D2, same commit | as A1-6 | `UploadScreeningTest.aVerdictInNoKnownShapeIsRefusedWhetherOrNotFailOpenIsOn`, `ScanOutcomeTest.aCompleteVerdictInNoKnownShapeIsUnrecognised` |
+| A1-8 | MEDIUM | documentation issue | fixed | `docs(web): the cross-site guard needs HTTPS, since the browser decides when it sends the header` | none, documentation |
+| A1-9 | MEDIUM | performance, decision | fixed per D3 | `perf(web): every list route reads its page through an index instead of sorting the collection` | `ListOrderIndexTest`, `ListIndexIT` (the planner: an index scan, no `SORT`) |
+| A1-10 | MEDIUM | test gap | test added; the filter keeps its list | `test(web): every API route that takes a write must refuse one from another site` | `CrossSiteCoverageIT` |
+| A1-11 | MEDIUM | test gap | tests added | `test(api): pin the shipped logging's startup rollover and the home copy ApiProperties writes` | `ShippedLogRollingTest.aLiveLogFromBeforeTheStartRollsWhenLoggingStarts`, `theHomeCopyIsTheShippedFileWithOnlyItsLogDirectoryAndLevelSet` |
+| A1-12 | MEDIUM | test gap | tests added | `test(web): ask a real MongoDB to page every list, and every list controller to expose its paging headers` | `ListPagingIT`, three new cases; the `perDay` gap is closed by A1-5's `PerDayTest` |
+| A1-13 | MEDIUM | test gap | test added | `test(web): a cancelled build dropped from the queue gives its place back` | `TaskExecutionServiceImplTest.aCancelledBuildDroppedFromTheQueueGivesItsPlaceBack` |
+| A1-14 | MEDIUM | harness defect | fixed | `test(web): the capacity measurement refuses rounds and levels it cannot summarise or compare` | `ScanCapacityMeasurementTest.aMeasurementRefusesRoundsAndLevelsItCannotSummariseOrCompare` |
+| A1-15 | MEDIUM | harness defect | fixed, same commit | as A1-14 | as A1-14 |
+| A1-16 | MEDIUM | test gap | test added | `test(web): the capacity summary counts only clean scans' bytes, and its percentiles are pinned for few scans` | `theSummaryTakesItsPercentilesByNearestRankForAnyNumberOfScans` |
+| A1-17 | MEDIUM | accepted cost | recorded | `docs: state the ban check's cost, when an old log's archive goes, and how the per-day routes page` | none, documentation |
+| A1-18 | LOW | documentation issue | fixed | `docs(web): which clamd replies reach the log, and in what form` | none |
+| A1-19 | LOW | false positive | assertion strengthened | `test(web): a clamd reply past its cap is an error that names none of its bytes` | `ClamdClientTest.aReplyLongerThanTheCapIsAnErrorWithOrWithoutItsNul` |
+| A1-20 | LOW | real defect, wording | fixed | `fix(frontend): a refused upload whose report fails is not sent to look for it in the modpack list` | `reports a refused upload whose own report fails without sending the user to the modpack list` |
+| A1-21 | LOW | documentation issue, test file | fixed, same commit | as A1-20 | none |
+| A1-22 | LOW | harness defect | fixed | as A1-16 | `theThroughputCountsOnlyTheBytesOfCleanScans` |
+| A1-23 | LOW | harness defect | fixed | `test(web): the capacity run's stats sampler survives any failed read, and a level's wait is bounded` | `theStatsSamplerRecordsAFailedReadAndSamplesOn`, `aLevelThatOutlastsItsDeadlineEndsTheMeasurement` |
+| A1-24 | LOW | documentation issue | fixed | as A1-18 | none |
+| A1-25 | LOW | documentation issue | fixed | as A1-6: `of`'s doc was rewritten in the present tense | none |
+| A1-26 | LOW | test gap; the upper-case case a false positive | test added | `test(web): the cross-site guard decides on the container's normalised path` | `CrossSiteWriteFilterTest.theContainersNormalisedPathDecidesNotTheRawUri` |
+| A1-27 | LOW | real defect | fixed | `fix(web): a page or size given twice is refused, and a page past the end links back to the last` | `PagingTest.aLinkNeverRepeatsAPageOrSizeHoweverItWasEncoded` |
+| A1-28 | LOW | decision | fixed per D4, same commit | as A1-27 | `PagingTest.aPageOrSizeGivenTwiceIsRefusedWith400`, `aPagePastTheLastHoldsNoRowsAndLinksBackToTheLastPage`, `ListPagingIT` 400 list |
+| A1-29 | LOW | test gap; one limitation accepted | pinned and documented, same commit | as A1-27 | `PagingTest.aLinkKeepsTheContextPathTheRequestCameThrough` |
+| A1-30 | LOW | documentation issue | fixed | as A1-17 | none |
+| A1-31 | LOW | documentation issue | deferred: it needs a dependency | B67 in `BACKLOG.md` | none |
+| A1-32 | LOW | cleanup | fixed | `refactor(web): drop the unused imports and the non-null assertions the conventions forbid` | none, behaviour preserved |
+| A1-33 | LOW | convention | fixed, same commit | as A1-32 | none |
+| A1-34 | LOW | real defect, pre-existing | fixed | `fix(web): a server pack whose modpack was deleted while it was generated is deleted too` | `TaskExecutionServiceImplTest.aServerPackWhoseModpackWasDeletedDuringItsGenerationIsDeletedToo`, `ModPackFieldUpdatesIT.aModpackDeletedMeanwhileStaysDeleted` |
+| A1-35 | LOW | design | fixed | `refactor(web): taking a server pack off its modpack needs only the modpack's id` | none, behaviour preserved |
+| A1-36 | LOW | accepted behaviour | documented | as A1-17 | none |
+| A1-37 | LOW | accepted behaviour | accepted, unchanged | none | none |
+| A1-38 | LOW | test gap; the `HEAD` half accepted | test added | `test(web): a blacklisted address is refused however a request spells an API path` | `AddressBanNormalisationIT` |
+| A1-39 | LOW | documentation issue | fixed | the records commit that closes this pass | none |
+
+## Corrections to pass 1
+
+- **A1-11.** `ApiProperties` does not change only `log-path` in the home's copy. `setLoggingLevel` also stamps the
+  configured level into `log-level-spc`, `DEBUG` on a dev or pre-release build, at every start. The pin's first run
+  showed it, and the pin expects both values.
+- **A1-17.** The upload page's progress poll is one of the routes the ban leaves open, so it costs no lookup, and so is
+  the allowance refresh `UploadAllowanceNotice` makes once a pause ends.
+  - The one timed request the ban checks is `ResetCountdown`'s refetch of `GET /api/v2/settings/current` once a reset
+    is due. It retries with a doubling delay of at most a minute while it fails, so a banned page asks once a minute.
+  - Every other `setTimeout` in the web app only toggles a loading view.
+  - The message of `docs: state the ban check's cost, when an old log's archive goes, and how the per-day routes page`
+    says the web app polls no other route on a timer. That overstates it, and this is the correction.
+- **A1-19.** Tested since `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`. Only B64's
+  claim that the error carries no bytes was unasserted.
+- **A1-26.** The upper-case `CROSS-SITE` was pinned by `aMalformedFetchSitePassesUnlessItNamesCrossSite`.
+
+## Accepted, with the reason
+
+- **A1-17:** one indexed lookup per API request while bans are on. HELP.md says so.
+- **A1-29:** behind a proxy that strips a path prefix, `Link` lacks the prefix, since ServerPackCreator never sees it.
+  `X-Total-Count`, which the web app reads, is unaffected, and HELP.md says so. Query-only link targets (`<?page=1>`)
+  would remove the limitation at the price of changing every link's format, and that is Griefed's call if wanted.
+- **A1-36:** age decides, and HELP.md says that an old log's archive goes at the next start.
+- **A1-37:** `LogRollingMigration` leaves a `RollingRandomAccessFile` or a single-quoted shipped name as it is, which
+  fails safe.
+- **A1-38, `HEAD`:** neither route left open to a banned address has a use for `HEAD`.
+
+## Found in passing while validating
+
+- **The installer URL maps** (`VersionMetaTest.fabric`): fixed, as above.
+- **The clientside tests' dependence on the release calendar:** fixed, as above.
+- **The shipped-logging probes' Preferences node.** The probe JVMs of A1-11 did not inherit the test JVM's node. They
+  wrote nothing there, since an explicit home is not persisted, but they could have. Fixed by `test(api): the
+  shipped-logging probes run in the test JVM's Preferences node`.
+- **The `api-docs.yaml` recipe's `--home`.** `CommandlineParser` stores `--home` in the Preferences node, and the recipe
+  named none, so it wrote the default node that every installation on the machine reads its home from.
+  - This session's regeneration on 2026-12-14 did exactly that: the default node's home has pointed at that session's
+    scratch directory `regen-home` since then.
+  - The recipe now sets `SPC_PREFERENCES_NODE`: `docs(dev): the api-docs recipe gives its run a Preferences node of its
+    own`.
+  - The value it replaced is not recorded anywhere this session can read, so restoring it is Griefed's call.
+
+## Observed in passing, for pass 2
+
+- `ModPack.equals` compares `projectID`, `versionID`, `name`, `source` and `sha256`, never the id, so two uploads
+  without a project and with one hash are equal. A1-13's first draft met it in a `verify`. No production use of equality
+  was found to depend on it yet.
+
+## Not done here
+
+- `api-docs.yaml` is not regenerated: no route's parameters or serialised shapes changed, and the undeclared paging
+  headers and 400s are B67.

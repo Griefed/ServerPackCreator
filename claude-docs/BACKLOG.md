@@ -38,6 +38,24 @@ B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated 
 
 ## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
 
+### B67 — `api-docs.yaml` declares neither the paging headers nor the paging 400s: deferred, it needs a dependency
+
+**State:** the generated API description lists every list route's `page` and `size`, and not what `Paging` answers
+besides the rows: `X-Total-Count`, `Link`, and the 400 for a page or size out of range, malformed or given twice. A1-31
+in the pass-1 audit of 2026-12-14.
+
+**Why it waits:** springdoc generates `api-docs.yaml` and is `developmentOnly` in `serverpackcreator-app/build.gradle.kts`.
+Declaring a response header or a status takes `@ApiResponse(headers = ...)` from `io.swagger.core.v3:swagger-annotations`
+on the main classpath, which is a new dependency of the shipped jar. The brief this was found under allowed no new
+dependency or download, so it waits for Griefed to allow one.
+
+**To pick it up:**
+1. Add `swagger-annotations` to the catalog and as `compileOnly` to `-app`. The annotations are only read at
+   generation time, so `compileOnly` keeps the shipped jar unchanged; check that against springdoc's documentation first.
+2. Declare the two headers and the 400 once, as a shared annotation or an `OperationCustomizer` beside `Paging`, and
+   apply it to every list route.
+3. Regenerate `api-docs.yaml` with the command beside springdoc in `serverpackcreator-app/build.gradle.kts`.
+
 ### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged by its length; Griefed's three calls applied
 
 **Decision:** a reply cut off before its NUL is still read by its text, so the outcome is whatever `ScanOutcome.of` makes
@@ -626,6 +644,10 @@ would change for an embedder, and every behaviour change it names gets its row i
   administers something would reopen the question.
 
 #### B42b — the unbounded list routes
+
+**Superseded at the tip.** The findings and the proposal below describe the list routes before Griefed's decision of
+2026-12-14. Every list route pages since `breaking(web): every list route answers one page of at most 100 rows, with its
+total and links`; what was decided and what shipped follow under **Decided by Griefed, 2026-12-14**.
 
 **Findings:**
 - **Unbounded:** `/modpacks/all`, `/serverpacks/all`, `/runconfigs/all` and `/events/all`, the event filters

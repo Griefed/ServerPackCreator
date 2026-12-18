@@ -6138,3 +6138,56 @@ was red under a mutation: the store comparing with `gte`, and the cleanup withou
 
 The frontend was excluded from the gate and not run again: the SPA has not changed since the B42b commit, when Vitest
 (119), vue-tsc and lint passed through the installed tooling.
+
+## 2026-12-14 — round 2 of Griefed's decisions: the log4j2.xml migration, retention, and bans across the API (`claude-backlog-decisions`)
+
+A second pasted brief settled what the first round had left open, again locally, with no push, tag, branch deletion or
+download:
+- `fix(app): the upgrade to 10.0.0 moves a home's log4j2.xml to rolling by size and age, editing only its rolling`
+  (B42c-2). A 10.0.0 migration in `MigrationManager` patches the home's copy in place through `LogRollingMigration`. It
+  edits only the exact shipped rolling shapes of `ApplicationLogger` and `PluginsLogger` (6.0.0's and 7.2.8 to 9.x's),
+  leaves anything hand-changed byte for byte, and reports what it moved and what it left.
+- `docs: the webservice's data is kept until someone deletes it, and its retention is the operator's` (B42c-1). There is
+  no scheduled deletion and no retention promise, and B42c-1 stays deferred with its analysis.
+- `feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads`. Griefed chose
+  every API request over writes only. `AddressBanFilter` sits behind the maintenance gate and ahead of both limits. It
+  leaves open the allowance, the upload's progress poll (which carries the threat answer that created the ban) and
+  `OPTIONS`, and it reads no forwarded header.
+
+Local `develop` was fast-forwarded to the last of these, and the branch was kept.
+
+## 2026-12-18 — pass 1 of the analyze/audit loop on develop, and its remediation (`claude-audit-a1`)
+
+`docs: record the pass-1 analysis and audit of the follow-ups and Griefed's decisions` recorded 1 HIGH, 17 MEDIUM and
+22 LOW findings over `origin/develop..develop`. Five read-only reviewers found them; every HIGH and MEDIUM was then
+checked against the code and the framework's current behaviour. Griefed decided D1 to D4. The advisor wrote the ordered
+remediation prompt, and it was applied as 27 commits, each pinned first or given teeth by a mutation that its message
+quotes. Validating them added four more:
+- **Fixes:** A1-3a (the cleanup's `ERROR` rule, per D1), A1-1, A1-2, A1-3, A1-4, A1-5, A1-6 with A1-7 (per D2), A1-9 as
+  `perf` (per D3), A1-20, A1-34, and A1-27 with A1-28 (per D4).
+- **Tests:** A1-10, A1-11, A1-12, A1-13, the harness (A1-14 to A1-16, A1-22, A1-23), A1-19, A1-26 and A1-38.
+- **Refactors:** A1-32 with A1-33, and A1-35.
+- **Documentation:** A1-8, A1-17, A1-18, A1-24, A1-30 and A1-36, plus this commit's records: the resolution sections,
+  B42b's pointer for A1-39, and B67 for A1-31.
+- **From validation:**
+  - `fix(api): every installer a Fabric or Quilt manifest lists has its URL from the first read on`;
+  - `test(clientside): the cross-platform and fork tests assert their order, whichever Minecraft release is newest`;
+  - `test(api): the shipped-logging probes run in the test JVM's Preferences node`;
+  - `docs(dev): the api-docs recipe gives its run a Preferences node of its own`.
+
+The resolution table, with each finding's classification, outcome and tests, is in `ANALYSIS-AUDIT.md`. Four of the
+audit's claims did not survive: A1-11 (the home copy also carries the log level), A1-17's polling premise, A1-19 and
+A1-26's upper-case case.
+
+The first full offline gate, with the frontend excluded, failed five tests the pass had not touched. Two causes
+surfaced when the suites refreshed their manifests from upstream:
+- a URL-map defect shipped since 9.0.0;
+- clientside tests that assumed the newest Minecraft release has no patch neighbour, which Mojang's 26.4.1 broke.
+
+Both are fixed, and the rerun was green with no failures. Its counts, its skips and the compiler warnings, which match
+the base's file by file, are in `ANALYSIS-AUDIT.md`'s resolution. The frontend passed Vitest, the type check and lint with
+the installed tooling.
+
+One side effect belongs on record, and it is an incident, not a finding: this session's `api-docs.yaml` regeneration on
+2026-12-14 stored a scratch directory as the default Preferences node's home, through `--home`. The recipe is fixed. The
+stored value is the user's to restore.

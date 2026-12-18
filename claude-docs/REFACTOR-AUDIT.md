@@ -8970,3 +8970,43 @@ without its `API-BEHAVIOUR-CHANGES.md` row.
 - Every `docs:` commit is typed to release nothing.
 - No new `!!` in main code. `ListPagingIT`'s `.id!!` is test code (A1-33).
 - `misc/commit-body-reference-check.py` is clean on all 24 commits.
+
+# 2026-12-18 — resolution of the pass-1 convention findings
+
+Each finding's outcome, commit and tests are in `ANALYSIS-AUDIT.md`, "2026-12-18 — resolution of A1-1 to A1-39 (pass 1)".
+This section records only what the conventions ask of the remediation itself.
+
+- **The MEDIUM findings are fixed, each in its own goal commit:**
+  - A1-3a: `fix(web): a failed regeneration no longer gets an upload with server packs deleted overnight`;
+  - A1-1: `fix(app): a failed move of the log rolling leaves the 10.0.0 migration's PluginsLogger change standing`;
+  - A1-2: `fix(web): a build generated while its request was read is answered as existing, not queued again`;
+  - A1-3: `fix(web): a build no longer resets the project another build's check found`.
+
+  Each was pinned first. Its message quotes the observed red and the mutation that reproduces it.
+- **Fixed forward, as the brief asked.** None of `develop`'s commits was amended, rebased or folded. The fixes to
+  unreleased work therefore appear as their own `fix` commits, and in 10.0.0's changelog unless Griefed folds them before
+  pushing.
+- **Both `refactor` commits preserve behaviour.**
+  - `refactor(web): taking a server pack off its modpack needs only the modpack's id` changes two test call sites to pass
+    the id the old call read, and one `verify` argument from `owner` to `"packId"`. No expectation changed, which is the
+    reference-only carve-out.
+  - `refactor(web): drop the unused imports and the non-null assertions the conventions forbid` changes no test
+    assertion.
+- **One remediation commit repaired an earlier one in the same pass.** `docs(api): the shipped-logging note's
+  instructions stand apart from the list of probe cases` repairs `test(api): pin the shipped logging's startup rollover
+  and the home copy ApiProperties writes`, whose note edit left a sentence inside a list. The repair is a separate commit
+  because amending was ruled out.
+- **No new `!!`.** The four that `test(web): ask a real MongoDB to page every list, and every list controller to expose
+  its paging headers` added to `ListPagingIT` went with A1-33's fix, and main code gained none.
+- **A grouped commit touching a neighbour:** `fix(web): fail-open no longer stores an upload whose clamd reply may be a
+  verdict` adds `UnrecognisedVerdict` to `ScanCapacityMeasurement.kt`'s exhaustive `when`, as the sealed interface
+  requires. The outcome list in that file's doc was left behind, and the harness commit A1-22 completed it.
+- **Defects found while validating were fixed in their own commits, as the conventions ask:**
+  - `fix(api): every installer a Fabric or Quilt manifest lists has its URL from the first read on` (pre-existing, shipped
+    since 9.0.0);
+  - `test(clientside): the cross-platform and fork tests assert their order, whichever Minecraft release is newest`;
+  - `test(api): the shipped-logging probes run in the test JVM's Preferences node`;
+  - `docs(dev): the api-docs recipe gives its run a Preferences node of its own`.
+
+  Each quotes its red and, where one applies, its mutation. The clientside commit changes assertions of existing tests,
+  and is typed `test` because no production code moves: the assertions now state the order their messages always named.
