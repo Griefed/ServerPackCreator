@@ -36,7 +36,7 @@ see `REFACTOR-LOG.md`. **B39 and B40 are issued and gone** — the Qodana work, 
 2026-09-21; B40 deliberately *not* by the baseline it proposed, see `REFACTOR-LOG.md`. (That pass closed a
 B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated item under the same number.)
 
-## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
+## 2026-12-18 — from the analyze/audit loop on develop
 
 ### B67 — `api-docs.yaml` declares neither the paging headers nor the paging 400s: deferred, it needs a dependency
 
@@ -52,9 +52,28 @@ dependency or download, so it waits for Griefed to allow one.
 **To pick it up:**
 1. Add `swagger-annotations` to the catalog and as `compileOnly` to `-app`. The annotations are only read at
    generation time, so `compileOnly` keeps the shipped jar unchanged; check that against springdoc's documentation first.
-2. Declare the two headers and the 400 once, as a shared annotation or an `OperationCustomizer` beside `Paging`, and
-   apply it to every list route.
+2. Declare the two headers and the 400 once, as a shared annotation, and apply it to every list route. An
+   `OperationCustomizer` beside `Paging` would do the same, but it is springdoc's own class, so it would need springdoc
+   at compile time as well.
 3. Regenerate `api-docs.yaml` with the command beside springdoc in `serverpackcreator-app/build.gradle.kts`.
+
+### B68 — the cleanup leaves a deleted modpack's server packs standing: Griefed's decision
+
+**State:** when a modpack's archive is gone, `DatabaseCleanupSchedule` deletes the modpack through
+`ModPackService.deleteModpack`, which removes the row and the archive and nothing else. The modpack's server packs stay,
+listed by `/api/v2/serverpacks/all` and downloadable, with no modpack naming them. A2-28 in the pass-2 audit.
+
+**Why it is a decision:** a generation that loses its modpack, or is cancelled before it links its pack, deletes the
+pack, because that pack was never visible (`fix(web): a server pack whose modpack was deleted while it was generated is
+deleted too`, `fix(web): a generation cancelled before it links its server pack deletes the pack`). The packs here
+were linked and downloadable, and someone may still be using one, so deleting them would be a new retention rule,
+exactly what B42c-1 keeps with the operator.
+
+**To pick it up:** decide whether the cleanup should delete them too. If yes, iterate `modpack.serverPacks` before
+`deleteModpack` and call `ServerPackService.deleteServerPack(id)` for each, with a pin in `DatabaseCleanupScheduleTest`
+and a behaviour row.
+
+## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
 
 ### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged by its length; Griefed's three calls applied
 
@@ -79,14 +98,18 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
   version of this change missed that path: its own WARN carried no bytes while the screening's next line quoted them.
 
 **Implemented:** `improv(web): a clamd reply cut off before its NUL is logged, by its length only`.
-- `UploadScreeningTest.aReplyCutOffBeforeItsNulDecidesAsBeforeAndIsLoggedWithoutItsBytes` drives `FakeClamd` through
-  the real `ClamdClient`, `UploadScanner` and `UploadScreening`, fail-closed (503 `SCANNER_UNAVAILABLE`) and fail-open
-  (stored), and captures every message of both loggers. Observed red with the screening's WARN quoting
-  `unexpected reply: 'stream: Win.Test.EICAR_HDB-1 FOU'`.
+- An `UploadScreeningTest` case drove `FakeClamd` through the real `ClamdClient`, `UploadScanner` and `UploadScreening`,
+  fail-closed (503 `SCANNER_UNAVAILABLE`) and fail-open (stored), and captured every message of both loggers. It was
+  observed red with the screening's WARN quoting `unexpected reply: 'stream: Win.Test.EICAR_HDB-1 FOU'`. Since B64-1 its
+  cases are `aVerdictCutOffBeforeItsEndIsRefusedWhetherOrNotFailOpenIsOn` and
+  `aCutOffReplyThatIsNoVerdictFollowsTheFailOpenSetting`.
 - `ClamdClientTest.aReplyCutOffBeforeItsNulIsReportedWithoutItsContent`, observed red with no warning at all, and
   `aCompleteReplyIsNotReported`.
-- `ScanOutcomeTest.aReplyCutOffBeforeItsNulIsReadByItsTextAndNamedByItsLengthAlone`: a cut-off reply that reads as a
-  recognised answer decides as it would complete, and a complete unexpected reply keeps clamd's words.
+- `ScanOutcomeTest` pins that a cut-off reply that reads as a recognised answer decides as it would complete, and that a
+  complete unexpected reply keeps clamd's words. Since B64-1 the cases are:
+  - `aCutOffReplyHoldingAWholeVerdictDecidesAsItWouldComplete`;
+  - `aVerdictCutOffBeforeItsEndIsIncompleteAndAnyOtherCutOffReplyIsNoAnswer`;
+  - `aCompleteUnexpectedReplyKeepsItsWordsAndItsLength`.
 
 **Decided by Griefed, 2026-12-14:**
 - **B64-1, a verdict cut off before it ended, is refused even under fail-open.** A cut-off reply that had begun a verdict

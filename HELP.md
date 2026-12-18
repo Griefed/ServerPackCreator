@@ -1346,13 +1346,13 @@ every read alike, and none of them uses an hourly allowance. Three things stay o
 
 The web app itself still loads. Its upload form says until when uploads are paused, and its other pages report the
 refusals. With bans on and the database out of reach, a request to the API is refused with `503` and `Retry-After: 60`
-rather than let through unchecked. While bans are on, the check costs each request to the API one lookup of its address
-in MongoDB, by an index; the three things left open above skip it, an upload's progress among them. A ban lasts 24 hours
-from the threat; a second threat starts a new 24 hours. Bans are stored one per address in the `uploadBan` collection
-and survive a restart and a reset. There is no admin page: **to lift a ban, delete its document from the `uploadBan`
-collection**, matching on `clientKey`, which is the address as described under [Limiting Uploads](#limiting-uploads).
-With `ban-uploader-ip=false`, no ban is created and none is enforced. An address on the whitelist is never banned, and
-one on the blacklist is refused every request to the API for good: see
+rather than let through unchecked. While bans are on, the check costs each request to the API from an address not on the
+whitelist one lookup of its address in MongoDB, by an index; the three things left open above skip it, an upload's
+progress among them. A ban lasts 24 hours from the threat; a second threat starts a new 24 hours. Bans are stored one
+per address in the `uploadBan` collection and survive a restart and a reset. There is no admin page: **to lift a ban,
+delete its document from the `uploadBan` collection**, matching on `clientKey`, which is the address as described under
+[Limiting Uploads](#limiting-uploads). With `ban-uploader-ip=false`, no ban is created and none is enforced. An address
+on the whitelist is never banned, and one on the blacklist is refused every request to the API for good: see
 [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses).
 
 To keep a ban, ServerPackCreator stores the address (the full IPv4 address, or the IPv6 /64) and when the ban ends, for

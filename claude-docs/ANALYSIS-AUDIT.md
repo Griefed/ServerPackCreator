@@ -4195,7 +4195,8 @@ failures.
   the allowance refresh `UploadAllowanceNotice` makes once a pause ends.
   - The one timed request the ban checks is `ResetCountdown`'s refetch of `GET /api/v2/settings/current` once a reset
     is due. It retries with a doubling delay of at most a minute while it fails, so a banned page asks once a minute.
-  - Every other `setTimeout` in the web app only toggles a loading view.
+  - The other timers toggle a loading view, count down a download page's download, or delay the upload form's
+    pre-selection. None asks a ban-checked route.
   - The message of `docs: state the ban check's cost, when an old log's archive goes, and how the per-day routes page`
     says the web app polls no other route on a timer. That overstates it, and this is the correction.
 - **A1-19.** Tested since `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`. Only B64's
