@@ -185,9 +185,9 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   answers that with `409`. In flight is an identity set under the same lock: a `TaskDetail`'s `equals` covers fields its
   steps fill in, so an equality set or `blockingQueue.contains` loses the entry and refuses that build for good. Every
   way out of the queue must release the task: its last step's end, a drop at `take()`, a pause's drain, a failed or
-  paused admission, and an admission whose `isBuilt` check finds the pack or fails. The controller's "already exists" check reads the modpack before `admit`, so `admit` asks again
-  (`isBuilt`, a fresh read) once the build's place is reserved. A build that left the queue in between has left its pack
-  by then, and the answer is the same 400.
+  paused admission, and an admission whose `isBuilt` check finds the pack or fails. The controller's "already exists"
+  check reads the modpack before `admit`, so `admit` asks again (`isBuilt`, a fresh read) once the build's place is
+  reserved. A build that left the queue in between has left its pack by then, and the answer is the same 400.
 - **`ResetTimer` must compute the next reset exactly as the scheduler does.** On Spring 7 `@Scheduled` builds a
   zone-less `CronTrigger`, which takes its zone from the clock it is asked with, and the scheduler's clock is
   `Clock.systemDefaultZone()`. A trigger with an explicit zone disagrees on the days the clocks change.
@@ -274,7 +274,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   - any `Heuristics.*` name, or clamd's size-limit `ERROR` even cut off after `INSTREAM size`, is `NotScannable`;
   - a reply that begins `stream:`, or is cut off within those letters, and is neither `stream: OK`, a whole `FOUND` line
     nor an `ERROR` line may be naming a threat: cut off it is `IncompleteVerdict`, whole `UnrecognisedVerdict`. An
-    `ERROR` line that also says ` FOUND` counts as such a reply, since clamd's errors name no signature;
+    `ERROR` line that also says ` FOUND` counts as such a reply, since clamd's errors name no signature; only the size
+    limit's answer, read first, stays `NotScannable`;
   - anything else is `Unavailable`.
 
   Only a threat bans. Fail-open lets only `Unavailable` through, never either verdict that may have been naming a threat;
