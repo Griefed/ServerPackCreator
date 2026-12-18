@@ -226,4 +226,49 @@ class ScanCapacityMeasurementTest {
         assertTrue(lines[0].endsWith("\tno answer: clamd answered nonsense"), lines[0])
         assertTrue(lines[1].endsWith("\tPOOLS: 1"), lines[1])
     }
+
+    /** An interrupted read is the run ending, so the sampler stops instead of sampling on. */
+    @Test
+    fun theStatsSamplerEndsWhenItsReadIsInterrupted() {
+        val stats = File(tempDir, "interrupted-stats.txt")
+        val sampler = Thread { sampleEvery(Duration.ofMillis(10), stats) { throw InterruptedException("the run is over") } }
+            .apply { isDaemon = true; start() }
+
+        sampler.join(2_000)
+
+        assertTrue(!sampler.isAlive, "the sampler samples on after an interrupted read")
+    }
+
+    /** A measurement interrupted while it waits for a level interrupts that level's scans rather than leave them running. */
+    @Test
+    fun aMeasurementInterruptedWhileItWaitsInterruptsItsScans() {
+        val started = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        val scanner = FileScanner {
+            started.countDown()
+            try {
+                Thread.sleep(5_000)
+                ScanOutcome.Clean
+            } catch (_: InterruptedException) {
+                interrupted.countDown()
+                ScanOutcome.Unavailable("interrupted")
+            }
+        }
+        val measuring = Thread {
+            runCatching { ScanCapacityMeasurement(scanner, listOf(1), 1, deadline).measure(listOf(fixture("pack.zip"))) }
+        }.apply { isDaemon = true; start() }
+        assertTrue(started.await(5, TimeUnit.SECONDS), "the scan never started")
+
+        measuring.interrupt()
+
+        assertTrue(interrupted.await(2, TimeUnit.SECONDS), "the level's scan runs on after the measurement was interrupted")
+    }
+
+    /** A level no scan of which finished, every worker having died, has nothing to summarise and says so. */
+    @Test
+    fun aLevelWithoutAFinishedScanSaysSo() {
+        val failure = assertThrows(IllegalStateException::class.java) { CapacityLevel.of(emptyList(), wallMillis = 1_000) }
+
+        assertTrue(failure.message.orEmpty().contains("No scan"), failure.message)
+    }
 }

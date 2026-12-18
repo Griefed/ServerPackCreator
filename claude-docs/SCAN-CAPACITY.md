@@ -61,7 +61,7 @@ A run is bounded by construction. A level runs as many workers as its number, `S
 no further scan once one comes back other than clean, and that fixture climbs no higher. Before it starts, the runner
 prints the worst case: fixtures × levels × rounds × timeout. A level still running after rounds × (timeout + the
 scanner's five-second slot wait) plus a minute, which the client's own timeout should never allow, ends the run with its
-scans interrupted.
+scans interrupted. That level writes no rows, and the levels before it keep theirs.
 
 1. **Fixtures**, each recorded with its size and SHA-256 in `fixtures.tsv`:
    - a small harmless archive;

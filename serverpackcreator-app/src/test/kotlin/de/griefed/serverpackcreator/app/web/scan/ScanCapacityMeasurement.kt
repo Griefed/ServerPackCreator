@@ -67,6 +67,7 @@ internal data class CapacityLevel(
 
         /** The level [samples] were taken at, which ran for [wallMillis]; percentiles are nearest-rank. */
         fun of(samples: List<CapacitySample>, wallMillis: Long): CapacityLevel {
+            check(samples.isNotEmpty()) { "No scan of the level finished, so there is nothing to summarise." }
             val first = samples.first()
             val sorted = samples.map { it.millis }.sorted()
             fun rank(share: Double) = sorted[(ceil(share * sorted.size).toInt() - 1).coerceIn(sorted.indices)]
@@ -153,9 +154,13 @@ internal class ScanCapacityMeasurement(
             }
         }
         workers.shutdown()
-        if (!workers.awaitTermination(levelDeadline.toNanos(), TimeUnit.NANOSECONDS)) {
+        try {
+            if (!workers.awaitTermination(levelDeadline.toNanos(), TimeUnit.NANOSECONDS)) {
+                throw IllegalStateException("Level $level of ${fixture.name} ran past $levelDeadline, so its scans were interrupted.")
+            }
+        } finally {
+            // A level that ended has nothing left to stop; one that did not, past its deadline or interrupted, does.
             workers.shutdownNow()
-            throw IllegalStateException("Level $level of ${fixture.name} ran past $levelDeadline, so its scans were interrupted.")
         }
         val taken = samples.toList()
         return taken to CapacityLevel.of(taken, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started))
@@ -183,13 +188,15 @@ internal class ScanCapacityMeasurement(
 
 /**
  * Appends what [read] answers to [file] every [interval] until interrupted, after the seconds since it began. A read that
- * fails in any way is recorded as no answer, so one failure never ends the sampling.
+ * fails is recorded as no answer, so one failure never ends the sampling; an interrupted read ends it.
  */
 internal fun sampleEvery(interval: Duration, file: File, read: () -> String) {
     val started = System.nanoTime()
     while (!Thread.currentThread().isInterrupted) {
         val reply = try {
             read().replace("\n", " | ")
+        } catch (_: InterruptedException) {
+            return
         } catch (failure: Exception) {
             "no answer: ${failure.message ?: failure.javaClass.simpleName}"
         }
