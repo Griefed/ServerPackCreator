@@ -116,7 +116,7 @@ internal class ModPackControllerTest {
     fun aGenerationRequestReachingTheControllerDuringMaintenanceIsRefusedAndQueuesNothing() {
         every { modpackService.getModpack("modpack1") } returns Optional.of(modPack("modpack1"))
         every { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) } returns runConfig("rc")
-        every { taskExecutionService.admit(any()) } returns QueueAdmission.QUEUED
+        every { taskExecutionService.admit(any(), any()) } returns QueueAdmission.QUEUED
 
         maintenanceGate.closeFor(Duration.ofSeconds(1)) {
             mockMvc.perform(
@@ -135,7 +135,7 @@ internal class ModPackControllerTest {
         }
 
         verify(exactly = 0) { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) }
-        verify(exactly = 0) { taskExecutionService.admit(any()) }
+        verify(exactly = 0) { taskExecutionService.admit(any(), any()) }
     }
 
     /**
@@ -226,7 +226,7 @@ internal class ModPackControllerTest {
         every {
             runConfigurationService.createRunConfig("1.20.1", "Forge", "47.2.0", "", "", "")
         } returns runConfig("runconfig2")
-        every { taskExecutionService.admit(any()) } returns admission
+        every { taskExecutionService.admit(any(), any()) } returns admission
         return mockMvc.perform(
             MockMvcRequestBuilders.post("/api/v2/modpacks/generate")
                 .param("modPackID", modPackID)
@@ -252,7 +252,7 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(true))
             .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("QUEUED"))
 
-        verify(exactly = 1) { taskExecutionService.admit(capture(asked)) }
+        verify(exactly = 1) { taskExecutionService.admit(capture(asked), any()) }
         Assertions.assertEquals("modpack1", asked.captured.modpack.id)
         Assertions.assertEquals("runconfig2", asked.captured.runConfiguration?.id)
     }
@@ -279,6 +279,38 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.rejection").value("QUEUE_FULL"))
             .andExpect(MockMvcResultMatchers.jsonPath("$.retryAfterSeconds").value(60))
             .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(GenerationLimitRefusal.QUEUE_FULL_MESSAGE))
+    }
+
+    /**
+     * A build generated after the request read its modpack is answered as it would have been had the pack been there:
+     * "already exists", with the pack the queue's check found on a fresh read.
+     */
+    @Test
+    fun aBuildGeneratedMeanwhileIsAnsweredAsExisting() {
+        val stale = modPack("modpack1")
+        val fresh = modPack("modpack1").apply {
+            serverPacks.add(ServerPack(0, runConfig("runconfig2"), null, "pack", null, "modpack1").apply { assignEntityId(this, "builtMeanwhile") })
+        }
+        every { modpackService.getModpack("modpack1") } returnsMany listOf(Optional.of(stale), Optional.of(fresh))
+        every { runConfigurationService.createRunConfig("1.20.1", "Forge", "47.2.0", "", "", "") } returns runConfig("runconfig2")
+        val asked = slot<(TaskDetail) -> Boolean>()
+        every { taskExecutionService.admit(any(), capture(asked)) } answers {
+            if (asked.captured(firstArg())) QueueAdmission.ALREADY_BUILT else QueueAdmission.QUEUED
+        }
+
+        mockMvc.perform(
+            MockMvcRequestBuilders.post("/api/v2/modpacks/generate")
+                .param("modPackID", "modpack1")
+                .param("minecraftVersion", "1.20.1")
+                .param("modloader", "Forge")
+                .param("modloaderVersion", "47.2.0")
+                .param("startArgs", "")
+                .param("clientMods", "")
+                .param("whiteListMods", "")
+        )
+            .andExpect(MockMvcResultMatchers.status().isBadRequest)
+            .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("GENERATED"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.serverPackId").value("builtMeanwhile"))
     }
 
     /** A request the queue turns away because maintenance paused it is refused as maintenance, not reported as queued. */

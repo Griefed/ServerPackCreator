@@ -27,6 +27,7 @@ import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
 import de.griefed.serverpackcreator.app.web.scan.UploadIntake
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
+import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.task.QueueAdmission
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
@@ -207,19 +208,9 @@ class ModPackController @Autowired constructor(
         taskDetail.runConfiguration = runConfiguration
         val serverpack = modpack.get().serverPacks.lastOrNull { it.runConfiguration?.id == runConfiguration.id }
         if (serverpack != null) {
-            return ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
-                .body(
-                    ZipResponse(
-                        message = "Server Pack already exists for the requested ModPack and RunConfiguration.",
-                        success = false,
-                        modPackId = modPackID,
-                        runConfigId = runConfiguration.id,
-                        serverPackId = serverpack.id,
-                        status = ModPackStatus.GENERATED
-                    )
-                )
+            return alreadyExists(modPackID, runConfiguration.id, serverpack.id)
         }
-        return when (taskExecutionServiceImpl.admit(taskDetail)) {
+        return when (taskExecutionServiceImpl.admit(taskDetail) { task -> builtPackOf(task) != null }) {
             QueueAdmission.QUEUED -> ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
                 .body(
                     ZipResponse(
@@ -247,11 +238,34 @@ class ModPackController @Autowired constructor(
 
             QueueAdmission.PAUSED -> MaintenanceRefusal.entity()
 
+            QueueAdmission.ALREADY_BUILT -> alreadyExists(modPackID, runConfiguration.id, builtPackOf(taskDetail)?.id)
+
             QueueAdmission.FULL -> ResponseEntity.status(GenerationLimitRefusal.UNAVAILABLE_STATUS)
                 .header(HttpHeaders.RETRY_AFTER, GenerationLimitRefusal.RETRY_AFTER_SECONDS.toString())
                 .header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
                 .body(GenerationLimitRefusal.queueFull())
         }
+    }
+
+    /** The answer for a build of [modPackID] with [runConfigId] that already left [serverPackId]. */
+    private fun alreadyExists(modPackID: String, runConfigId: String?, serverPackId: String?): ResponseEntity<ZipResponse> =
+        ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+            .body(
+                ZipResponse(
+                    message = "Server Pack already exists for the requested ModPack and RunConfiguration.",
+                    success = false,
+                    modPackId = modPackID,
+                    runConfigId = runConfigId,
+                    serverPackId = serverPackId,
+                    status = ModPackStatus.GENERATED
+                )
+            )
+
+    /** The server pack [taskDetail]'s build left, read afresh rather than from the copy the request holds. */
+    private fun builtPackOf(taskDetail: TaskDetail): ServerPack? {
+        val modpackId = taskDetail.modpack.id ?: return null
+        return modpackService.getModpack(modpackId).orElse(null)
+            ?.serverPacks?.lastOrNull { it.runConfiguration?.id == taskDetail.runConfiguration?.id }
     }
 
     /** One page of the modpacks, newest first; [Paging] explains the parameters, the 400s and the headers. */

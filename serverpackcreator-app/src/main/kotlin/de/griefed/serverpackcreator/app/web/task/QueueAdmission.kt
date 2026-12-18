@@ -27,6 +27,9 @@ enum class QueueAdmission {
     /** The same modpack with the same run configuration is already queued or being generated, so nothing was queued. */
     ALREADY_QUEUED,
 
+    /** The same modpack with the same run configuration has already been generated, so nothing was queued. */
+    ALREADY_BUILT,
+
     /** Maintenance holds the queue, so nothing was queued. */
     PAUSED,
 

@@ -404,6 +404,6 @@ class AddressBanFilterTest {
 
         verify(exactly = 0) { modpackService.getModpack(any()) }
         verify(exactly = 0) { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) }
-        verify(exactly = 0) { taskExecutionService.admit(any()) }
+        verify(exactly = 0) { taskExecutionService.admit(any(), any()) }
     }
 }

@@ -204,10 +204,12 @@ class TaskExecutionServiceImpl @Autowired constructor(
 
     /**
      * Queue a newly requested build, unless maintenance holds the queue, the same modpack with the same run
-     * configuration is queued or running, or the queue is full. Its place is taken before its event is written outside the lock, so an
-     * identical request arriving meanwhile is refused, and given back if the build is not queued after all.
+     * configuration is queued or running, the queue is full, or [isBuilt] finds it generated already. Its place is taken
+     * first, and [isBuilt] and its event run outside the lock afterwards: an identical request arriving meanwhile is
+     * refused, a build that left the queue before has left its pack for [isBuilt] to find, and the place is given back
+     * if the build is not queued after all.
      */
-    override fun admit(taskDetail: TaskDetail): QueueAdmission {
+    override fun admit(taskDetail: TaskDetail, isBuilt: (TaskDetail) -> Boolean): QueueAdmission {
         val refusal = state.withLock {
             when {
                 !admits(taskDetail) -> QueueAdmission.PAUSED
@@ -221,6 +223,16 @@ class TaskExecutionServiceImpl @Autowired constructor(
         }
         if (refusal != null) {
             return refusal
+        }
+        val built = try {
+            isBuilt(taskDetail)
+        } catch (failure: Throwable) {
+            state.withLock { inFlight.remove(taskDetail) }
+            throw failure
+        }
+        if (built) {
+            state.withLock { inFlight.remove(taskDetail) }
+            return QueueAdmission.ALREADY_BUILT
         }
         try {
             eventService.submit(

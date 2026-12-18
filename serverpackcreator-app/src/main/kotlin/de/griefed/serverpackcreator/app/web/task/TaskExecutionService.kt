@@ -32,9 +32,10 @@ interface TaskExecutionService : QueueOccupancy {
 
     /**
      * Queue a newly requested build, unless the same modpack with the same run configuration is already queued or
-     * running, maintenance holds the queue, or the queue is full. Says which.
+     * running, maintenance holds the queue, the queue is full, or [isBuilt], asked once the build's place is reserved,
+     * finds it generated already. Says which.
      */
-    fun admit(taskDetail: TaskDetail): QueueAdmission
+    fun admit(taskDetail: TaskDetail, isBuilt: (TaskDetail) -> Boolean = { false }): QueueAdmission
 
     /** How many tasks are waiting, for the dashboard. */
     fun getQueueSize(): Int

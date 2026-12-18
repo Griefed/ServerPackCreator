@@ -610,4 +610,33 @@ class TaskExecutionServiceImplTest {
         Assertions.assertEquals(QueueAdmission.ALREADY_QUEUED, queue.admit(request("pack", "rc")))
         release.countDown()
     }
+
+    // --- a build that was generated meanwhile ------------------------------------------------------------------------
+
+    /**
+     * A request whose build was generated after the controller read its modpack is answered as built, and holds no
+     * place. The check runs once the place is reserved, so a build that leaves the queue between the read and the
+     * reservation has already left its pack, and an identical request arriving during the check is a duplicate.
+     */
+    @Test
+    fun aBuildGeneratedAfterTheRequestWasReadIsAnsweredAsBuiltOnceItsPlaceIsReserved() {
+        justRun { modpackService.recordProgress(any(), any()) }
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue()
+        occupyTheWorker(queue, release)
+        var duringTheCheck: QueueAdmission? = null
+
+        val answer = queue.admit(request("pack", "rc")) {
+            duringTheCheck = queue.admit(request("pack", "rc"))
+            true
+        }
+
+        Assertions.assertEquals(QueueAdmission.ALREADY_BUILT, answer)
+        Assertions.assertEquals(QueueAdmission.ALREADY_QUEUED, duringTheCheck, "the check ran before the place was reserved")
+        Assertions.assertEquals(0, queue.getQueueSize(), "a built build was queued")
+        verify(exactly = 0) { eventService.submit("pack", any(), any(), "Submitted task to queue.", any()) }
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the built answer held its place")
+        release.countDown()
+    }
 }
