@@ -154,6 +154,29 @@ internal class ModPackFieldUpdatesIT {
         )
     }
 
+    /** A build whose copy predates another build's check leaves the project that check found as it is. */
+    @Test
+    fun aStaleCopyLeavesTheProjectAnotherBuildFound() {
+        val id = storedModPack()
+        val staleCopy = read(id)
+        modPackService.recordProgress(read(id).apply {
+            status = ModPackStatus.CHECKED
+            projectID = "123"
+            versionID = "456"
+            source = ModpackSource.CURSEFORGE
+        })
+
+        modPackService.recordProgress(staleCopy.apply { status = ModPackStatus.CHECKING })
+
+        val stored = read(id)
+        assertEquals(ModPackStatus.CHECKING, stored.status)
+        assertEquals(
+            listOf<Any>("123", "456", ModpackSource.CURSEFORGE),
+            listOf<Any>(stored.projectID, stored.versionID, stored.source),
+            "the stale copy reset the project"
+        )
+    }
+
     /** Neither write brings back a modpack deleted since its copy was read, by the nightly cleanup say. */
     @Test
     fun aModpackDeletedMeanwhileStaysDeleted() {
