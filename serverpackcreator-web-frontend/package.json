@@ -44,7 +44,7 @@
     "typescript-eslint": "8.74.0",
     "vite-plugin-checker": "1.1.0",
     "vitest": "5.1.2",
-    "vue-tsc": "3.4.0"
+    "vue-tsc": "3.4.1"
   },
   "engines": {
     "node": ">= 24",
