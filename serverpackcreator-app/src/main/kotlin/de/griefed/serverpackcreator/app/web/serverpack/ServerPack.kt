@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.serverpack
 
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import org.springframework.data.annotation.PersistenceCreator
+import org.springframework.data.mongodb.core.index.CompoundIndex
 import org.springframework.data.mongodb.core.mapping.DBRef
 import org.springframework.data.mongodb.core.mapping.Document
 import org.springframework.data.mongodb.core.mapping.FieldType
@@ -31,9 +32,11 @@ import java.util.*
 /**
  * A generated server pack: the archive, the modpack it came from, and the run configuration that produced it.
  * 
- * Two packs from one modpack differ only by their [runConfiguration], which is why that field is part of equality.
+ * Two packs from one modpack differ only by their [runConfiguration], which is why that field is part of equality. The
+ * `newestFirst` index serves `ServerPackService.ORDER`, which `ListOrderIndexTest` keeps it in step with.
  */
 @Document
+@CompoundIndex(name = "newestFirst", def = "{'dateCreated': -1, '_id': -1}")
 class ServerPack {
 
     /** The document id, assigned by MongoDB. `private set` so only Spring Data's persistence constructor fills it. */

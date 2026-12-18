@@ -702,6 +702,10 @@ too, never deprecated and never cut silently.
       `Access-Control-Expose-Headers`.
 
     Each is red when the tie-breaker of its order is removed, or the controller's `exposedHeaders` are.
+- **Every list is read through an index since A1-9 (Griefed's call D3, 2026-12-18):** `perf(web): every list route
+  reads its page through an index instead of sorting the collection`. Each route's filter and order is a
+  `@CompoundIndex` on its entity, created at startup by `DeclaredIndexCreator`. `ListOrderIndexTest` and `ListIndexIT`
+  pin it. A large `page` still skips that many index entries, which B42b's paging accepts.
 - **Not done, not required by this change:** the nginx example for rate-limiting `GET` requests.
 
 #### B42c — retention

@@ -1116,6 +1116,11 @@ Only three things remove any of it:
 - the nightly file cleanup, which deletes files no record names;
 - the optional reset (below), which wipes everything.
 
+Every list route reads its page through an index, so a page stays cheap to read as these records grow. ServerPackCreator
+creates its indexes once it has started, so the first start after an upgrade that adds one builds it over the records
+already there. MongoDB keeps serving meanwhile, and locks the collection only briefly, at the start and the end of the
+build; see MongoDB's [Index Builds on Populated Collections](https://www.mongodb.com/docs/manual/core/index-creation/).
+
 ## Resetting the Webservice
 
 A webservice open to everyone collects modpacks and server packs. With

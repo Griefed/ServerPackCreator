@@ -123,7 +123,9 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   `ProblemDetail`. The answer is a bare JSON array with `X-Total-Count` and a relative RFC 8288 `Link`, both listed in
   the controllers' `@CrossOrigin(exposedHeaders)`. Each list has a fixed order ending on the document's id
   (`ModPackService.ORDER` and its siblings; `DownloadRowMappingTest` holds every one to its document), so equal dates
-  cannot straddle a page boundary. A new list route takes the same parameters and answers through `Paging.answer`; its
+  cannot straddle a page boundary. Each route's filter and order is a `@CompoundIndex` on its entity, which
+  `DeclaredIndexCreator` creates at startup: `ListOrderIndexTest` holds the declarations to the orders, and `ListIndexIT`
+  asks MongoDB's planner for an index scan with no `SORT` stage. A new list route declares its index the same way. A new list route takes the same parameters and answers through `Paging.answer`; its
   service offers a paged method only. Counts per day (`/stats/downloads/*`, `/stats/creation/*`) still load their whole
   collection, which only counting in MongoDB would bound. They count through `AmountPerDate.perDay`, by ISO date in the
   JVM's default zone, which `TZ` or `-Duser.timezone` sets; nothing in the image sets it.
