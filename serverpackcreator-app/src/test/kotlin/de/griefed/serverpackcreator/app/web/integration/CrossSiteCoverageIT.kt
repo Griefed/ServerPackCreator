@@ -24,7 +24,6 @@ import de.griefed.serverpackcreator.app.web.WebService
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
@@ -40,8 +39,8 @@ import java.net.http.HttpResponse
 /**
  * Every route under `/api/` that takes a write refuses one sent from another site. The cross-site guard names its routes,
  * so this asks the application's own mappings which routes take a write, and fails for one the guard does not cover.
+ * It needs no database, the refusal coming before any, so it runs wherever the webservice starts.
  */
-@ExtendWith(EmbeddedMongoAvailable::class)
 @SpringBootTest(
     classes = [WebService::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -50,8 +49,7 @@ import java.net.http.HttpResponse
         "de.griefed.serverpackcreator.spring.schedules.files.cleanup=-",
         "de.griefed.serverpackcreator.spring.schedules.reset=-",
         "de.griefed.serverpackcreator.spring.schedules.versions.refresh=-",
-        EmbeddedMongoAvailable.VERSION_PROPERTY,
-        EmbeddedMongoAvailable.START_TIMEOUT_PROPERTY
+        "spring.autoconfigure.exclude=de.flapdoodle.embed.mongo.spring.autoconfigure.EmbeddedMongoAutoConfiguration"
     ]
 )
 internal class CrossSiteCoverageIT {

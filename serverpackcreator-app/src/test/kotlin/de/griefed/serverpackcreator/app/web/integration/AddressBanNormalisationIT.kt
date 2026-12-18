@@ -23,7 +23,6 @@ import de.griefed.serverpackcreator.app.web.WebService
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.context.SpringBootTest
 import java.net.URI
@@ -34,9 +33,9 @@ import java.net.http.HttpResponse
 /**
  * A blacklisted address is refused however a request spells an API path. The address ban reads the path the container
  * routes by, so this asks a real Tomcat whether a doubled slash, a dot segment and a parent segment reach the ban as the
- * API they reach as a route.
+ * API they reach as a route. It needs no database, since the blacklist answers from memory, so it runs wherever the
+ * webservice starts.
  */
-@ExtendWith(EmbeddedMongoAvailable::class)
 @SpringBootTest(
     classes = [WebService::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -46,8 +45,7 @@ import java.net.http.HttpResponse
         "de.griefed.serverpackcreator.spring.schedules.reset=-",
         "de.griefed.serverpackcreator.spring.schedules.versions.refresh=-",
         "de.griefed.serverpackcreator.spring.security.ip-blacklist=127.0.0.1,::1",
-        EmbeddedMongoAvailable.VERSION_PROPERTY,
-        EmbeddedMongoAvailable.START_TIMEOUT_PROPERTY
+        "spring.autoconfigure.exclude=de.flapdoodle.embed.mongo.spring.autoconfigure.EmbeddedMongoAutoConfiguration"
     ]
 )
 internal class AddressBanNormalisationIT {
