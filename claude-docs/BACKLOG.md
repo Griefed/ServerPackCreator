@@ -685,7 +685,13 @@ too, never deprecated and never cut silently.
   - `DownloadRowMappingTest.everyListOrderNamesFieldsTheDocumentHasAndEndsOnItsId`, red with the tie-breaker removed;
   - `ListPagingIT`, against the embedded MongoDB over real HTTP: 250 modpacks and 250 events with one shared date
     walked through `Link` with every row once, and the 400s as `ProblemDetail`s through the container's error forward.
-    It is red with the `next` link removed.
+    It is red with the `next` link removed. Since A1-12 it also walks:
+    - the server packs and the run configurations;
+    - both packs' download histories, a `@DBRef` query, and both whole histories;
+    - one list route per controller, asked with a cross-site `Origin`, which must name both headers in
+      `Access-Control-Expose-Headers`.
+
+    Each is red when the tie-breaker of its order is removed, or the controller's `exposedHeaders` are.
 - **Not done, not required by this change:** the nginx example for rate-limiting `GET` requests.
 
 #### B42c — retention

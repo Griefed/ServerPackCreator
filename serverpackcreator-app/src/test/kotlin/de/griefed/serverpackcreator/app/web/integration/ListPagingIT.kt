@@ -22,6 +22,10 @@ package de.griefed.serverpackcreator.app.web.integration
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.WebService
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
+import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
+import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
+import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
+import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.task.QueueEvent
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -34,6 +38,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -43,8 +48,8 @@ import java.util.Date
 /**
  * The list routes against a real MongoDB, over real HTTP: a collection larger than a page is walked page by page through
  * the `Link` header, every row arriving exactly once although the rows share their date, and the walk matching
- * `X-Total-Count`; and a page or size out of range or malformed is answered 400 through the container's own error forward,
- * as a `ProblemDetail`.
+ * `X-Total-Count`; every controller with a list route exposes both headers to a page served from elsewhere; and a page
+ * or size out of range or malformed is answered 400 through the container's own error forward, as a `ProblemDetail`.
  */
 @ExtendWith(EmbeddedMongoAvailable::class)
 @SpringBootTest(
@@ -75,10 +80,28 @@ internal class ListPagingIT {
     fun removeWhatWasInserted() {
         mongoTemplate.remove(Query(Criteria.where("name").regex("^paging-it-")), ModPack::class.java)
         mongoTemplate.remove(Query(Criteria.where("modPackId").`is`(EVENTS_OF)), QueueEvent::class.java)
+        mongoTemplate.remove(Query(Criteria.where("modpackId").`is`(SERVER_PACKS_OF)), ServerPack::class.java)
+        mongoTemplate.remove(Query(Criteria.where("minecraftVersion").`is`(RUN_CONFIGS_FOR)), RunConfiguration::class.java)
+        mongoTemplate.remove(Query(Criteria.where("downloadedAt").`is`(sameMoment)), ModPackDownload::class.java)
+        mongoTemplate.remove(Query(Criteria.where("downloadedAt").`is`(sameMoment)), ServerPackDownload::class.java)
     }
 
     private fun get(pathAndQuery: String): HttpResponse<String> =
         http.send(HttpRequest.newBuilder(URI("http://localhost:$port$pathAndQuery")).GET().build(), HttpResponse.BodyHandlers.ofString())
+
+    /** [pathAndQuery] asked by a page served from another site, as its `Origin` header says. */
+    private fun getAcrossSites(pathAndQuery: String): HttpResponse<String> = http.send(
+        HttpRequest.newBuilder(URI("http://localhost:$port$pathAndQuery")).header("Origin", "http://elsewhere.example").GET().build(),
+        HttpResponse.BodyHandlers.ofString()
+    )
+
+    /** Asserts that walking [path] yields every row of the collection once, [inserted] among them. */
+    private fun assertWalkedWhole(path: String, inserted: List<String>) {
+        val (ids, total) = walk(path, 100)
+        assertEquals(total, ids.size.toLong(), "$path: the pages held ${ids.size} rows, the total said $total")
+        assertEquals(ids.size, ids.toSet().size, "$path: a row appeared on two pages")
+        assertTrue(ids.containsAll(inserted), "$path: a row never appeared")
+    }
 
     /** Follows `rel="next"` from [path]'s first page to its last, returning every row's id and the total the pages named. */
     private fun walk(path: String, size: Int): Pair<List<String>, Long> {
@@ -115,6 +138,68 @@ internal class ListPagingIT {
     }
 
     @Test
+    fun serverPacksAndRunConfigurationsAreWalkedTheSameWay() {
+        val serverPacks = (0 until 250).map {
+            mongoTemplate.insert(ServerPack(0, null, null, null, null, SERVER_PACKS_OF).apply { dateCreated = sameMoment }).id!!
+        }
+        val runConfigurations = (0 until 250).map {
+            mongoTemplate.insert(RunConfiguration(RUN_CONFIGS_FOR, "Forge", "47.2.0", mutableListOf(), mutableListOf(), mutableListOf())).id!!
+        }
+
+        assertWalkedWhole("/api/v2/serverpacks/all", serverPacks)
+        assertWalkedWhole("/api/v2/runconfigs/all", runConfigurations)
+    }
+
+    /**
+     * A pack's download history is a query on a `@DBRef`, and its downloads of one moment are told apart by their id alone,
+     * so a walk of it must still yield each download once. The whole history is walked as well.
+     */
+    @Test
+    fun theDownloadHistoriesAreWalkedTheSameWay() {
+        val modPack = mongoTemplate.insert(ModPack().apply { name = "paging-it-downloaded" })
+        val serverPack = mongoTemplate.insert(ServerPack(0, null, null, null, null, SERVER_PACKS_OF))
+        val modPackDownloads = (0 until 250).map { mongoTemplate.insert(ModPackDownload(modPack)).id!! }
+        val serverPackDownloads = (0 until 250).map { mongoTemplate.insert(ServerPackDownload(serverPack)).id!! }
+        val atTheSameMoment = Update().set("downloadedAt", sameMoment)
+        mongoTemplate.updateMulti(Query(Criteria.where("id").`in`(modPackDownloads)), atTheSameMoment, ModPackDownload::class.java)
+        mongoTemplate.updateMulti(Query(Criteria.where("id").`in`(serverPackDownloads)), atTheSameMoment, ServerPackDownload::class.java)
+
+        for ((path, inserted) in listOf(
+            "/api/v2/stats/downloads/modpacks/${modPack.id}" to modPackDownloads,
+            "/api/v2/stats/downloads/serverpacks/${serverPack.id}" to serverPackDownloads
+        )) {
+            val (ids, total) = walk(path, 100)
+            assertEquals(250L, total, path)
+            assertEquals(250, ids.size, "$path: a row appeared twice")
+            assertEquals(inserted.toSet(), ids.toSet(), path)
+        }
+        assertWalkedWhole("/api/v2/stats/downloads/modpacks/history", modPackDownloads)
+        assertWalkedWhole("/api/v2/stats/downloads/serverpacks/history", serverPackDownloads)
+    }
+
+    /**
+     * A browser hides from a page served elsewhere every header the answer does not name in
+     * `Access-Control-Expose-Headers`, so each controller with a list route names both paging headers.
+     */
+    @Test
+    fun everyListRouteExposesItsPagingHeadersAcrossSites() {
+        for (path in listOf(
+            "/api/v2/modpacks/all",
+            "/api/v2/serverpacks/all",
+            "/api/v2/runconfigs/all",
+            "/api/v2/stats/downloads/modpacks/history",
+            "/api/v2/events/all"
+        )) {
+            val answer = getAcrossSites("$path?page=0&size=1")
+            assertEquals(200, answer.statusCode(), path)
+            assertEquals("*", answer.headers().firstValue("Access-Control-Allow-Origin").orElse(""), path)
+            val exposed = answer.headers().allValues("Access-Control-Expose-Headers")
+                .flatMap { it.split(",") }.map { it.trim().lowercase() }
+            assertTrue(exposed.containsAll(listOf("x-total-count", "link")), "$path exposes $exposed")
+        }
+    }
+
+    @Test
     fun aFilteredListIsWalkedTheSameWay() {
         repeat(250) { index ->
             mongoTemplate.insert(QueueEvent().apply { modPackId = EVENTS_OF; message = "event $index"; timestamp = sameMoment })
@@ -141,5 +226,7 @@ internal class ListPagingIT {
 
     private companion object {
         const val EVENTS_OF = "pagingitmodpack"
+        const val SERVER_PACKS_OF = "paging-it-modpack"
+        const val RUN_CONFIGS_FOR = "paging-it"
     }
 }
