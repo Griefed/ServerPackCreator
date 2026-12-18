@@ -25,6 +25,7 @@ export default {
     statusUnknown: 'The upload arrived, but this page lost track of it, and the server may still be storing it. ' +
       'Check the modpack list before you upload it again.',
     unreported: 'The upload has ended, but this page could not show its result ({reason}). ' +
-      'Check the modpack list before you upload it again.'
+      'Check the modpack list before you upload it again.',
+    unreportedRefused: 'The upload was not accepted, but this page could not show why ({reason}). Nothing was stored.'
   }
 }

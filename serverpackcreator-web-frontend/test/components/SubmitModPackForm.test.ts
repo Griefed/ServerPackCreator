@@ -372,12 +372,6 @@ describe('SubmitModPackForm', () => {
     }
   })
 
-  /** Submits upload [uploadId] and leaves its first status poll pending; resolve it by calling the returned function. */
-  /**
-   * The upload has ended stored, and reporting it fails: here its own notification throws, standing in for any error in
-   * that report. The page has to say so, without calling the upload failed, and free the form; otherwise the error is an
-   * unhandled rejection and the form waits for an upload that is long over.
-   */
   /** Submits an upload that ends stored as upload [uploadId], the first time its status is asked. */
   async function submitStored(uploadId: string) {
     const { modpacks } = await import('@/boot/axios')
@@ -391,6 +385,11 @@ describe('SubmitModPackForm', () => {
     return { wrapper, notify, polls }
   }
 
+  /**
+   * The upload has ended stored, and reporting it fails: here its own notification throws, standing in for any error in
+   * that report. The page has to say so, without calling the upload failed, and free the form; otherwise the error is an
+   * unhandled rejection and the form waits for an upload that is long over.
+   */
   it('reports a stored upload whose own report fails, and frees the form instead of waiting on it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -418,6 +417,40 @@ describe('SubmitModPackForm', () => {
   })
 
   /**
+   * The upload has ended refused, and reporting it fails. The page says it was not accepted and that nothing was stored,
+   * rather than sending the user to look for it in the modpack list.
+   */
+  it('reports a refused upload whose own report fails without sending the user to the modpack list', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted('u-11'))
+    vi.mocked(modpacks.get).mockImplementation((url?: string) => Promise.resolve({
+      data: url === 'upload/u-11'
+        ? {
+            uploadId: 'u-11', state: 'REFUSED', answer: {
+              message: 'Modpack already exists.', success: false, modPackId: 'mp-1', runConfigId: null, serverPackId: null,
+              status: 'ERROR'
+            }
+          }
+        : url === 'upload/allowance' ? fullAllowance : []
+    }))
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+    notify.mockImplementationOnce(() => {
+      throw new TypeError('the notification could not be shown')
+    })
+
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    const messages = notify.mock.calls.map(([options]) => String((options as { message?: unknown }).message))
+    expect(messages.slice(1), 'the failed report was not told to the user').toEqual(
+      [expect.stringContaining('Nothing was stored')]
+    )
+    expect(messages.join(' '), 'a refused upload was looked for in the modpack list').not.toContain('modpack list')
+    expect(wrapper.vm.uploading, 'the form still waits for the upload').toBe(false)
+  })
+
+  /**
    * Not even the notification saying so can be shown: the form is freed all the same, and the failure goes to the
    * console, the one place left, instead of becoming an unhandled rejection.
    */
@@ -441,6 +474,7 @@ describe('SubmitModPackForm', () => {
     }
   })
 
+  /** Submits upload [uploadId] and leaves its first status poll pending; resolve it by calling the returned function. */
   async function submitWithPendingPoll(uploadId: string) {
     const { modpacks } = await import('@/boot/axios')
     vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted(uploadId))

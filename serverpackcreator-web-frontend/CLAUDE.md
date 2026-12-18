@@ -74,8 +74,9 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   server forgot or lost the upload and is reported as one to send again. Any other failed poll is retried at the same
   interval, and five in a row say the state is unknown: a poll that fails never reports the upload as failed, because
   the server goes on to store it. An error while reporting the ended upload is caught: the page frees the form, which
-  would otherwise wait for good, then says the upload has ended but its result could not be shown
-  (`upload.unreported`); when not even that notification can be shown, the console says so.
+  would otherwise wait for good, then says the upload has ended but its result could not be shown: `upload.unreported`
+  for a stored upload, and `upload.unreportedRefused` for a refused one, which stored nothing and so is not sent to the
+  modpack list. When not even that notification can be shown, the console says so.
 - **The list routes answer 100 rows at a time, and the SPA walks the pages.** `utils/pages.everyPage` asks for each page
   until `X-Total-Count` is reached or a page comes back short, and keeps a row once that a newer one pushed onto the
   next page. Without a readable total (a proxy may strip it), a full page goes on to the next. A page that adds no row,
