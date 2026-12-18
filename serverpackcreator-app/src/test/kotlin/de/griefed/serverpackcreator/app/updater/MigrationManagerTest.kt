@@ -630,6 +630,17 @@ internal class MigrationManagerTest {
      */
     @Test
     fun upgradingToTenZeroZeroKeepsThePluginsLoggerWhenMovingTheRollingFails(@TempDir home: File) {
+        assertARollingStepThatFailsLeavesThePluginsLogger(home) { throw IllegalStateException("the rolling step broke") }
+    }
+
+    /** A stack overflow, which a pathological file can drive regular expressions into, is handled the same way. */
+    @Test
+    fun upgradingToTenZeroZeroKeepsThePluginsLoggerWhenTheRollingStepOverflows(@TempDir home: File) {
+        assertARollingStepThatFailsLeavesThePluginsLogger(home) { throw StackOverflowError() }
+    }
+
+    /** Runs the 10.0.0 migration in [home] on the 6.0.0 file, its plugin logger still `AddonsLogger`, with [rollingStep]. */
+    private fun assertARollingStepThatFailsLeavesThePluginsLogger(home: File, rollingStep: (String) -> LogRollingMigration.Outcome) {
         val beforePluginsLogger = shippedFixture("log4j2-6.0.0.xml")
             .replace("""<Logger name="PluginsLogger" level""", """<Logger name="AddonsLogger" level""")
         val file = File(home, "log4j2.xml").apply { writeText(beforePluginsLogger) }
@@ -638,7 +649,7 @@ internal class MigrationManagerTest {
         every { apiProperties.apiVersion } returns "10.0.0"
         justRun { apiProperties.setOldVersion(any()) }
         every { apiProperties.homeDirectory } returns home
-        val manager = MigrationManager(apiProperties, tomlParser) { throw IllegalStateException("the rolling step broke") }
+        val manager = MigrationManager(apiProperties, tomlParser, rollingStep)
 
         manager.migrate()
 
