@@ -9044,3 +9044,35 @@ Each finding's outcome is in `ANALYSIS-AUDIT.md`, "2026-12-19 — resolution of 
 - **`refactor(web): drop the unused imports DownloadStatsService still carried` changes no test.**
 - **No new `!!`.** The pass's Kotlin adds none, and the controller's captured pack is a local `var`, read once after
   `admit` returns.
+
+# 2026-12-19 — resolution of the pass-3 convention findings
+
+Each finding's outcome is in `ANALYSIS-AUDIT.md`, "2026-12-19 — resolution of A3-1 to A3-5 (pass 3)". On conventions:
+- **Two goals are split, because amending was ruled out. Griefed may fold each before pushing.**
+  - A3-1 is two commits: `fix(frontend): one page of rows already seen does not end the walk, two in a row do`, whose
+    message claims what the second disproves, and `fix(frontend): the page walk ends at pages that repeat the page
+    before, not at pages of rows already read`.
+  - One paragraph's line length is three commits:
+    - `docs: name the size limit's exception to the error-line rule, and correct the timer record again`;
+    - `docs(web): rewrap the error-line rule in ScanOutcome.of's doc to the line limit`;
+    - `docs(web): reflow the whole verdict-rule paragraph of ScanOutcome.of's doc to the line limit`, whose claim about
+      the file is false; `ANALYSIS-AUDIT.md` corrects it.
+- **`fix(web): a generation that ends without linking its pack logs a deletion only when it made one` is a `fix:`,**
+  since the log stated a deletion that had not happened. It changes no test, and no test captures that log.
+- **No new `!!`.** The pass's Kotlin adds none.
+- **Pass 4's one commit, `docs(frontend): the page walk's doc says a row deleted during the walk can be missed until the
+  next load`, changes comments and notes only.**
+- **Line length, measured by characters with Markdown table rows left out, re-runs as below.** Do not count with `awk`:
+  in a C locale its `length` counts bytes, so a line holding `→` or `—` reads as long too early.
+
+  ```
+  git diff -U0 <range> -- '*.kt' '*.kts' '*.ts' '*.vue' '*.md' '*.properties' '*.xml' '*.yml' '*.yaml' | python3 -c \
+    "import sys; print(sum(1 for l in sys.stdin.buffer.read().decode().splitlines() if l.startswith('+') and not
+    l.startswith('+++ ') and len(l) - 1 > 120 and not l[1:].lstrip().startswith('|')))"
+  git ls-tree -r --name-only <rev> | grep -E '^serverpackcreator-[a-z-]+/src/main/kotlin/.*\.kt$' | while read -r f; do
+    git show "<rev>:$f"; echo; done | python3 -c "import sys; print(sum(1 for l in
+    sys.stdin.buffer.read().decode().splitlines() if len(l) > 120 and not l.lstrip().startswith('|')))"
+  ```
+
+  The second pattern names main Kotlin. Use `src/test/kotlin` for test Kotlin, and
+  `^serverpackcreator-web-frontend/(src|test)/.*\.(ts|vue)$` for the frontend.

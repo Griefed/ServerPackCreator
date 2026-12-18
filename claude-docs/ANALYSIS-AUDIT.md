@@ -4433,3 +4433,90 @@ found two items in the frontend and the records, and three minor notes meet the 
   - The old-log test relies on log4j waiting for its asynchronous `Delete` at stop, which it does.
   - `aLevelWithoutAFinishedScanSaysSo` tests the guard in `CapacityLevel.of`, where `run` reaches it.
   - Two notes lines were over 120 columns; they are rewrapped with the fixes.
+
+# 2026-12-19 — resolution of A3-1 to A3-5 (pass 3)
+
+Applied on `claude-audit-a3`, from local `develop` at `docs: record the resolution of the pass-2 audit and its
+validation`. A3-1 was red first, and its commits quote the red and the mutations. A3-3 removes an assertion that held by
+construction. A3-2, A3-4 and A3-5 change wording only and carry no test.
+
+**Validation.** The full offline gate (`./gradlew --offline --rerun-tasks --continue build -x
+:serverpackcreator-web-frontend:build`) was green at `fix(frontend): the page walk ends at pages that repeat the page
+before, not at pages of rows already read`: 132 tasks, no failures. Every test-result file was written by that run.
+- **Tests:** `-api` 631, `-app` 738, `-clientside` 753, `-grinder` 587, the plugins 3, 95, 17 and 117, and `buildSrc`
+  31.
+- **Skips:** `-app` 4, only the clamd ITs; `-grinder` 27; `servertest` 1.
+- **Compiler warnings:** main sources 32, the base's 30 in scope plus `plugin-servertest`'s two. Test sources: none.
+- **Manifests:** as before, the test JVMs asked the upstream manifest hosts, and the shared test home's manifests were
+  refreshed. One burst of 36 attempts in `:serverpackcreator-api:test` could not connect. It was logged as warnings and
+  failed no test.
+- **Frontend:** Vitest (22 files, 129 tests), `npm run type-check` and `npm run lint` passed with the installed tooling
+  after the last frontend change, `docs(frontend): the page walk's doc says a row deleted during the walk can be missed
+  until the next load`.
+- **After the gate,** the commits change comments and documents only.
+
+| Id | Severity | Classification | Outcome | Commit | Tests |
+|---|---|---|---|---|---|
+| A3-1 | LOW | real defect | fixed in two steps, the first not enough | `fix(frontend): one page of rows already seen does not end the walk, two in a row do`, then `fix(frontend): the page walk ends at pages that repeat the page before, not at pages of rows already read` | `walks on past one page that repeats the page before, as a burst of exactly one page of new rows makes`; `walks on past pages of rows already read, as a burst of several pages of new rows pushes them along` |
+| A3-2 | LOW | false statement | fixed | `docs: name the size limit's exception to the error-line rule, and correct the timer record again` | none |
+| A3-3 | LOW | test that cannot fail | fixed | `test(api): drop the logging probe's node assertion that could not fail` | `ShippedLogRollingTest`, all seven pass |
+| A3-4 | LOW | real defect, an inaccurate log | fixed | `fix(web): a generation that ends without linking its pack logs a deletion only when it made one` | none, since no test captures the queue's log |
+| A3-5 | LOW | imprecise documentation | fixed, same commit | as A3-2 | none |
+
+**A3-1's remedy, as the pass-3 analysis proposed it, was not enough.**
+- Ending at two pages in a row that add no row only moved the limit. A burst of new rows makes as many such pages as it
+  has pages, once the walk has read that many. 200 new rows arriving after pages 0 and 1 of 250 still lost rows 200 to
+  249.
+- The second step ends at two pages in a row that each hold exactly the rows of the page before. A server that ignores
+  the page repeats every page. A correct one repeats a page only when the rows ahead of it grow by exactly one page
+  between two requests.
+- The case left is two such one-page bursts back to back, which ends a correct server's walk early. The doc, the
+  frontend notes and the tests say so.
+
+**Corrections to pass 3.** Commit messages are not amended here, so this record corrects two:
+- `fix(frontend): one page of rows already seen does not end the walk, two in a row do` says two pages in a row that add
+  no row are a server that ignores the page. A burst of two pages of new rows makes them as well, as above.
+- `docs(web): reflow the whole verdict-rule paragraph of ScanOutcome.of's doc to the line limit` says no line of
+  `ScanOutcome.kt` exceeds the limit. Nine do, and two of them are code. The claim holds for the reflowed paragraph
+  only.
+  - Six come from 2026-12-14's clamd commits: `fix(web): a clamd verdict cut off before its end is refused, even under
+    fail-open`, `fix(web): a size-limit answer cut off by a reset still refuses the upload as not scannable` and
+    `improv(web): an unexpected clamd reply is logged escaped and capped, with its length`.
+  - Three come from pass 1's `fix(web): fail-open no longer stores an upload whose clamd reply may be a verdict`.
+
+**Line length is accepted as the codebase's practice, and enforcing it is Griefed's decision.**
+- `.editorconfig` sets `max_line_length = 120` for every file but PowerShell's, which it sets to 115.
+- No Gradle task checks it, and neither does Qodana's scan in CI. With today's profile and linter, that scan reached
+  zero findings at `ci(qodana): the scan starts reading what it reports on, and reaches zero`. The tree then held 753
+  lines over 120 in main Kotlin.
+- `origin/develop` holds 807 lines over it in main Kotlin, 558 in test Kotlin and 30 in the frontend's sources.
+- The loop's own commits added 185 in pass 1, 43 in pass 2 and 9 in pass 3, across all text sources.
+- These count characters and leave out Markdown table rows. `REFACTOR-AUDIT.md`, pass 3, has the commands.
+- Three commits of pass 3 rewrapped one paragraph of `ScanOutcome.kt`. That was churn on a style point the bar does
+  not cover.
+
+The options are to leave it, as the codebase does; to make one `style:` commit over the loop's own lines; or to enforce
+the limit with a check, after fixing or baselining the lines already over it.
+
+# 2026-12-19 — analysis of `86a52cf92..a294db6cd` (the pass-3 remediation), pass 4, and its resolution
+
+One read-only reviewer covered pass 3's commits and the drafts of these records, against the same bar. It found nothing
+actionable in the code or the tests. It traced the new walk against bursts of 100, 150, 200 and 300 rows: every row is
+read, and the only early end is the documented one.
+- **A4-1, LOW false statement, in the drafts.** The pass-3 resolution said each fix was red first or given teeth by a
+  mutation. Only A3-1's was. Corrected before the records were committed.
+- **A4-2, LOW false statement, in the drafts.** `.editorconfig` sets 120 for every file but PowerShell's, which it sets
+  to 115. Corrected before commit. Whether Qodana checks line length was open in the review. It does not, as the pass-3
+  resolution now shows.
+- **The walk misses a row deleted from the pages already read during it.**
+  - Paging by offset moves one row of the next page onto those pages.
+  - The doc said "every row", and the notes "as they always did". The gap is there since `breaking(web): every list
+    route answers one page of at most 100 rows, with its total and links`.
+  - `docs(frontend): the page walk's doc says a row deleted during the walk can be missed until the next load` states
+    it now.
+  - Paging by key would close it, but it would change the list routes' parameters, so it is not done.
+- **Accepted, with reasons:**
+  - No test pins the case left, two one-page bursts back to back. A test asserting that early end would hold a known
+    limit as if it were wanted. The doc, the notes and this record state it.
+  - `ShippedLogRollingTest`'s node check also passes when the child takes the node from the environment variable it
+    inherits. It still fails when the child ignores the node, which is what it guards.

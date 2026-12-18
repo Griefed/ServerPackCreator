@@ -6218,3 +6218,24 @@ The remediation, in the advisor's order:
 
 The full offline gate was green, and the one test-source warning it found was removed. Numbers are in
 `ANALYSIS-AUDIT.md`.
+
+## 2026-12-19 — pass 3 of the analyze/audit loop, and its remediation (`claude-audit-a3`)
+
+`docs: record the pass-3 analysis of the pass-2 remediation` recorded five LOW findings over `e9682034b..develop`, pass
+2's 18 commits, from two read-only reviewers against the same bar.
+- **A3-1, the page walk ending early on a correct server, took two steps.** Two pages in a row that add no row still
+  ended the walk after a burst of two pages of new rows. The walk now ends at two pages in a row that each repeat the
+  page before. Only two one-page bursts back to back end a correct server's walk early.
+- **A3-2 to A3-5:** the timer record, a test assertion that could not fail, a log line that claimed a deletion, and the
+  error-line rule's size-limit exception.
+- **Line length took three commits for one paragraph, and the last one's message is wrong about the file.** The limit
+  lives in `.editorconfig` alone, and the codebase does not hold to it. Whether to hold to it is Griefed's decision. The
+  counts are in `ANALYSIS-AUDIT.md`.
+
+The full offline gate was green at the last code change, and the frontend checks passed after the last frontend change.
+Pass 4 then reviewed pass 3's commits:
+- its two findings were false statements in these records' drafts, corrected before they were committed;
+- one of its notes became `docs(frontend): the page walk's doc says a row deleted during the walk can be missed until
+  the next load`.
+
+The numbers are in `ANALYSIS-AUDIT.md`.
