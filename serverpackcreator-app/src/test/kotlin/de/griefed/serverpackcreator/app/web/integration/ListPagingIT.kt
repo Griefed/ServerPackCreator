@@ -86,6 +86,9 @@ internal class ListPagingIT {
         mongoTemplate.remove(Query(Criteria.where("downloadedAt").`is`(sameMoment)), ServerPackDownload::class.java)
     }
 
+    /** The [id] MongoDB assigned a document it stored, which it always does. */
+    private fun storedId(id: String?): String = requireNotNull(id) { "MongoDB stored a document without assigning an id" }
+
     private fun get(pathAndQuery: String): HttpResponse<String> =
         http.send(HttpRequest.newBuilder(URI("http://localhost:$port$pathAndQuery")).GET().build(), HttpResponse.BodyHandlers.ofString())
 
@@ -127,7 +130,7 @@ internal class ListPagingIT {
     @Test
     fun aCollectionLargerThanAPageIsWalkedWholeAndEveryRowArrivesOnce() {
         val inserted = (0 until 250).map { index ->
-            mongoTemplate.insert(ModPack().apply { name = "paging-it-$index"; dateCreated = sameMoment }).id!!
+            storedId(mongoTemplate.insert(ModPack().apply { name = "paging-it-$index"; dateCreated = sameMoment }).id)
         }
 
         val (ids, total) = walk("/api/v2/modpacks/all", 100)
@@ -140,10 +143,10 @@ internal class ListPagingIT {
     @Test
     fun serverPacksAndRunConfigurationsAreWalkedTheSameWay() {
         val serverPacks = (0 until 250).map {
-            mongoTemplate.insert(ServerPack(0, null, null, null, null, SERVER_PACKS_OF).apply { dateCreated = sameMoment }).id!!
+            storedId(mongoTemplate.insert(ServerPack(0, null, null, null, null, SERVER_PACKS_OF).apply { dateCreated = sameMoment }).id)
         }
         val runConfigurations = (0 until 250).map {
-            mongoTemplate.insert(RunConfiguration(RUN_CONFIGS_FOR, "Forge", "47.2.0", mutableListOf(), mutableListOf(), mutableListOf())).id!!
+            storedId(mongoTemplate.insert(RunConfiguration(RUN_CONFIGS_FOR, "Forge", "47.2.0", mutableListOf(), mutableListOf(), mutableListOf())).id)
         }
 
         assertWalkedWhole("/api/v2/serverpacks/all", serverPacks)
@@ -158,8 +161,8 @@ internal class ListPagingIT {
     fun theDownloadHistoriesAreWalkedTheSameWay() {
         val modPack = mongoTemplate.insert(ModPack().apply { name = "paging-it-downloaded" })
         val serverPack = mongoTemplate.insert(ServerPack(0, null, null, null, null, SERVER_PACKS_OF))
-        val modPackDownloads = (0 until 250).map { mongoTemplate.insert(ModPackDownload(modPack)).id!! }
-        val serverPackDownloads = (0 until 250).map { mongoTemplate.insert(ServerPackDownload(serverPack)).id!! }
+        val modPackDownloads = (0 until 250).map { storedId(mongoTemplate.insert(ModPackDownload(modPack)).id) }
+        val serverPackDownloads = (0 until 250).map { storedId(mongoTemplate.insert(ServerPackDownload(serverPack)).id) }
         val atTheSameMoment = Update().set("downloadedAt", sameMoment)
         mongoTemplate.updateMulti(Query(Criteria.where("id").`in`(modPackDownloads)), atTheSameMoment, ModPackDownload::class.java)
         mongoTemplate.updateMulti(Query(Criteria.where("id").`in`(serverPackDownloads)), atTheSameMoment, ServerPackDownload::class.java)
