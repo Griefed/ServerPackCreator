@@ -733,6 +733,10 @@ too, never deprecated and never cut silently.
     that remove any: the two nightly cleanups and the optional reset.
   - The analysis, the proposal with its durations, and its risks above stay as they are, for a deliberate revisit.
   - **Pick it up when** an operator asks for automatic retention, or storage growth outpaces the reset as a remedy.
+- **The cleanup's `ERROR` rule, decided by Griefed on 2026-12-18 (A1-3a, D1).** An `ERROR` modpack is deleted only while
+  it holds no server pack: `fix(web): a failed regeneration no longer gets an upload with server packs deleted
+  overnight`. The status itself stays the last build's. Leaving it alone after a failed regeneration was the
+  alternative offered and not chosen.
 - **B42c-2, the logs roll by size and their archives are deleted by age (option c):**
   `fix(api): the logs roll at 50 MB as well as at a start, and archives older than 30 days are deleted`.
   - Both appenders in the shipped `log4j2.xml` roll at every start (as before) and at **50 MB**, into archives named

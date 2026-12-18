@@ -1110,8 +1110,9 @@ them, their run configurations, the history of the generation queue, and the rec
 age-based cleanup of any of them and promises no retention period. Keeping them bounded is up to you as the operator.
 
 Only three things remove any of it:
-- the nightly database cleanup, which deletes a modpack whose build failed or whose archive is gone, and a server pack
-  whose archive is gone;
+- the nightly database cleanup, which deletes a modpack whose archive is gone, or whose build failed while it holds no
+  server pack, and a server pack whose archive is gone. A modpack with server packs survives a failed regeneration, which
+  anyone may request;
 - the nightly file cleanup, which deletes files no record names;
 - the optional reset (below), which wipes everything.
 
