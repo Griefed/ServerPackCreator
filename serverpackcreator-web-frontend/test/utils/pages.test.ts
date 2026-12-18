@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AxiosInstance } from 'axios'
-import { everyPage, PAGE_SIZE } from '@/utils/pages'
+import { everyPage, MAX_PAGES_WITHOUT_TOTAL, PAGE_SIZE } from '@/utils/pages'
 
 /** An API whose list route holds [total] rows and answers one page as the server does, with the total in a header. */
 function apiWith(total: number, rowAt: (index: number) => { id: string } = index => ({ id: 'row' + index })) {
@@ -39,6 +39,46 @@ describe('everyPage', () => {
 
     expect(rows).toHaveLength(150)
     expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  /** A server that pages as it should but whose total does not reach the page, stripped by a proxy say. */
+  function pagingWithoutTotal(total: number, header?: string) {
+    const get = vi.fn((_path: string, config?: { params?: { page?: number, size?: number } }) => {
+      const page = config?.params?.page ?? 0
+      const rows = Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, total - page * PAGE_SIZE)) }, (_, i) => ({ id: 'row' + (page * PAGE_SIZE + i) }))
+      return Promise.resolve({ data: rows, headers: header === undefined ? {} : { 'x-total-count': header } })
+    })
+    return { api: { get } as unknown as AxiosInstance, get }
+  }
+
+  it('walks on without a total until a page comes back short', async () => {
+    const { api, get } = pagingWithoutTotal(250)
+
+    expect(await everyPage(api, 'all')).toHaveLength(250)
+    expect(get).toHaveBeenCalledTimes(3)
+  })
+
+  it('reads an empty or unreadable total as no total', async () => {
+    for (const header of ['', ' ', 'many']) {
+      const { api } = pagingWithoutTotal(250, header)
+
+      expect(await everyPage(api, 'all'), `header '${header}'`).toHaveLength(250)
+    }
+  })
+
+  it('ends a walk without a total once a page adds no row, as a server that ignores the page answers', async () => {
+    const get = vi.fn(() => Promise.resolve({ data: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'row' + i })), headers: {} }))
+
+    expect(await everyPage({ get } as unknown as AxiosInstance, 'all')).toHaveLength(PAGE_SIZE)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('fails rather than answer part of a list that runs past the page limit without a total', async () => {
+    let next = 0
+    const get = vi.fn(() => Promise.resolve({ data: Array.from({ length: PAGE_SIZE }, () => ({ id: 'row' + next++ })), headers: {} }))
+
+    await expect(everyPage({ get } as unknown as AxiosInstance, 'all')).rejects.toThrow(String(MAX_PAGES_WITHOUT_TOTAL))
+    expect(get).toHaveBeenCalledTimes(MAX_PAGES_WITHOUT_TOTAL)
   })
 
   it('keeps a row once that a newer one pushed onto the next page while the pages were walked', async () => {

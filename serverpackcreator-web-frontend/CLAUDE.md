@@ -76,12 +76,15 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   the server goes on to store it. An error while reporting the ended upload is caught: the page frees the form, which
   would otherwise wait for good, then says the upload has ended but its result could not be shown
   (`upload.unreported`); when not even that notification can be shown, the console says so.
-- **The list routes answer 100 rows at a time, and the SPA walks the pages.** `utils/pages.everyPage` asks for each
-  page until `X-Total-Count` is reached or a page comes back short, and keeps a row once that a newer one pushed onto the
-  next page. The modpack and history tables and the upload form's two selectors load through it, so they hold every row
-  as they always did and sort and search across all of them. Server-side pagination (`QTable`'s `@request` with
-  `rowsNumber` from `X-Total-Count`) is the next step for large instances, but it confines sorting and the search box to
-  one page unless the API learns server-side sort and search.
+- **The list routes answer 100 rows at a time, and the SPA walks the pages.** `utils/pages.everyPage` asks for each page
+  until `X-Total-Count` is reached or a page comes back short, and keeps a row once that a newer one pushed onto the
+  next page. Without a readable total (a proxy may strip it), a full page goes on to the next. A page that adds no row,
+  or an answer longer than a page, ends the walk; it fails past `MAX_PAGES_WITHOUT_TOTAL` pages rather than answer part
+  of a list. The "adds no row" end relies on rows carrying an `id`, which every walked list's rows do. The modpack and
+  history tables and the upload form's two selectors load through it, so they hold every row as they always did and sort
+  and search across all of them. Server-side pagination (`QTable`'s `@request` with `rowsNumber` from `X-Total-Count`)
+  is the next step for large instances, but it confines sorting and the search box to one page unless the API learns
+  server-side sort and search.
 - **Neither does the upload allowance.** `upload-allowance-store` asks the allowance route when the upload form opens,
   after every upload and after every failure but a 429, whose `retryAfterSeconds` it takes from the body;
   `UploadAllowanceNotice` asks again only once `availableAt` has come. A failure to ask offers the upload, because the
