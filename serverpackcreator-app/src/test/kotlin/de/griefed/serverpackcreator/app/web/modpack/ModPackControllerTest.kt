@@ -311,6 +311,8 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.status().isBadRequest)
             .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("GENERATED"))
             .andExpect(MockMvcResultMatchers.jsonPath("$.serverPackId").value("builtMeanwhile"))
+        // Once for the request and once for the check: the answer names the pack the check found, read no third time.
+        verify(exactly = 2) { modpackService.getModpack("modpack1") }
     }
 
     /** A request the queue turns away because maintenance paused it is refused as maintenance, not reported as queued. */

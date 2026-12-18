@@ -210,7 +210,12 @@ class ModPackController @Autowired constructor(
         if (serverpack != null) {
             return alreadyExists(modPackID, runConfiguration.id, serverpack.id)
         }
-        return when (taskExecutionServiceImpl.admit(taskDetail) { task -> builtPackOf(task) != null }) {
+        // The check runs inside admit, on this thread, so the pack it finds is the one the answer names.
+        var builtMeanwhile: ServerPack? = null
+        val admission = taskExecutionServiceImpl.admit(taskDetail) { task ->
+            builtPackOf(task).also { found -> builtMeanwhile = found } != null
+        }
+        return when (admission) {
             QueueAdmission.QUEUED -> ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
                 .body(
                     ZipResponse(
@@ -238,7 +243,7 @@ class ModPackController @Autowired constructor(
 
             QueueAdmission.PAUSED -> MaintenanceRefusal.entity()
 
-            QueueAdmission.ALREADY_BUILT -> alreadyExists(modPackID, runConfiguration.id, builtPackOf(taskDetail)?.id)
+            QueueAdmission.ALREADY_BUILT -> alreadyExists(modPackID, runConfiguration.id, builtMeanwhile?.id)
 
             QueueAdmission.FULL -> ResponseEntity.status(GenerationLimitRefusal.UNAVAILABLE_STATUS)
                 .header(HttpHeaders.RETRY_AFTER, GenerationLimitRefusal.RETRY_AFTER_SECONDS.toString())
