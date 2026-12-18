@@ -719,4 +719,67 @@ class TaskExecutionServiceImplTest {
         Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the failed admission still holds its build")
         release.countDown()
     }
+
+    /**
+     * A generation whose task is cancelled at [stage], after its server pack is stored. Answers the queue, the statuses the
+     * progress writes carried as they were made (a `ModPack` is one mutable object, so a matcher would read its later
+     * status), and a latch released by the write that links the pack.
+     */
+    private fun generationCancelledWhile(stage: String): Triple<TaskExecutionServiceImpl, List<ModPackStatus?>, CountDownLatch> {
+        val pack = ModPack().apply {
+            assignEntityId(this, "cancelledPack")
+            fileID = "cancelledPack"
+            status = ModPackStatus.CHECKED
+        }
+        val built = tempDir.resolve("cancelledPack_server_pack").createDirectories()
+        val zip = tempDir.resolve("cancelledPack_server_pack.zip").apply { writeText("zip") }
+        val extracted = tempDir.resolve("cancelledPack").createDirectories()
+        val task = task(pack).apply { packConfig = PackConfig().apply { modpackDir = extracted.toString() } }
+        every { serverPackHandler.run(any()) } returns
+                ServerPackGeneration(built.toFile(), emptyList(), Optional.of(zip.toFile()), PackConfig(), emptyList())
+        every { serverPackService.storeServerPackFile(any()) } returns SavedFile("storedId", "sha", zip, zip.fileName.toString(), 3L)
+        every { serverPackService.saveServerPack(any()) } answers {
+            assignEntityId(firstArg<ServerPack>(), "storedPack")
+            if (stage == "saving the pack") task.cancelled = true
+        }
+        val written = Collections.synchronizedList(mutableListOf<ModPackStatus?>())
+        val linked = CountDownLatch(1)
+        every { modpackService.recordProgress(any(), any()) } answers {
+            val status = firstArg<ModPack>().status
+            written += status
+            if (status == ModPackStatus.GENERATED) {
+                if (stage == "linking the pack") task.cancelled = true
+                linked.countDown()
+            }
+            true
+        }
+        justRun { serverPackService.deleteServerPack(any<String>()) }
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val queue = queue()
+        queue.submitTaskInQueue(task)
+        return Triple(queue, written, linked)
+    }
+
+    /**
+     * A generation cancelled after it stored its server pack and before it linked it to the modpack leaves a pack nothing
+     * names, so it deletes it, as a cancelled generation deletes what it built.
+     */
+    @Test
+    fun aGenerationCancelledBeforeItLinksItsPackDeletesThePack() {
+        val (queue, written, _) = generationCancelledWhile("saving the pack")
+
+        verify(timeout = 10_000, exactly = 1) { serverPackService.deleteServerPack("storedPack") }
+        Assertions.assertTrue(queue.awaitIdle(Duration.ofSeconds(5)))
+        Assertions.assertFalse(ModPackStatus.GENERATED in written, "the cancelled generation linked its pack: $written")
+    }
+
+    /** A cancel arriving once the pack is linked leaves it alone: the modpack names it, so deleting it would dangle. */
+    @Test
+    fun aGenerationCancelledAfterItLinksItsPackKeepsThePack() {
+        val (queue, written, linked) = generationCancelledWhile("linking the pack")
+
+        Assertions.assertTrue(linked.await(10, TimeUnit.SECONDS), "the pack was never linked: $written")
+        Assertions.assertTrue(queue.awaitIdle(Duration.ofSeconds(5)))
+        verify(exactly = 0) { serverPackService.deleteServerPack(any<String>()) }
+    }
 }

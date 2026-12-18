@@ -276,11 +276,11 @@ class TaskExecutionServiceImpl @Autowired constructor(
 
     /**
      * Write [taskDetail]'s progress to its modpack, and the server pack it generated once there is one, unless it was
-     * cancelled. Field by field, because the task's copy of the modpack was read when it was requested. Whether the
-     * modpack was still there to write to; a cancelled task writes nothing and is not asked.
+     * cancelled. Field by field, because the task's copy of the modpack was read when it was requested. Answers whether
+     * the write was made: not for a cancelled task, which writes nothing, nor for a modpack deleted meanwhile.
      */
     private fun save(taskDetail: TaskDetail): Boolean =
-        taskDetail.cancelled || modpackService.recordProgress(taskDetail.modpack, taskDetail.serverPack)
+        !taskDetail.cancelled && modpackService.recordProgress(taskDetail.modpack, taskDetail.serverPack)
 
     private fun processTask(taskDetail: TaskDetail) {
         log.info("Running on Thread ${Thread.currentThread().name}")
@@ -379,9 +379,13 @@ class TaskExecutionServiceImpl @Autowired constructor(
             record(taskDetail, taskDetail.modpack.status, "Error generating ServerPack. Contact your admin for details.")
         }
         if (!save(taskDetail)) {
-            // Deleted while it was generated, so nothing would ever refer to the server pack it left.
+            // Nothing names the server pack this build stored, since its link to the modpack was never written.
             taskDetail.serverPack?.id?.let { orphan -> serverPackService.deleteServerPack(orphan) }
-            log.warn("Modpack ${taskDetail.modpack.id} was deleted while it was generated, so its build ends here.")
+            if (taskDetail.cancelled) {
+                log.info("The generation of modpack ${taskDetail.modpack.id} was cancelled before it named its server pack; the pack was deleted.")
+            } else {
+                log.warn("Modpack ${taskDetail.modpack.id} was deleted while it was generated, so its build ends here.")
+            }
             return
         }
         submitTaskInQueue(taskDetail)

@@ -412,8 +412,9 @@ Keep the return type.
   when the build was requested, and the cleanup one read a moment earlier. So `ModPackService.recordProgress` and
   `removeServerPack` update only their fields, with `updateFirst`, which never inserts:
   - `recordProgress` does a `$set` of the status, a `$set` of the project fields only when a check found a project, and an
-    `$addToSet` of a generated server pack. It answers whether the modpack was still there: a generation whose last
-    write finds nothing deletes the server pack it stored, which nothing would refer to, and ends;
+    `$addToSet` of a generated server pack. It answers whether the modpack was still there. A generation whose last write
+    is not made deletes the server pack it stored, which nothing would refer to, and ends; that happens when its modpack
+    was deleted, or when its task was cancelled before that write. A cancel after the write keeps the linked pack;
   - `removeServerPack` does a `$pull`.
 
   The status stays the last build's. A whole-document save of such a copy dropped another build's
