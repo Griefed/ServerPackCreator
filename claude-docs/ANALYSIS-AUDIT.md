@@ -4340,3 +4340,67 @@ in a document. Other LOW test gaps and convention points may be accepted with a 
   - a failed generation whose modpack is gone ends without its finishing step, which is correct;
   - the cleanup's snapshot-then-delete race is pre-existing and narrow;
   - the refactor carve-out of `fa62d8378` holds, as its message argues.
+
+# 2026-12-19 — resolution of A2-1 to A2-28 (pass 2)
+
+Applied on `claude-audit-a2`, from local `develop` at `docs: record the resolution of the pass-1 audit, its validation,
+and the backlog it leaves`, following the advisor's ordered remediation. Each fix and test was red first, or, for a test
+gap, given teeth by a mutation, and its commit quotes both.
+
+**Validation.** The full offline gate (`./gradlew --offline --rerun-tasks --continue build -x
+:serverpackcreator-web-frontend:build`) at `docs: correct what the pass-2 audit found the documents saying wrongly, and
+file its decision` was green: 132 tasks, no failures. As in pass 1, its test JVMs refreshed the manifests from upstream.
+- **Tests:** `-api` 631, `-app` 738, `-clientside` 753, `-grinder` 587, the plugins 3, 95, 17 and 117, and `buildSrc`
+  31.
+- **Skips:** `-app` 4, only the clamd ITs; `-grinder` 27; `servertest` 1. Both guard ITs moved off the embedded database
+  ran, and so did every MongoDB IT.
+- **Compiler warnings:** main sources match pass 1's, the base's 30 in scope plus `plugin-servertest`'s two. The gate
+  counted one warning in `-app`'s test sources, from this pass's own harness test. `test(web): the interrupted-measurement
+  test discards its result explicitly, so test sources compile without warnings` removed it, and a forced recompile of
+  those sources shows none.
+- **Frontend:** Vitest (22 files, 127 tests), `npm run type-check` and `npm run lint` passed with the installed tooling
+  at `fix(frontend): the page walk ends at a page that adds no row, whether or not a total is named`, the last frontend
+  change.
+
+| Id | Severity | Classification | Outcome | Commit | Tests |
+|---|---|---|---|---|---|
+| A2-1 | MEDIUM | test gap | test added | `test(web): a built check that fails gives its place in the queue back` | `TaskExecutionServiceImplTest.aFailingBuiltCheckGivesItsPlaceBack` |
+| A2-2 | LOW | real defect | fixed | `fix(web): a build answered as existing names the pack its check found, without a third read` | `ModPackControllerTest.aBuildGeneratedMeanwhileIsAnsweredAsExisting`, two reads |
+| A2-3 | LOW | real defect, pre-existing | fixed | `fix(web): a generation cancelled before it links its server pack deletes the pack` | `aGenerationCancelledBeforeItLinksItsPackDeletesThePack`, `aGenerationCancelledAfterItLinksItsPackKeepsThePack` |
+| A2-4 | LOW | documentation issue | fixed, same commit | as A2-3 | none |
+| A2-5 | LOW | documentation issue | fixed, same commit | as A2-3 | none |
+| A2-6 | LOW | documentation issue | fixed | as A2-1 | none |
+| A2-7 | LOW | real defect | fixed | `fix(web): a clamd verdict that ends like an error line is still refused under fail-open` | `ScanOutcomeTest.aVerdictEndingLikeAnErrorLineIsStillAVerdict`, the `UploadScreeningTest` fail-open case |
+| A2-8 | LOW | accepted behaviour | accepted, B64-2 | none | none |
+| A2-9 | LOW | real defect, latent | fixed | `test(web): the capacity measurement ends cleanly when interrupted, past its deadline, or with nothing to summarise` | `theStatsSamplerEndsWhenItsReadIsInterrupted` |
+| A2-10 | LOW | test gap | fixed, same commit | as A2-9 | `aMeasurementInterruptedWhileItWaitsInterruptsItsScans` |
+| A2-11 | LOW | test gap | fixed, same commit | as A2-9 | `aLevelWithoutAFinishedScanSaysSo` |
+| A2-12 | LOW | real defect, cosmetic | fixed | `refactor(web): drop the unused imports DownloadStatsService still carried` | none, behaviour preserved |
+| A2-13 | MEDIUM | test gap | fixed | `test(web): the cross-site and ban-normalisation guards run without a database, so they never skip` | both ITs, run without a database |
+| A2-14 | LOW | test gap | accepted | none | none |
+| A2-15 | LOW | test gap | fixed | `test(web): the services' per-day test states its answer instead of computing it the production way` | `PerDayTest` |
+| A2-16 | LOW | real defect, test | fixed | `test(api): the logging probe's node is decided once, so an IDE run passes too` | `ShippedLogRollingTest` |
+| A2-17 | LOW | test gap | fixed | `test(clientside): the ask-order tests require the fallback last and every earlier ask from the home platform` | both clientside classes |
+| A2-18 | LOW | test gap | test added | `test(app): a stack overflow in the rolling step leaves the 10.0.0 migration's PluginsLogger change standing` | `upgradingToTenZeroZeroKeepsThePluginsLoggerWhenTheRollingStepOverflows` |
+| A2-19 | LOW | real defect, hardening | fixed | `fix(frontend): the page walk ends at a page that adds no row, whether or not a total is named` | `pages.test.ts` |
+| A2-20 | LOW | documentation issue | fixed, same commit | as A2-19 | none |
+| A2-21 | LOW | real defect | fixed | `fix(frontend): an ended upload is called stored only when its status carries the answer` | `SubmitModPackForm.test.ts` |
+| A2-22 | LOW | test gap | test added, same commit | as A2-19 | `pages.test.ts`, rows without an id |
+| A2-23 | LOW | documentation issue | fixed | `docs: correct what the pass-2 audit found the documents saying wrongly, and file its decision` | none |
+| A2-24 | LOW | documentation issue | fixed, same commit | as A2-23 | none |
+| A2-25 | LOW | test gap | test added | `test(api): a log last written long ago is archived and deleted at the next start, as HELP.md says` | `ShippedLogRollingTest.aLogLastWrittenLongAgoIsArchivedAndDeletedAtTheNextStart` |
+| A2-26 | LOW | documentation issue | fixed, same commit | as A2-23 | none |
+| A2-27 | LOW | documentation issue, pre-existing | fixed, same commit | as A2-23 | none |
+| A2-28 | LOW | decision | filed as B68, Griefed's | as A2-23 | none |
+
+## Accepted, with the reason
+
+- **A2-8:** a cut-off `stream: OK` is clean, by Griefed's B64-2.
+- **A2-14:** `ListIndexIT` explains a query it maps with `QueryMapper`, not the repository's own call. The services'
+  paged reads are `findAll(Pageable)` and derived single-equality finders on exactly the indexed prefix.
+  `ListOrderIndexTest` holds each index to the same `ORDER` constant those calls sort by. A profiler-driven IT would
+  catch an added criterion, and is the next step if a finder ever gains one.
+- **The cut-off `stream: Foo ERROR`:** it stays an error line, under B64-1, because only a signature containing a space
+  could produce it.
+- **The convention points of `REFACTOR-AUDIT.md`'s pass-2 section** stand while unpushed. Folding them is Griefed's call
+  before a push.

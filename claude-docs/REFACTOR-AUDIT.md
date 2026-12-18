@@ -9029,3 +9029,18 @@ Findings are in `ANALYSIS-AUDIT.md`, under the pass-2 section of the same date. 
   does not change.
 - **The `refactor` carve-out.** `refactor(web): taking a server pack off its modpack needs only the modpack's id`
   changes one `verify` argument to the id the old call read, which is the reference-only case. Accepted.
+
+# 2026-12-19 — resolution of the pass-2 convention findings
+
+Each finding's outcome is in `ANALYSIS-AUDIT.md`, "2026-12-19 — resolution of A2-1 to A2-28 (pass 2)". On conventions:
+- **Each pass-2 goal is one commit.**
+  - The two harness halves share "the measurement ends cleanly".
+  - The page walk's hardening carries its doc and its id-less test.
+  - The cancelled generation's fix carries the behaviour row and doc fragment that its predecessor lacked.
+- **One remediation commit repaired another in the same pass:** `test(web): the interrupted-measurement test discards its
+  result explicitly, so test sources compile without warnings` fixes a warning in `test(web): the capacity measurement
+  ends cleanly when interrupted, past its deadline, or with nothing to summarise`. It is separate because amending was
+  ruled out.
+- **`refactor(web): drop the unused imports DownloadStatsService still carried` changes no test.**
+- **No new `!!`.** The pass's Kotlin adds none, and the controller's captured pack is a local `var`, read once after
+  `admit` returns.

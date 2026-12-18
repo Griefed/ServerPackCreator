@@ -6191,3 +6191,30 @@ the installed tooling.
 One side effect belongs on record, and it is an incident, not a finding: this session's `api-docs.yaml` regeneration on
 2026-12-14 stored a scratch directory as the default Preferences node's home, through `--home`. The recipe is fixed. The
 stored value is the user's to restore.
+
+## 2026-12-19 — pass 2 of the analyze/audit loop, and its remediation (`claude-audit-a2`)
+
+`docs: record the pass-2 analysis and audit of the pass-1 remediation` recorded no HIGH findings, two MEDIUM test gaps
+and 26 LOW items over `5e1621b62..develop`, the 33 commits of pass 1. Five read-only reviewers found them. The advisor set
+the bar for acting: HIGH or MEDIUM, a LOW real defect, or a false statement in a document. Other LOW test gaps and
+convention points could be accepted with a reason.
+
+The remediation, in the advisor's order:
+- **The two MEDIUMs:** the built check's place pinned (A2-1), and both guard ITs moved off the embedded database so they
+  never skip (A2-13).
+- **The LOW real defects:**
+  - a generation cancelled before linking its pack deletes it (A2-3), decided on whether the link was written, with a
+    counter-pin for a cancel after it;
+  - the built answer names the pack its check found (A2-2);
+  - an error line naming ` FOUND` is still a verdict (A2-7);
+  - the page walk ends at a page adding no row, with or without a total (A2-19);
+  - the stored decision has one source (A2-21);
+  - an IDE run of the logging probe (A2-16);
+  - the leftover imports (A2-12).
+- **Test gaps:** the harness's endings (A2-9 to A2-11), the stack-overflow branch, the order assertions, the per-day
+  expectation, the old log's deletion at a start, and rows without an id.
+- **Documents:** the A1-17 correction widened, the whitelist exception, B64's test names, and B67's heading. B68 files
+  A2-28, the cleanup leaving a deleted modpack's packs, as Griefed's decision. A2-8 and A2-14 are accepted with reasons.
+
+The full offline gate was green, and the one test-source warning it found was removed. Numbers are in
+`ANALYSIS-AUDIT.md`.
