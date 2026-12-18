@@ -111,8 +111,8 @@ sealed interface ScanOutcome {
          * A reply that begins a verdict about the stream (`stream:`), or is cut off within those letters, and is neither
          * the clean verdict, a whole `FOUND` line nor an `ERROR` line may be naming a threat. Cut off, it is an
          * [IncompleteVerdict]; whole, an [UnrecognisedVerdict]. Any other reply is [Unavailable]. An `ERROR` line names a
-         * failure, never a signature, so one that also says ` FOUND` is a verdict changed on its way; only the size limit's
-         * answer, read first, stays [NotScannable].
+         * failure, never a signature, so one that also says ` FOUND` is a verdict changed on its way; only the size
+         * limit's answer, read first, stays [NotScannable].
          *
          * A cut-off reply is named by its length alone, because its bytes are whatever answered on clamd's port. A complete
          * one is clamd's own words and is kept, made safe for the log by [loggable]. A signature or the size limit's words
