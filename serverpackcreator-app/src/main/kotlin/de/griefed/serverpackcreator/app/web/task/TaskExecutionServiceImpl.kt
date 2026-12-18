@@ -276,13 +276,11 @@ class TaskExecutionServiceImpl @Autowired constructor(
 
     /**
      * Write [taskDetail]'s progress to its modpack, and the server pack it generated once there is one, unless it was
-     * cancelled. Field by field, because the task's copy of the modpack was read when it was requested.
+     * cancelled. Field by field, because the task's copy of the modpack was read when it was requested. Whether the
+     * modpack was still there to write to; a cancelled task writes nothing and is not asked.
      */
-    private fun save(taskDetail: TaskDetail) {
-        if (!taskDetail.cancelled) {
-            modpackService.recordProgress(taskDetail.modpack, taskDetail.serverPack)
-        }
-    }
+    private fun save(taskDetail: TaskDetail): Boolean =
+        taskDetail.cancelled || modpackService.recordProgress(taskDetail.modpack, taskDetail.serverPack)
 
     private fun processTask(taskDetail: TaskDetail) {
         log.info("Running on Thread ${Thread.currentThread().name}")
@@ -380,7 +378,12 @@ class TaskExecutionServiceImpl @Autowired constructor(
             taskDetail.modpack.status = ModPackStatus.ERROR
             record(taskDetail, taskDetail.modpack.status, "Error generating ServerPack. Contact your admin for details.")
         }
-        save(taskDetail)
+        if (!save(taskDetail)) {
+            // Deleted while it was generated, so nothing would ever refer to the server pack it left.
+            taskDetail.serverPack?.id?.let { orphan -> serverPackService.deleteServerPack(orphan) }
+            log.warn("Modpack ${taskDetail.modpack.id} was deleted while it was generated, so its build ends here.")
+            return
+        }
         submitTaskInQueue(taskDetail)
         log.info("Server Pack generated.")
     }

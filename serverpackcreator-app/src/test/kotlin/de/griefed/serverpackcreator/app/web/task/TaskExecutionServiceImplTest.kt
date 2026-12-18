@@ -87,7 +87,7 @@ class TaskExecutionServiceImplTest {
 
         val archive = tempDir.resolve("followingPack.zip").toFile().apply { writeText("pack") }
         every { modpackService.getModPackArchive(following) } returns Optional.of(archive)
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         every { modpackService.getPackConfigForModpack(any(), any()) } returns PackConfig()
         // A failing check keeps the task from cascading into an actual generation.
         every { configurationHandler.checkConfiguration(any<PackConfig>(), any(), any()) } returns
@@ -116,7 +116,7 @@ class TaskExecutionServiceImplTest {
     fun aTaskThatThrowsIsReportedAsAnErrorRatherThanVanishing() {
         val poisoned = queuedModPack("poisonedPack")
         every { modpackService.getModPackArchive(poisoned) } returns Optional.empty()
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
 
         val failureWasReported = CountDownLatch(1)
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
@@ -157,6 +157,7 @@ class TaskExecutionServiceImplTest {
         val recorded = Collections.synchronizedList(mutableListOf<Pair<ModPackStatus, ServerPack?>>())
         every { modpackService.recordProgress(any(), any()) } answers {
             recorded += firstArg<ModPack>().status to secondArg<ServerPack?>()
+            true
         }
         val synced = CountDownLatch(1)
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
@@ -208,7 +209,7 @@ class TaskExecutionServiceImplTest {
         val release = CountDownLatch(1)
         val running = queuedModPack("runningPack")
         blockBeforeAnyWrite(running, inside, release)
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val queue = queue()
         queue.submitTaskInQueue(task(running))
@@ -225,6 +226,37 @@ class TaskExecutionServiceImplTest {
         release.countDown()
     }
 
+    /**
+     * A server pack whose modpack was deleted while it was generated, so that the write of the generation's progress finds
+     * nothing, is deleted with its archive, since nothing would refer to it, and its build ends there.
+     */
+    @Test
+    fun aServerPackWhoseModpackWasDeletedDuringItsGenerationIsDeletedToo() {
+        val pack = ModPack().apply {
+            assignEntityId(this, "deletedPack")
+            fileID = "deletedPack"
+            status = ModPackStatus.CHECKED
+        }
+        val built = tempDir.resolve("deletedPack_server_pack").createDirectories()
+        val zip = tempDir.resolve("deletedPack_server_pack.zip").apply { writeText("zip") }
+        val extracted = tempDir.resolve("deletedPack").createDirectories()
+        every { serverPackHandler.run(any()) } returns
+                ServerPackGeneration(built.toFile(), emptyList(), Optional.of(zip.toFile()), PackConfig(), emptyList())
+        every { serverPackService.storeServerPackFile(any()) } returns SavedFile("storedId", "sha", zip, zip.fileName.toString(), 3L)
+        every { serverPackService.saveServerPack(any()) } answers { assignEntityId(firstArg<ServerPack>(), "orphanPack") }
+        every { modpackService.recordProgress(any(), any()) } answers { firstArg<ModPack>().status != ModPackStatus.GENERATED }
+        val deleted = CountDownLatch(1)
+        every { serverPackService.deleteServerPack("orphanPack") } answers { deleted.countDown() }
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val queue = queue()
+
+        queue.submitTaskInQueue(task(pack).apply { packConfig = PackConfig().apply { modpackDir = extracted.toString() } })
+
+        Assertions.assertTrue(deleted.await(10, TimeUnit.SECONDS), "the server pack of a deleted modpack was kept")
+        Assertions.assertTrue(queue.awaitIdle(Duration.ofSeconds(5)))
+        verify(exactly = 1) { eventService.submit("deletedPack", any(), any(), "Submitted task to queue.", any()) }
+    }
+
     @Test
     fun aRunningStepCannotQueueItsNextStepWhilePaused() {
         val inside = CountDownLatch(1)
@@ -236,6 +268,7 @@ class TaskExecutionServiceImplTest {
             if (firstArg<ModPack>().status == ModPackStatus.CHECKED) {
                 stepEnded.countDown()
             }
+            true
         }
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val queue = queue()
@@ -258,7 +291,7 @@ class TaskExecutionServiceImplTest {
         val release = CountDownLatch(1)
         val running = queuedModPack("runningPack")
         blockBeforeAnyWrite(running, inside, release)
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val queue = queue()
         queue.submitTaskInQueue(task(running))
@@ -275,7 +308,7 @@ class TaskExecutionServiceImplTest {
         val release = CountDownLatch(1)
         val pack = queuedModPack("cancelledPack")
         blockInsideAPassingCheck(pack, inside, release)
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val queue = queue()
         queue.submitTaskInQueue(task(pack))
@@ -308,7 +341,7 @@ class TaskExecutionServiceImplTest {
             release.await(10, TimeUnit.SECONDS)
             ServerPackGeneration(built.toFile(), emptyList(), Optional.of(zip.toFile()), PackConfig(), emptyList())
         }
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val queue = queue()
         queue.submitTaskInQueue(task(pack).apply { packConfig = PackConfig().apply { modpackDir = extracted.toString() } })
@@ -331,7 +364,7 @@ class TaskExecutionServiceImplTest {
         val pack = queuedModPack("resumedPack")
         val checked = CountDownLatch(1)
         every { modpackService.getModPackArchive(pack) } returns Optional.empty()
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         every { eventService.submit("resumedPack", any(), ModPackStatus.ERROR, any(), any()) } answers { checked.countDown() }
         val queue = queue()
@@ -366,7 +399,7 @@ class TaskExecutionServiceImplTest {
 
     @Test
     fun aBuildWaitingInTheQueueIsNotQueuedAgain() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue()
@@ -386,7 +419,7 @@ class TaskExecutionServiceImplTest {
         val release = CountDownLatch(1)
         val first = request("pack", "rc")
         blockInsideAPassingCheck(first.modpack, inside, release)
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val queue = queue()
 
@@ -401,7 +434,7 @@ class TaskExecutionServiceImplTest {
     /** Only the same modpack with the same run configuration is the same build. */
     @Test
     fun anotherConfigurationOrAnotherModpackIsAnotherBuild() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue()
@@ -431,7 +464,7 @@ class TaskExecutionServiceImplTest {
         every { serverPackHandler.run(any()) } returns ServerPackGeneration(
             tempDir.resolve("built").toFile(), listOf("the generation failed"), Optional.empty(), PackConfig(), emptyList()
         )
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         val synced = CountDownLatch(1)
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         every { eventService.submit("pack", any(), ModPackStatus.ERROR, "Syncing ModPack to database.", any()) } answers {
@@ -449,7 +482,7 @@ class TaskExecutionServiceImplTest {
     /** However many identical requests arrive at once, one of them is queued. */
     @Test
     fun identicalRequestsArrivingTogetherQueueOneBuild() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue()
@@ -491,7 +524,7 @@ class TaskExecutionServiceImplTest {
     /** A build a pause dropped no longer counts once the queue resumes. */
     @Test
     fun aBuildDroppedByAPauseMayBeRequestedAgainOnceResumed() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue()
@@ -508,7 +541,7 @@ class TaskExecutionServiceImplTest {
     /** A request that maintenance paused the queue under, while its event was written, is not queued and holds nothing. */
     @Test
     fun aRequestPausedWhileItsEventIsWrittenIsNotQueuedAndHoldsNothing() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue()
@@ -539,7 +572,7 @@ class TaskExecutionServiceImplTest {
     /** A request whose event cannot be written is not queued, and does not hold its build's place. */
     @Test
     fun aRequestWhoseEventCannotBeWrittenIsNotQueuedAndHoldsNothing() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue()
@@ -559,7 +592,7 @@ class TaskExecutionServiceImplTest {
     @Test
     fun aFullQueueRefusesANewBuildUntilOneEnds() {
         every { modpackService.getModPackArchive(any()) } returns Optional.empty()
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val firstEnded = CountDownLatch(1)
         every { eventService.submit("first", any(), ModPackStatus.ERROR, any(), any()) } answers { firstEnded.countDown() }
@@ -588,7 +621,7 @@ class TaskExecutionServiceImplTest {
     @Test
     fun aCancelledBuildDroppedFromTheQueueGivesItsPlaceBack() {
         every { modpackService.getModPackArchive(any()) } returns Optional.empty()
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue(capacity = 1)
@@ -612,7 +645,7 @@ class TaskExecutionServiceImplTest {
     /** An upload's build is never refused for a full queue, and fills it like any other. */
     @Test
     fun anUploadsBuildIsQueuedWhateverTheQueueHoldsAndCountsTowardsIt() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue(capacity = 1)
@@ -629,7 +662,7 @@ class TaskExecutionServiceImplTest {
     /** A request for a build already in flight is told so, full queue or not. */
     @Test
     fun aDuplicateIsNamedAsSuchWhenTheQueueIsFull() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue(capacity = 2)
@@ -649,7 +682,7 @@ class TaskExecutionServiceImplTest {
      */
     @Test
     fun aBuildGeneratedAfterTheRequestWasReadIsAnsweredAsBuiltOnceItsPlaceIsReserved() {
-        justRun { modpackService.recordProgress(any(), any()) }
+        every { modpackService.recordProgress(any(), any()) } returns true
         justRun { eventService.submit(any(), any(), any(), any(), any()) }
         val release = CountDownLatch(1)
         val queue = queue()
