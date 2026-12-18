@@ -108,10 +108,10 @@ sealed interface ScanOutcome {
          * `Heuristics.*` name is clamd reporting what it could not scan in full (with `AlertExceedsMax` and
          * `AlertEncrypted` on), never a signature, and so is the size limit's answer, even cut off after `INSTREAM size`.
          *
-         * A reply that begins a verdict about the stream (`stream:`), or is cut off within those letters, and is neither
-         * the clean verdict, a whole `FOUND` line nor an `ERROR` line may be naming a threat. Cut off, it is an
-         * [IncompleteVerdict]; whole, an [UnrecognisedVerdict]. Any other reply is [Unavailable]. An `ERROR` line names a
-         * failure, never a signature, so one that also says ` FOUND` is a verdict changed on its way; only the size
+         * A reply that begins a verdict about the stream (`stream:`), or is cut off within those letters, and is
+         * neither the clean verdict, a whole `FOUND` line nor an `ERROR` line may be naming a threat. Cut off, it is an
+         * [IncompleteVerdict]; whole, an [UnrecognisedVerdict]. Any other reply is [Unavailable]. An `ERROR` line names
+         * a failure, never a signature, so one that also says ` FOUND` is a verdict changed on its way; only the size
          * limit's answer, read first, stays [NotScannable].
          *
          * A cut-off reply is named by its length alone, because its bytes are whatever answered on clamd's port. A complete
