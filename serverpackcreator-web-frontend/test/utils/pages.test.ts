@@ -66,7 +66,7 @@ describe('everyPage', () => {
     }
   })
 
-  it('ends a walk without a total at two pages in a row that add no row, as a server that ignores the page answers', async () => {
+  it('ends a walk without a total at two pages in a row that repeat the page before, as a server that ignores the page answers', async () => {
     const get = vi.fn(() => Promise.resolve({ data: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'row' + i })), headers: {} }))
 
     expect(await everyPage({ get } as unknown as AxiosInstance, 'all')).toHaveLength(PAGE_SIZE)
@@ -81,7 +81,7 @@ describe('everyPage', () => {
     expect(get).toHaveBeenCalledTimes(MAX_PAGES_WITHOUT_TOTAL)
   })
 
-  it('ends a walk at two pages in a row that add no row even when a total is named, as a server that ignores the page answers', async () => {
+  it('ends a walk at two pages in a row that repeat the page before even when a total is named, as a server that ignores the page answers', async () => {
     const get = vi.fn(() => Promise.resolve({
       data: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'row' + i })),
       headers: { 'x-total-count': '1000000' }
@@ -91,26 +91,27 @@ describe('everyPage', () => {
     expect(get).toHaveBeenCalledTimes(3)
   })
 
-  it('keeps every row that has no id, with a total and without one', async () => {
-    for (const header of [undefined, '250']) {
+  it('keeps every row that has no id, with a total and without one, since a page of them is never a repeat', async () => {
+    for (const header of [undefined, '350']) {
       const get = vi.fn((_path: string, config?: { params?: { page?: number } }) => {
         const page = config?.params?.page ?? 0
-        const rows = Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, 250 - page * PAGE_SIZE)) }, (_, i) => ({ name: 'row' + (page * PAGE_SIZE + i) }))
+        const rows = Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, 350 - page * PAGE_SIZE)) }, (_, i) => ({ name: 'row' + (page * PAGE_SIZE + i) }))
         return Promise.resolve({ data: rows, headers: header === undefined ? {} : { 'x-total-count': header } })
       })
 
-      expect(await everyPage({ get } as unknown as AxiosInstance, 'all'), `total ${header}`).toHaveLength(250)
-      expect(get, `total ${header}`).toHaveBeenCalledTimes(3)
+      expect(await everyPage({ get } as unknown as AxiosInstance, 'all'), `total ${header}`).toHaveLength(350)
+      expect(get, `total ${header}`).toHaveBeenCalledTimes(4)
     }
   })
 
-  it('walks on past one page that adds no row, as a burst of new rows can push a whole page along', async () => {
+  /** The rows of a 250-row list that a walk never read, when [burstRows] new rows arrive at its head before request [atCall]. */
+  async function unreadAfterBurst(burstRows: number, atCall: number) {
     const original = Array.from({ length: 250 }, (_, i) => ({ id: 'row' + i }))
-    const burst = Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'new' + i }))
+    const burst = Array.from({ length: burstRows }, (_, i) => ({ id: 'new' + i }))
     let listed = original
     let calls = 0
     const get = vi.fn((_path: string, config?: { params?: { page?: number } }) => {
-      if (calls++ === 1) {
+      if (calls++ === atCall) {
         listed = [...burst, ...original]
       }
       const page = config?.params?.page ?? 0
@@ -122,7 +123,15 @@ describe('everyPage', () => {
 
     const rows = await everyPage({ get } as unknown as AxiosInstance, 'all')
 
-    expect(original.filter(row => !rows.some(seen => seen.id === row.id)), 'rows the walk never read').toEqual([])
+    return original.filter(row => !rows.some(seen => seen.id === row.id))
+  }
+
+  it('walks on past one page that repeats the page before, as a burst of exactly one page of new rows makes', async () => {
+    expect(await unreadAfterBurst(PAGE_SIZE, 1), 'rows the walk never read').toEqual([])
+  })
+
+  it('walks on past pages of rows already read, as a burst of several pages of new rows pushes them along', async () => {
+    expect(await unreadAfterBurst(2 * PAGE_SIZE, 2), 'rows the walk never read').toEqual([])
   })
 
   it('keeps a row once that a newer one pushed onto the next page while the pages were walked', async () => {
