@@ -191,7 +191,7 @@ internal class ModPackFieldUpdatesIT {
         modPackRepository.deleteById(id)
 
         assertFalse(modPackService.recordProgress(copy.apply { status = ModPackStatus.ERROR }), "a deleted modpack was found")
-        modPackService.removeServerPack(copy, pack)
+        modPackService.removeServerPack(id, pack)
 
         assertTrue(modPackRepository.findById(id).isEmpty, "a deleted modpack was written again")
     }
@@ -203,11 +203,10 @@ internal class ModPackFieldUpdatesIT {
         val gone = storedServerPack("gone.zip", id)
         val kept = storedServerPack("kept.zip", id)
         modPackService.recordProgress(read(id), gone)
-        val cleanupsCopy = read(id)
         modPackService.recordProgress(read(id), kept)
         modPackService.updateDownloadStats(read(id))
 
-        modPackService.removeServerPack(cleanupsCopy, gone)
+        modPackService.removeServerPack(id, gone)
 
         val stored = read(id)
         assertEquals(listOf(kept.id), stored.serverPacks.map { it.id })
