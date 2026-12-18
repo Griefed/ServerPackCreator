@@ -125,6 +125,18 @@ class CrossSiteWriteFilterTest {
         }
     }
 
+    /** The path the container routes by decides, so neither a dot segment, a path parameter nor a context path evades it. */
+    @Test
+    fun theContainersNormalisedPathDecidesNotTheRawUri() {
+        val dotted = request("/api/v2/./modpacks/upload", "POST", "cross-site") { it.servletPath = "/api/v2/modpacks/upload" }
+        val withParameter = request("/api/v2/modpacks/upload;jsessionid=abc", "POST", "cross-site")
+        val underContextPath = request("/spc/api/v2/modpacks/generate", "POST", "cross-site") { it.contextPath = "/spc" }
+
+        for (refused in listOf(dotted, withParameter, underContextPath)) {
+            assertRefused(run(refused), refused.requestURI)
+        }
+    }
+
     /** Reads stay open to other sites, as `CORS *` intends, and nothing else is guarded. */
     @Test
     fun onlyTheThreeWriteRoutesAreGuarded() {
