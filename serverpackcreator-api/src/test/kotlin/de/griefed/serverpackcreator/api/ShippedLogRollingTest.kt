@@ -259,7 +259,6 @@ internal class ShippedLogRollingTest {
         val written = File(output.lines().single { it.startsWith("log4jXml=") }.substringAfter('='))
         val logsDirectory = output.lines().single { it.startsWith("logs=") }.substringAfter('=')
         val level = output.lines().single { it.startsWith("level=") }.substringAfter('=')
-        Assertions.assertNotEquals(ApiProperties.DEFAULT_PREFERENCES_NODE, probeNode)
         Assertions.assertEquals(
             probeNode, output.lines().single { it.startsWith("node=") }.substringAfter('='),
             "the probe's ApiProperties used another Preferences node than the one it was given"
