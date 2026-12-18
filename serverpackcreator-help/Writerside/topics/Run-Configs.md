@@ -1,6 +1,6 @@
 # Run Configs
 
-Every list route on this page answers one page at a time. `page` counts from 0, and `size` holds 1 to 100 rows, 100 when absent; any other value is answered `400`. The rows come as before, as a JSON array, and the response names the whole collection's size in `X-Total-Count` and the first, previous, next and last pages in a `Link` header. To read a whole collection, follow `rel="next"` until there is none.
+Every list route on this page answers one page at a time. `page` counts from 0, and `size` holds 1 to 100 rows, 100 when absent; any other value, or either given twice, is answered `400`. The rows come as before, as a JSON array, and the response names the whole collection's size in `X-Total-Count` and the first, previous, next and last pages in a `Link` header. To read a whole collection, follow `rel="next"` until there is none. A page past the last holds no rows, and its `rel="prev"` names the last page.
 
 <api-endpoint openapi-path="./../api-docs.yaml" endpoint="/api/v2/runconfigs/{id}" method="GET">
     <request>

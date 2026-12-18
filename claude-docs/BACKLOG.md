@@ -702,6 +702,10 @@ too, never deprecated and never cut silently.
       `Access-Control-Expose-Headers`.
 
     Each is red when the tie-breaker of its order is removed, or the controller's `exposedHeaders` are.
+- **Paging's edge cases, Griefed's call D4 (2026-12-18):** a `page` or `size` given twice, however its name is
+  encoded, is a 400. A page past the last holds no rows and links `prev` to the last page:
+  `fix(web): a page or size given twice is refused, and a page past the end links back to the last`. `PagingTest` and
+  `ListPagingIT` pin it.
 - **Every list is read through an index since A1-9 (Griefed's call D3, 2026-12-18):** `perf(web): every list route
   reads its page through an index instead of sorting the collection`. Each route's filter and order is a
   `@CompoundIndex` on its entity, created at startup by `DeclaredIndexCreator`. `ListOrderIndexTest` and `ListIndexIT`

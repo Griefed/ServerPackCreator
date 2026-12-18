@@ -48,20 +48,20 @@ class PagingTest {
 
     @Test
     fun aPageFromNoneTo100RowsIsAccepted() {
-        assertEquals(PageRequest.of(0, 100, order), Paging.request(0, 100, order))
-        assertEquals(PageRequest.of(3, 1, order), Paging.request(3, 1, order))
-        assertEquals(PageRequest.of(0, 37, order), Paging.request(0, 37, order))
+        assertEquals(PageRequest.of(0, 100, order), Paging.request(request(""), 0, 100, order))
+        assertEquals(PageRequest.of(3, 1, order), Paging.request(request(""), 3, 1, order))
+        assertEquals(PageRequest.of(0, 37, order), Paging.request(request(""), 0, 37, order))
     }
 
     @Test
     fun aSizeOutside1To100OrANegativePageIsRefusedWith400() {
         for ((page, size) in listOf(0 to 0, 0 to -1, 0 to 101, 0 to Int.MAX_VALUE, -1 to 10, Int.MIN_VALUE to 100)) {
-            val refused = assertThrows<ResponseStatusException>("page $page, size $size") { Paging.request(page, size, order) }
+            val refused = assertThrows<ResponseStatusException>("page $page, size $size") { Paging.request(request(""), page, size, order) }
             assertEquals(HttpStatus.BAD_REQUEST, refused.statusCode, "page $page, size $size")
             assertTrue(refused.reason.orEmpty().contains(if (page < 0) "page" else "size"), refused.reason)
         }
         assertTrue(
-            assertThrows<ResponseStatusException> { Paging.request(0, 101, order) }.reason.orEmpty().contains("1 to 100")
+            assertThrows<ResponseStatusException> { Paging.request(request(""), 0, 101, order) }.reason.orEmpty().contains("1 to 100")
         )
     }
 
@@ -127,5 +127,54 @@ class PagingTest {
         assertEquals("0", answer.headers.getFirst("X-Total-Count"))
         assertEquals("/api/v2/modpacks/all?page=0&size=100", links(answer.headers.getFirst("Link"))["last"])
         assertNull(links(answer.headers.getFirst("Link"))["next"])
+    }
+
+    /** A page or size given more than once, however its name was encoded, is ambiguous, so it is refused with 400. */
+    @Test
+    fun aPageOrSizeGivenTwiceIsRefusedWith400() {
+        for (name in listOf("page", "size")) {
+            val twice = request("").apply { addParameter(name, "1", "2") }
+
+            val refused = assertThrows<ResponseStatusException>(name) { Paging.request(twice, 1, 10, order) }
+
+            assertEquals(HttpStatus.BAD_REQUEST, refused.statusCode, name)
+            assertTrue(refused.reason.orEmpty().contains("$name must be given once"), refused.reason)
+        }
+    }
+
+    /** A page past the last holds no rows, and its previous page is the last one, from where the caller can walk back. */
+    @Test
+    fun aPagePastTheLastHoldsNoRowsAndLinksBackToTheLastPage() {
+        val answer = Paging.answer(PageImpl(emptyList<String>(), PageRequest.of(5, 10, order), 25), request("page=5&size=10"))
+
+        assertEquals(HttpStatus.OK, answer.statusCode)
+        assertEquals(emptyList<String>(), answer.body)
+        val links = links(answer.headers.getFirst("Link"))
+        assertEquals(setOf("first", "prev", "last"), links.keys)
+        assertEquals("/api/v2/modpacks/all?page=2&size=10", links["prev"])
+    }
+
+    /** A link names its page and size once, whichever way the request spelled their names. */
+    @Test
+    fun aLinkNeverRepeatsAPageOrSizeHoweverItWasEncoded() {
+        val answer = Paging.answer(
+            PageImpl(List(10) { it }, PageRequest.of(1, 10, order), 35),
+            request("%70age=1&mark=x&%73ize=10&odd=%zz")
+        )
+
+        assertEquals("/api/v2/modpacks/all?page=2&size=10&mark=x&odd=%zz", links(answer.headers.getFirst("Link"))["next"])
+    }
+
+    /** The links name the path the request came through, the servlet context path included. */
+    @Test
+    fun aLinkKeepsTheContextPathTheRequestCameThrough() {
+        val throughAContextPath = MockHttpServletRequest("GET", "/spc/api/v2/modpacks/all").apply {
+            contextPath = "/spc"
+            queryString = "page=0"
+        }
+
+        val links = links(Paging.answer(PageImpl(List(10) { it }, PageRequest.of(0, 10, order), 25), throughAContextPath).headers.getFirst("Link"))
+
+        assertEquals("/spc/api/v2/modpacks/all?page=1&size=10", links["next"])
     }
 }

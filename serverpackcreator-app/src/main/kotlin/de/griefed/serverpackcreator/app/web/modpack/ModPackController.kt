@@ -276,7 +276,7 @@ class ModPackController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ModPack>> =
-        Paging.answer(modpackService.getModpackPage(Paging.request(page, size, ModPackService.ORDER)), request)
+        Paging.answer(modpackService.getModpackPage(Paging.request(request, page, size, ModPackService.ORDER)), request)
 
     /** The pages of [getAllModPacks], under the name the paginated route always had. */
     @GetMapping("/allpaginated", produces = ["application/json"])

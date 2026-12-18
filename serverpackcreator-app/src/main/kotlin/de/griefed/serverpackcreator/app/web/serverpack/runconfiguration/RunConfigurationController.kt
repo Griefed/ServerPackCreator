@@ -53,7 +53,7 @@ class RunConfigurationController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<RunConfiguration>> =
-        Paging.answer(runConfigurationService.loadPage(Paging.request(page, size, RunConfigurationService.ORDER)), request)
+        Paging.answer(runConfigurationService.loadPage(Paging.request(request, page, size, RunConfigurationService.ORDER)), request)
 
     /** The pages of [getAllRUnConfigurations], under the name the other collections' paginated routes have. */
     @GetMapping("/allpaginated", produces = ["application/json"])

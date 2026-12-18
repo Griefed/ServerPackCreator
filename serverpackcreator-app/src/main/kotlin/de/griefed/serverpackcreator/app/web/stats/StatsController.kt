@@ -71,7 +71,7 @@ class StatsController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<AmountPerDate>> {
-        val downloads = downloadStatsService.modPackDownloadHistory(historyPage(page, size))
+        val downloads = downloadStatsService.modPackDownloadHistory(historyPage(request, page, size))
         return Paging.answer(downloads, downloadStatsService.perDay(downloads.content.map { it.downloadedAt }), request)
     }
 
@@ -92,7 +92,7 @@ class StatsController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<AmountPerDate>> {
-        val downloads = downloadStatsService.serverPackDownloadHistory(historyPage(page, size))
+        val downloads = downloadStatsService.serverPackDownloadHistory(historyPage(request, page, size))
         return Paging.answer(downloads, downloadStatsService.perDay(downloads.content.map { it.downloadedAt }), request)
     }
 
@@ -104,7 +104,7 @@ class StatsController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ModPackDownload>> =
-        Paging.answer(downloadStatsService.modPackDownloadHistory(historyPage(page, size)), request)
+        Paging.answer(downloadStatsService.modPackDownloadHistory(historyPage(request, page, size)), request)
 
     /** The pages of [modPackDownloadHistory], under the name the paginated route always had. */
     @GetMapping("/downloads/modpacks/historypaginated", produces = ["application/json"])
@@ -123,7 +123,7 @@ class StatsController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ServerPackDownload>> =
-        Paging.answer(downloadStatsService.serverPackDownloadHistory(historyPage(page, size)), request)
+        Paging.answer(downloadStatsService.serverPackDownloadHistory(historyPage(request, page, size)), request)
 
     /** The pages of [serverPackDownloadHistory], under the name the paginated route always had. */
     @GetMapping("/downloads/serverpacks/historypaginated")
@@ -143,7 +143,7 @@ class StatsController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ModPackDownload>> =
-        Paging.answer(downloadStatsService.modPackDownloadHistory(modPackID, historyPage(page, size)), request)
+        Paging.answer(downloadStatsService.modPackDownloadHistory(modPackID, historyPage(request, page, size)), request)
 
     /** One page of one server pack's recorded downloads. A separate route from the modpack one on purpose — the two paths must not collide. */
     @GetMapping("/downloads/serverpacks/{serverPackID}")
@@ -154,9 +154,10 @@ class StatsController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ServerPackDownload>> =
-        Paging.answer(downloadStatsService.serverPackDownloadHistory(serverPackID, historyPage(page, size)), request)
+        Paging.answer(downloadStatsService.serverPackDownloadHistory(serverPackID, historyPage(request, page, size)), request)
 
-    private fun historyPage(page: Int, size: Int) = Paging.request(page, size, DownloadStatsService.HISTORY_ORDER)
+    private fun historyPage(request: HttpServletRequest, page: Int, size: Int) =
+        Paging.request(request, page, size, DownloadStatsService.HISTORY_ORDER)
 
     /** Free, total and SPC-occupied space per relevant directory. */
     @GetMapping("/disk")

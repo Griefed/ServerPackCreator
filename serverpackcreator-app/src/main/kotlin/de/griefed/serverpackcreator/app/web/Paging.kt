@@ -27,12 +27,15 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.server.ResponseStatusException
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 /**
  * How every list route pages. A route takes `page`, from 0, and `size`, from 1 to [MAX_SIZE] and [DEFAULT_SIZE_TEXT] when
- * absent; anything else is refused with 400 before a query runs, so no request reads a collection whole. It answers with
- * the page's rows as a bare JSON array, as the routes always did, the collection's total in [TOTAL_COUNT_HEADER], and the
- * first, previous, next and last pages in an RFC 8288 [LINK_HEADER], relative to the request so that it names no host.
+ * absent, each at most once; anything else is refused with 400 before a query runs, so no request reads a collection
+ * whole. It answers with the page's rows as a bare JSON array, as the routes always did, the collection's total in
+ * [TOTAL_COUNT_HEADER], and the first, previous, next and last pages in an RFC 8288 [LINK_HEADER], relative to the
+ * request so that it names no host. A page past the last holds no rows, and its previous page is the last.
  */
 object Paging {
     /** The size of a page a request does not ask for one. */
@@ -49,8 +52,16 @@ object Paging {
 
     private val OWN_PARAMETERS = setOf("page", "size")
 
-    /** Page [page] of [size] rows in [sort]'s order, or a 400 naming what is out of range. */
-    fun request(page: Int, size: Int, sort: Sort): PageRequest {
+    /**
+     * Page [page] of [size] rows in [sort]'s order, or a 400 naming what is out of range or what [request] gave more than
+     * once, which the container counts by the decoded name.
+     */
+    fun request(request: HttpServletRequest, page: Int, size: Int, sort: Sort): PageRequest {
+        for (name in OWN_PARAMETERS) {
+            if (request.getParameterValues(name).orEmpty().size > 1) {
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "$name must be given once")
+            }
+        }
         if (page < 0) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be 0 or more, was $page")
         }
@@ -73,7 +84,7 @@ object Paging {
         val links = buildList {
             add(link(request, 0, page.size, "first"))
             if (page.number > 0) {
-                add(link(request, page.number - 1, page.size, "prev"))
+                add(link(request, minOf(page.number - 1, last), page.size, "prev"))
             }
             if (page.number < last) {
                 add(link(request, page.number + 1, page.size, "next"))
@@ -90,8 +101,18 @@ object Paging {
     /** A link to [page] of [size], keeping the request's other parameters in their order and as they were encoded. */
     private fun link(request: HttpServletRequest, page: Int, size: Int, relation: String): String {
         val others = request.queryString.orEmpty().split('&')
-            .filter { parameter -> parameter.isNotEmpty() && parameter.substringBefore('=') !in OWN_PARAMETERS }
+            .filter { parameter -> parameter.isNotEmpty() && decodedName(parameter) !in OWN_PARAMETERS }
         val query = (listOf("page=$page", "size=$size") + others).joinToString("&")
         return "<${request.requestURI}?$query>; rel=\"$relation\""
+    }
+
+    /** [parameter]'s name as the container reads it, decoded, or as it stands when it does not decode. */
+    private fun decodedName(parameter: String): String {
+        val name = parameter.substringBefore('=')
+        return try {
+            URLDecoder.decode(name, StandardCharsets.UTF_8)
+        } catch (_: IllegalArgumentException) {
+            name
+        }
     }
 }

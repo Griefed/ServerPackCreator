@@ -211,10 +211,13 @@ internal class ListPagingIT {
         assertEquals(250, ids.toSet().size, "a row appeared twice or never")
     }
 
-    /** A refused page is answered 400 as a `ProblemDetail` naming what is wrong, never a 500 and never a redirect. */
+    /**
+     * A refused page is answered 400 as a `ProblemDetail` naming what is wrong, never a 500 and never a redirect: a page or
+     * size out of range, malformed, or given twice, the second time with its name percent-encoded.
+     */
     @Test
     fun aPageOrSizeOutOfRangeOrMalformedIsA400ProblemDetail() {
-        for (query in listOf("size=101", "size=0", "size=-5", "size=abc", "page=-1", "page=x")) {
+        for (query in listOf("size=101", "size=0", "size=-5", "size=abc", "page=-1", "page=x", "page=0&page=1", "size=5&%73ize=6")) {
             val answer = get("/api/v2/modpacks/all?$query")
             assertEquals(400, answer.statusCode(), "$query answered ${answer.statusCode()}: ${answer.body()}")
             assertTrue(answer.headers().firstValue("Content-Type").orElse("").startsWith("application/problem+json"), query)

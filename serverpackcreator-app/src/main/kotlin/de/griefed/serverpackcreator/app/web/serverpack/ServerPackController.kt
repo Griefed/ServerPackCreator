@@ -134,7 +134,7 @@ class ServerPackController @Autowired constructor(
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ServerPack>> =
-        Paging.answer(serverPackService.getServerPackPage(Paging.request(page, size, ServerPackService.ORDER)), request)
+        Paging.answer(serverPackService.getServerPackPage(Paging.request(request, page, size, ServerPackService.ORDER)), request)
 
     /** The pages of [getAllServerPacks], under the name the paginated route always had. */
     @GetMapping("/allpaginated", produces = ["application/json"])
