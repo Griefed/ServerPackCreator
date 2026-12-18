@@ -91,6 +91,13 @@ internal class ShippedLogRollingTest {
         return errors.toList()
     }
 
+    /**
+     * The Preferences node every probe runs in: this JVM's own, or the probe's own where that would be the default node,
+     * which a real installation remembers its home in. An IDE run without Gradle's node property is that case.
+     */
+    private val probeNode: String = ApiProperties.resolvePreferencesNode()
+        .takeUnless { it == ApiProperties.DEFAULT_PREFERENCES_NODE } ?: "ServerPackCreator-test-probe"
+
     /** The shipped file with its log directory moved below [scratch], written there, as [withShippedLogging] runs it. */
     private fun adaptedShippedConfiguration(): File = File(scratch, "log4j2.xml").apply {
         writeText(shipped.readText().replace(LOG_PATH, "<Property name=\"log-path\">${logs.absolutePath}</Property>"))
@@ -102,14 +109,12 @@ internal class ShippedLogRollingTest {
      * real installation remembers its home in.
      */
     private fun runProbe(probe: Class<*>, vararg args: String, classpath: String = System.getProperty("java.class.path")): String {
-        val node = System.getProperty(ApiProperties.PREFERENCES_NODE_PROPERTY)?.takeIf { it.isNotBlank() }
-            ?: "ServerPackCreator-test-probe"
         val process = ProcessBuilder(
             listOf(
                 ProcessHandle.current().info().command().orElseThrow(),
                 "-cp", classpath,
                 "-D${PathsConfig.HOME_DIRECTORY_KEY}=${File(scratch, "home").absolutePath}",
-                "-D${ApiProperties.PREFERENCES_NODE_PROPERTY}=$node",
+                "-D${ApiProperties.PREFERENCES_NODE_PROPERTY}=$probeNode",
                 probe.name
             ) + args
         ).directory(scratch).redirectErrorStream(true).start()
@@ -231,9 +236,10 @@ internal class ShippedLogRollingTest {
         val written = File(output.lines().single { it.startsWith("log4jXml=") }.substringAfter('='))
         val logsDirectory = output.lines().single { it.startsWith("logs=") }.substringAfter('=')
         val level = output.lines().single { it.startsWith("level=") }.substringAfter('=')
+        Assertions.assertNotEquals(ApiProperties.DEFAULT_PREFERENCES_NODE, probeNode)
         Assertions.assertEquals(
-            ApiProperties.resolvePreferencesNode(), output.lines().single { it.startsWith("node=") }.substringAfter('='),
-            "the probe's ApiProperties used another Preferences node than this test JVM's"
+            probeNode, output.lines().single { it.startsWith("node=") }.substringAfter('='),
+            "the probe's ApiProperties used another Preferences node than the one it was given"
         )
         Assertions.assertEquals(File(scratch, "home/logs").canonicalFile, File(logsDirectory).canonicalFile)
         Assertions.assertEquals(
