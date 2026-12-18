@@ -73,6 +73,29 @@ exactly what B42c-1 keeps with the operator.
 `deleteModpack` and call `ServerPackService.deleteServerPack(id)` for each, with a pin in `DatabaseCleanupScheduleTest`
 and a behaviour row.
 
+### B69 — the page walk misses a row deleted from the pages it has read: Griefed's decision
+
+**State:** `everyPage` in `serverpackcreator-web-frontend/src/utils/pages.ts` pages by offset, as every list route has
+since `breaking(web): every list route answers one page of at most 100 rows, with its total and links`.
+- A row deleted from the pages a walk has already read moves one row of the next page onto them. That walk misses the
+  row until the next load.
+- Rows leave a list only through the nightly database cleanup, a reset, and a generation that ends without linking its
+  server pack, so a walk meets this only while one of those runs.
+- Insertions are handled. A row pushed onto the next page is kept once, by its id. Only two one-page bursts back to back
+  end a walk early (A3-1).
+- The pass-4 review found the gap. `everyPage`'s doc and the frontend notes state it.
+
+**Why it is a decision:** closing it means paging by key rather than by offset. The client would pass the last row's
+sort key and id, and the route would answer the rows after it. That changes the parameters of the list routes under
+`/api/v2`, which clients other than the SPA may call. B67's `api-docs.yaml` work would then describe the new parameters
+too.
+
+**To pick it up:**
+- **Server:** start from `Paging`, in
+  `serverpackcreator-app/src/main/kotlin/de/griefed/serverpackcreator/app/web/Paging.kt`, and each list route's service. Every `ORDER` constant (`ModPackService.ORDER` and its siblings) already ends on the
+  document's id, which makes the sort key plus id unique. Each order's `@CompoundIndex` (D3) can serve the range query.
+- **Client:** `everyPage` would send the last row's key in place of a page number.
+
 ## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
 
 ### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged by its length; Griefed's three calls applied

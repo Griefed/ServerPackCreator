@@ -4447,9 +4447,12 @@ before, not at pages of rows already read`: 132 tasks, no failures. Every test-r
   31.
 - **Skips:** `-app` 4, only the clamd ITs; `-grinder` 27; `servertest` 1.
 - **Compiler warnings:** main sources 32, the base's 30 in scope plus `plugin-servertest`'s two. Test sources: none.
-- **Manifests:** as before, the test JVMs asked the upstream manifest hosts, and the shared test home's manifests were
-  refreshed. One burst of 36 attempts in `:serverpackcreator-api:test` could not connect. It was logged as warnings and
-  failed no test.
+- **Manifests:** the test JVMs asked the upstream manifest hosts, as `ManifestUpdater` does.
+  - The homes the tests build in JUnit's temporary directories were refreshed from them.
+  - No manifest in the shared test home, `serverpackcreator-api/tests/manifests`, was written during the run, which
+    its files' times show.
+  - One burst of 36 attempts in `:serverpackcreator-api:test` could not connect. It was logged as warnings and failed no
+    test.
 - **Frontend:** Vitest (22 files, 129 tests), `npm run type-check` and `npm run lint` passed with the installed tooling
   after the last frontend change, `docs(frontend): the page walk's doc says a row deleted during the walk can be missed
   until the next load`.
@@ -4514,7 +4517,8 @@ read, and the only early end is the documented one.
     route answers one page of at most 100 rows, with its total and links`.
   - `docs(frontend): the page walk's doc says a row deleted during the walk can be missed until the next load` states
     it now.
-  - Paging by key would close it, but it would change the list routes' parameters, so it is not done.
+  - Paging by key would close it, but it would change the list routes' parameters. It is filed as B69, Griefed's
+    decision.
 - **Accepted, with reasons:**
   - No test pins the case left, two one-page bursts back to back. A test asserting that early end would hold a known
     limit as if it were wanted. The doc, the notes and this record state it.
