@@ -78,10 +78,10 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   for a stored upload, and `upload.unreportedRefused` for a refused one, which stored nothing and so is not sent to the
   modpack list. When not even that notification can be shown, the console says so.
 - **The list routes answer 100 rows at a time, and the SPA walks the pages.** `utils/pages.everyPage` asks for each page
-  until `X-Total-Count` is reached or a page comes back short, and keeps a row once that a newer one pushed onto the
-  next page. Without a readable total (a proxy may strip it), a full page goes on to the next. A page that adds no row,
-  or an answer longer than a page, ends the walk; it fails past `MAX_PAGES_WITHOUT_TOTAL` pages rather than answer part
-  of a list. The "adds no row" end relies on rows carrying an `id`, which every walked list's rows do. The modpack and
+  until the pages cover `X-Total-Count`, a page comes back short, or a page adds no row, and keeps a row once that a
+  newer one pushed onto the next page. Without a readable total (a proxy may strip it), a full page goes on to the next.
+  An answer longer than a page ends such a walk, and it fails past `MAX_PAGES_WITHOUT_TOTAL` pages rather than answer
+  part of a list. The "adds no row" end relies on rows carrying an `id`, which every walked list's rows do. The modpack and
   history tables and the upload form's two selectors load through it, so they hold every row as they always did and sort
   and search across all of them. Server-side pagination (`QTable`'s `@request` with `rowsNumber` from `X-Total-Count`)
   is the next step for large instances, but it confines sorting and the search box to one page unless the API learns

@@ -8,11 +8,12 @@ export const MAX_PAGES_WITHOUT_TOTAL = 1000
 
 /**
  * Every row of the list route [path] on [api], asked for one page of [PAGE_SIZE] rows at a time, since the server answers
- * no more at once. The walk ends at a short page, or once the rows reach the total the server names in `X-Total-Count`.
+ * no more at once. The walk ends at a short page, once the pages cover the total the server names in `X-Total-Count`, or
+ * at a page that adds no row, which is a server that ignores the page.
  *
- * Without a readable total, a full page goes on to the next one. A page that adds no row ends the walk, as does an
- * answer longer than a page: that is a server that ignores the page, which answered the whole list. A walk that runs
- * past [MAX_PAGES_WITHOUT_TOTAL] pages fails rather than answer part of the list.
+ * Without a readable total, a full page goes on to the next one, and an answer longer than a page, the whole list from a
+ * server that ignores the page, ends the walk. Such a walk fails past [MAX_PAGES_WITHOUT_TOTAL] pages rather than answer
+ * part of the list.
  *
  * A row that a newer one pushed onto the next page while the pages were walked is kept once, by its id.
  */
@@ -30,7 +31,7 @@ export async function everyPage<T extends { id?: unknown }>(api: AxiosInstance, 
         added++
       }
     }
-    if (batch.length < PAGE_SIZE) {
+    if (batch.length < PAGE_SIZE || added === 0) {
       return rows
     }
     const total = totalOf(response.headers?.['x-total-count'])
@@ -38,7 +39,7 @@ export async function everyPage<T extends { id?: unknown }>(api: AxiosInstance, 
       if (page + 1 >= Math.ceil(total / PAGE_SIZE)) {
         return rows
       }
-    } else if (batch.length > PAGE_SIZE || added === 0) {
+    } else if (batch.length > PAGE_SIZE) {
       return rows
     } else if (page + 1 >= MAX_PAGES_WITHOUT_TOTAL) {
       throw new Error(`${path} named no total and ran past ${MAX_PAGES_WITHOUT_TOTAL} pages, so not all of it was read.`)

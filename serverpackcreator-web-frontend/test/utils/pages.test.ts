@@ -81,6 +81,29 @@ describe('everyPage', () => {
     expect(get).toHaveBeenCalledTimes(MAX_PAGES_WITHOUT_TOTAL)
   })
 
+  it('ends a walk once a page adds no row even when a total is named, as a server that ignores the page answers', async () => {
+    const get = vi.fn(() => Promise.resolve({
+      data: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'row' + i })),
+      headers: { 'x-total-count': '1000000' }
+    }))
+
+    expect(await everyPage({ get } as unknown as AxiosInstance, 'all')).toHaveLength(PAGE_SIZE)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps every row that has no id, with a total and without one', async () => {
+    for (const header of [undefined, '250']) {
+      const get = vi.fn((_path: string, config?: { params?: { page?: number } }) => {
+        const page = config?.params?.page ?? 0
+        const rows = Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, 250 - page * PAGE_SIZE)) }, (_, i) => ({ name: 'row' + (page * PAGE_SIZE + i) }))
+        return Promise.resolve({ data: rows, headers: header === undefined ? {} : { 'x-total-count': header } })
+      })
+
+      expect(await everyPage({ get } as unknown as AxiosInstance, 'all'), `total ${header}`).toHaveLength(250)
+      expect(get, `total ${header}`).toHaveBeenCalledTimes(3)
+    }
+  })
+
   it('keeps a row once that a newer one pushed onto the next page while the pages were walked', async () => {
     let added = false
     const get = vi.fn((_path: string, config?: { params?: { page?: number } }) => {
