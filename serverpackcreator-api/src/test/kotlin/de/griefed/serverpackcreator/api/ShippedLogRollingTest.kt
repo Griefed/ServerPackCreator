@@ -31,16 +31,20 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
 import java.time.Duration
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
 
 /**
  * The shipped logging configuration, which the GUI, the CLI and the webservice all run on: a log rolls over at its size
  * as well as at a start, into an archive named with an index, and that rollover deletes the archives older than 30 days
  * among its own and nothing else. Read from disk and started in a context of its own with only the log directory moved,
- * since `src/test/resources/log4j2.xml` shadows the shipped file on the test classpath.
+ * since `src/test/resources/log4j2.xml` shadows the shipped file on the test classpath. What depends on when a JVM
+ * started, or on which `log4j2.xml` the classpath holds, runs in a JVM of its own.
  */
 internal class ShippedLogRollingTest {
 
@@ -59,7 +63,7 @@ internal class ShippedLogRollingTest {
     /** Runs [block] against the shipped configuration writing below [logs], rolling at [rollAt] where it declares 50 MB. */
     private fun withShippedLogging(rollAt: String = "50 MB", block: (LoggerContext) -> Unit): List<String> {
         val adapted = shipped.readText()
-            .replace("<Property name=\"log-path\">logs</Property>", "<Property name=\"log-path\">${logs.absolutePath}</Property>")
+            .replace(LOG_PATH, "<Property name=\"log-path\">${logs.absolutePath}</Property>")
             .replace("size=\"50 MB\"", "size=\"$rollAt\"")
         val configuration = File(scratch, "log4j2.xml").apply { writeText(adapted) }
         val errors = Collections.synchronizedList(mutableListOf<String>())
@@ -84,6 +88,30 @@ internal class ShippedLogRollingTest {
             StatusLogger.getLogger().removeListener(listener)
         }
         return errors.toList()
+    }
+
+    /** The shipped file with its log directory moved below [scratch], written there, as [withShippedLogging] runs it. */
+    private fun adaptedShippedConfiguration(): File = File(scratch, "log4j2.xml").apply {
+        writeText(shipped.readText().replace(LOG_PATH, "<Property name=\"log-path\">${logs.absolutePath}</Property>"))
+    }
+
+    /**
+     * The output of [probe]'s `main`, run with [args] in a JVM of its own on [classpath], whose working directory and
+     * ServerPackCreator home lie in [scratch].
+     */
+    private fun runProbe(probe: Class<*>, vararg args: String, classpath: String = System.getProperty("java.class.path")): String {
+        val process = ProcessBuilder(
+            listOf(
+                ProcessHandle.current().info().command().orElseThrow(),
+                "-cp", classpath,
+                "-Dde.griefed.serverpackcreator.home=${File(scratch, "home").absolutePath}",
+                probe.name
+            ) + args
+        ).directory(scratch).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        Assertions.assertTrue(process.waitFor(120, TimeUnit.SECONDS), "the probe did not finish: $output")
+        Assertions.assertEquals(0, process.exitValue(), output)
+        return output
     }
 
     private fun logPast(context: LoggerContext, name: String, bytes: Int) {
@@ -155,6 +183,58 @@ internal class ShippedLogRollingTest {
         }
     }
 
+    /**
+     * A live log written before ServerPackCreator started is rolled into an archive when logging starts, so each start
+     * begins a fresh log. log4j compares the file's creation time, rounded to the second, with the JVM's start, so the
+     * log is written before the JVM that starts the configuration, more than a second before.
+     */
+    @Test
+    fun aLiveLogFromBeforeTheStartRollsWhenLoggingStarts() {
+        val configuration = adaptedShippedConfiguration()
+        val live = File(logs, "serverpackcreator.log").apply { writeText("from before this start\n") }
+        val attributes = Files.readAttributes(live.toPath(), BasicFileAttributes::class.java)
+        val written = maxOf(attributes.creationTime().toMillis(), attributes.lastModifiedTime().toMillis())
+        while (System.currentTimeMillis() < written + 1_500) {
+            Thread.sleep(100)
+        }
+
+        val output = runProbe(ShippedLoggingStartProbe::class.java, configuration.absolutePath)
+
+        Assertions.assertTrue(output.contains(ShippedLoggingStartProbe.DONE), output)
+        val archives = archive.listFiles().orEmpty().filter { Regex("""serverpackcreator\.\d{2}-\d{2}-\d{4}-\d{2}-\d{2}-\d+\.log""").matches(it.name) }
+        Assertions.assertEquals(listOf("from before this start"), archives.map { it.readText().trim() }, "the archives: $archives")
+        val now = live.readText()
+        Assertions.assertTrue(now.contains("from this start") && !now.contains("from before this start"), "the live log: $now")
+    }
+
+    /**
+     * The `log4j2.xml` ServerPackCreator writes into its home, which logging reads, is the shipped file with two values
+     * set: the log directory, and ServerPackCreator's own log level, which `ApiProperties` stamps in at every start. Run
+     * where the classpath holds the shipped file, as a release does, rather than the test one.
+     */
+    @Test
+    fun theHomeCopyIsTheShippedFileWithOnlyItsLogDirectoryAndLevelSet() {
+        val testResources = File(repositoryRoot, "serverpackcreator-api/build/resources/test").absoluteFile
+        val classpath = System.getProperty("java.class.path").split(File.pathSeparator)
+        val shippedClasspath = classpath.filterNot { entry -> File(entry).absoluteFile == testResources }
+        Assertions.assertEquals(classpath.size - 1, shippedClasspath.size, "the test resources are not on the classpath once: $classpath")
+        Assertions.assertEquals(1, shipped.readText().split(LOG_PATH).size - 1, "the shipped file names its log directory once")
+        Assertions.assertEquals(1, LOG_LEVEL.findAll(shipped.readText()).count(), "the shipped file names its log level once")
+
+        val output = runProbe(HomeLoggingConfigurationProbe::class.java, classpath = shippedClasspath.joinToString(File.pathSeparator))
+
+        val written = File(output.lines().single { it.startsWith("log4jXml=") }.substringAfter('='))
+        val logsDirectory = output.lines().single { it.startsWith("logs=") }.substringAfter('=')
+        val level = output.lines().single { it.startsWith("level=") }.substringAfter('=')
+        Assertions.assertEquals(File(scratch, "home/logs").canonicalFile, File(logsDirectory).canonicalFile)
+        Assertions.assertEquals(
+            shipped.readText()
+                .replace(LOG_PATH, "<Property name=\"log-path\">$logsDirectory</Property>")
+                .replace(LOG_LEVEL, "<Property name=\"log-level-spc\">${level.uppercase()}</Property>"),
+            written.readText()
+        )
+    }
+
     /** Every application mode logs to serverpackcreator.log as before, and plugins to plugins.log under both names. */
     @Test
     fun everyModeAndThePluginsStillLogWhereTheyDid() {
@@ -173,5 +253,42 @@ internal class ShippedLogRollingTest {
             Assertions.assertTrue(plugins.contains("marker from $name"), "$name is missing from plugins.log")
             Assertions.assertFalse(application.contains("marker from $name"), "$name reached serverpackcreator.log")
         }
+    }
+
+    private companion object {
+        /** How the shipped file names its log directory, which `ApiProperties` moves in the home's copy. */
+        const val LOG_PATH = "<Property name=\"log-path\">logs</Property>"
+
+        /** ServerPackCreator's own log level in a logging configuration, which `ApiProperties` stamps into the home's copy. */
+        val LOG_LEVEL = Regex("<Property name=\"log-level-spc\">.*</Property>")
+    }
+}
+
+/** Starts the logging configuration at the path it is given in a context of its own, logs a line, and stops it. */
+object ShippedLoggingStartProbe {
+    /** What the probe prints once the context has stopped. */
+    const val DONE = "logging started and stopped"
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val configuration = File(args.single())
+        val context = LoggerContext("shipped-logging-start")
+        context.start(XmlConfiguration(context, ConfigurationSource(configuration.inputStream(), configuration)))
+        context.getLogger("de.griefed.serverpackcreator.app.gui.Main").info("from this start")
+        context.stop()
+        println(DONE)
+        exitProcess(0)
+    }
+}
+
+/** Constructs [ApiProperties] in the home its JVM names, and prints where it wrote the logging configuration, and how. */
+object HomeLoggingConfigurationProbe {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val properties = ApiProperties()
+        println("log4jXml=${properties.log4jXml.absolutePath}")
+        println("logs=${properties.logsDirectory.absolutePath}")
+        println("level=${properties.logLevel}")
+        exitProcess(0)
     }
 }
