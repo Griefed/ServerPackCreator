@@ -1485,6 +1485,11 @@ the address's allowance. Nothing else changes:
 - Reads stay open to every website.
 - A client outside a browser sends no `Sec-Fetch-Site` and writes as before, under the upload limit and the bans.
 
+The refusal needs HTTPS. A browser sends `Sec-Fetch-Site` only to a potentially trustworthy address, one served over
+HTTPS or from `localhost`, as the W3C's [Fetch Metadata Request Headers](https://www.w3.org/TR/fetch-metadata/)
+specify. Reached over plain HTTP, an instance receives no such header and refuses nothing. HTTPS that ends at a reverse
+proxy in front of ServerPackCreator counts, since the browser sees an HTTPS address.
+
 ServerPackCreator does not authenticate anyone. Who can reach an instance at all is up to its deployment: a firewall, a
 reverse proxy or a VPN in front of it.
 

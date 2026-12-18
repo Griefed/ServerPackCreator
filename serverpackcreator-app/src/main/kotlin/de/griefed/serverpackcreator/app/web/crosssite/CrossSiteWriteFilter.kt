@@ -43,6 +43,9 @@ import org.springframework.http.HttpStatus
  * read. A request without it, from a client outside a browser or an old browser, passes, as does one the header marks
  * `same-origin`, `same-site` or `none`, and so does a value that is none of the four tokens, since only a client the
  * header cannot constrain sends one. Reads stay open to every site.
+ *
+ * A browser sends the header only to a potentially trustworthy URL, HTTPS or `localhost`, so an instance browsers reach
+ * over plain HTTP refuses nothing. HTTPS ended at a reverse proxy counts, since the browser sees an HTTPS URL.
  */
 class CrossSiteWriteFilter(private val objectMapper: ObjectMapper) : Filter {
 
