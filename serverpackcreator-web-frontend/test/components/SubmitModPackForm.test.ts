@@ -451,6 +451,32 @@ describe('SubmitModPackForm', () => {
   })
 
   /**
+   * A status that says stored but carries no answer is reported as not accepted, and so is the failure to report it: the
+   * stored-or-not decision is one, made from the answer itself.
+   */
+  it('reports a stored status without an answer as not accepted, even when that report fails', async () => {
+    const { modpacks } = await import('@/boot/axios')
+    vi.mocked(modpacks.postForm).mockResolvedValueOnce(accepted('u-12'))
+    vi.mocked(modpacks.get).mockImplementation((url?: string) => Promise.resolve({
+      data: url === 'upload/u-12' ? { uploadId: 'u-12', state: 'STORED' } : url === 'upload/allowance' ? fullAllowance : []
+    }))
+    const wrapper = await mountForm()
+    const notify = vi.spyOn(wrapper.vm.$q, 'notify')
+    notify.mockImplementationOnce(() => {
+      throw new TypeError('the notification could not be shown')
+    })
+
+    await wrapper.vm.onSubmit({ target: document.createElement('form') } as unknown as Event)
+    await flushPromises()
+
+    const messages = notify.mock.calls.map(([options]) => String((options as { message?: unknown }).message))
+    expect(messages.slice(1), 'the failed report was told as a stored upload').toEqual(
+      [expect.stringContaining('Nothing was stored')]
+    )
+    expect(wrapper.vm.uploading).toBe(false)
+  })
+
+  /**
    * Not even the notification saying so can be shown: the form is freed all the same, and the failure goes to the
    * console, the one place left, instead of becoming an unhandled rejection.
    */

@@ -787,16 +787,17 @@ export default defineComponent({
           return;
         }
         this.scanning = false;
-        const stored = progress.state === 'STORED' && progress.answer !== null;
+        // One decision for the report and for its failure: only a stored status carrying its answer is a stored upload.
+        const storedAnswer = progress.state === 'STORED' ? progress.answer ?? null : null;
         try {
-          if (stored && progress.answer) {
-            this.uploadStored(progress.answer);
+          if (storedAnswer) {
+            this.uploadStored(storedAnswer);
           } else {
             this.uploadRefused(progress.answer ?? undefined, 'The upload was not accepted.');
           }
         } catch (failure) {
           // Reporting the ended upload failed, not the upload, and the form has to be freed either way.
-          this.uploadUnreported(failure, stored);
+          this.uploadUnreported(failure, storedAnswer !== null);
         }
       }, error => {
         if (this.follow.ended) {
