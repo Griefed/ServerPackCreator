@@ -255,7 +255,7 @@ class ScanCapacityMeasurementTest {
             }
         }
         val measuring = Thread {
-            runCatching { ScanCapacityMeasurement(scanner, listOf(1), 1, deadline).measure(listOf(fixture("pack.zip"))) }
+            val _ = runCatching { ScanCapacityMeasurement(scanner, listOf(1), 1, deadline).measure(listOf(fixture("pack.zip"))) }
         }.apply { isDaemon = true; start() }
         assertTrue(started.await(5, TimeUnit.SECONDS), "the scan never started")
 
