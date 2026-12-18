@@ -19,18 +19,15 @@
  */
 package de.griefed.serverpackcreator.app.web.stats.downloads
 
-import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownloadRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
-import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownloadRepository
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackRepository
 import de.griefed.serverpackcreator.app.web.stats.creation.AmountPerDate
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Page
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
