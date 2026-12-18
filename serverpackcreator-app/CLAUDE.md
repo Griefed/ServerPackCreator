@@ -259,11 +259,15 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
     an upload to send again. One instance, like the upload limit. The route's id pattern `[0-9a-f-]+` is what keeps
     `upload/allowance` from being read as an id; `ModPackUploadRouteTest` pins both.
 - **`UploadScreening` decides from a scan whether an upload may be stored**, and its refusal is the upload's `answer`.
-- **Five outcomes, and a signature is the only threat.** `ScanOutcome.of` reads clamd's reply: a signature is `Threat`,
-  any `Heuristics.*` name or clamd's size-limit `ERROR`, even cut off after `INSTREAM size`, is `NotScannable`, a cut-off reply that had begun a verdict
-  (`stream:`) and holds no whole one is `IncompleteVerdict`, anything else `Unavailable`. Only a threat bans. Fail-open
-  lets only `Unavailable` through, never an `IncompleteVerdict`, which may have been naming a threat; both are refused
-  as `SCANNER_UNAVAILABLE`. Never report a scanner that failed as a malicious file.
+- **Six outcomes, and a signature is the only threat.** `ScanOutcome.of` reads clamd's reply:
+  - a signature is `Threat`;
+  - any `Heuristics.*` name, or clamd's size-limit `ERROR` even cut off after `INSTREAM size`, is `NotScannable`;
+  - a reply that begins `stream:`, or is cut off within those letters, and is neither `stream: OK`, a whole `FOUND` line
+    nor an `ERROR` line may be naming a threat: cut off it is `IncompleteVerdict`, whole `UnrecognisedVerdict`;
+  - anything else is `Unavailable`.
+
+  Only a threat bans. Fail-open lets only `Unavailable` through, never either verdict that may have been naming a threat;
+  all three are refused as `SCANNER_UNAVAILABLE`. Never report a scanner that failed as a malicious file.
 - **`ClamdClient` is in-house `INSTREAM` over TCP, with no dependency.** It sends chunks of at most 64 KiB as it reads
   them (`aLargeStreamIsSentWhileItIsReadNeverHeldWhole` withholds the last chunk until clamd has the first). It checks
   for an early reply before every chunk, because clamd answers and closes once a stream exceeds `StreamMaxLength`, and

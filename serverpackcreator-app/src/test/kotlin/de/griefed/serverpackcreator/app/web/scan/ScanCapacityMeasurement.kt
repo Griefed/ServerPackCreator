@@ -148,6 +148,7 @@ internal class ScanCapacityMeasurement(
                 is ScanOutcome.Threat -> "Threat" to found.signature
                 is ScanOutcome.NotScannable -> "NotScannable" to found.reason
                 is ScanOutcome.IncompleteVerdict -> "IncompleteVerdict" to found.reason
+                is ScanOutcome.UnrecognisedVerdict -> "UnrecognisedVerdict" to found.reason
                 is ScanOutcome.Unavailable -> "Unavailable" to found.reason
             }
         } catch (failure: Exception) {

@@ -210,6 +210,34 @@ class UploadScreeningTest {
         assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
     }
 
+    /** A cut-off reply that got no further than the start of `stream:` may have been a verdict too. */
+    @Test
+    fun aCutOffStartOfAVerdictIsRefusedWhetherOrNotFailOpenIsOn() {
+        for (failOpen in listOf(false, true)) {
+            val (answer, logged) = screenAgainst(FakeClamd.Behaviour.ReplyWithoutNul("stre"), failOpen)
+
+            assertRefusal(answer, 503, "SCANNER_UNAVAILABLE")
+            assertTrue(logged.none { it.contains("'stre") }, "the reply's bytes were logged: $logged")
+        }
+    }
+
+    /**
+     * A whole verdict in no shape clamd answers in may name a threat, so it is refused as when clamd gives no answer, and
+     * fail-open does not store it. Its words reach the log escaped, as clamd's own words do.
+     */
+    @Test
+    fun aVerdictInNoKnownShapeIsRefusedWhetherOrNotFailOpenIsOn() {
+        for (odd in listOf("stream: Win.Test.EICAR_HDB-1 FOUND\n", "stream:  Win.Test.EICAR_HDB-1 FOUND", "stream: Win.Test.EICAR_HDB-1 FOUND ")) {
+            for (failOpen in listOf(false, true)) {
+                val (answer, logged) = screenAgainst(FakeClamd.Behaviour.Reply(odd), failOpen)
+
+                assertRefusal(answer, 503, "SCANNER_UNAVAILABLE")
+                assertTrue(logged.none { line -> line.any { it == '\r' || it == '\n' } }, "a raw line break was logged: $logged")
+            }
+        }
+        assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
+    }
+
     /** A cut-off reply that is no verdict about the stream is clamd giving no answer, and follows the fail-open setting. */
     @Test
     fun aCutOffReplyThatIsNoVerdictFollowsTheFailOpenSetting() {

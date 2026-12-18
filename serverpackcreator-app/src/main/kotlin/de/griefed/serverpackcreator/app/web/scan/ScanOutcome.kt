@@ -21,7 +21,7 @@ package de.griefed.serverpackcreator.app.web.scan
 
 /**
  * What scanning an upload found: nothing, a threat, something clamd could not scan in full, a verdict cut off before its
- * end, or no answer at all.
+ * end or in no known shape, or no answer at all.
  */
 sealed interface ScanOutcome {
 
@@ -39,6 +39,13 @@ sealed interface ScanOutcome {
      * a threat. Refused as [Unavailable] is, but never let through by fail-open. [reason] says how much arrived.
      */
     data class IncompleteVerdict(val reason: String) : ScanOutcome
+
+    /**
+     * clamd's reply began a verdict about the stream and arrived whole, in no shape clamd answers in: neither the clean
+     * verdict, a `FOUND` line nor an `ERROR` line. Something on its way changed it, and it may name a threat, so it is
+     * refused as an [IncompleteVerdict] is. [reason] carries the reply, made safe for the log.
+     */
+    data class UnrecognisedVerdict(val reason: String) : ScanOutcome
 
     /** clamd gave no usable answer: refused, timed out or replied with something else. [reason] says which. */
     data class Unavailable(val reason: String) : ScanOutcome
@@ -96,12 +103,15 @@ sealed interface ScanOutcome {
         /**
          * The outcome clamd's [reply] to an `INSTREAM` means, read from its text whether or not it arrived complete. A
          * `Heuristics.*` name is clamd reporting what it could not scan in full (with `AlertExceedsMax` and
-         * `AlertEncrypted` on), never a signature. A cut-off reply that had begun a verdict about the stream, and is
-         * neither the clean verdict nor a whole `FOUND` or `ERROR` line, is an [IncompleteVerdict]; the size limit's answer
-         * cut off after at least `INSTREAM size` is still [NotScannable]. Any other unexpected
-         * reply that was cut off is named by its length alone, because its bytes are whatever answered on clamd's port; a
-         * complete one is clamd's own diagnostic and is kept, made safe for the log by [loggable]. A signature or the size
-         * limit's words are logged too, and made safe by [printable].
+         * `AlertEncrypted` on), never a signature, and so is the size limit's answer, even cut off after `INSTREAM size`.
+         *
+         * A reply that begins a verdict about the stream (`stream:`), or is cut off within those letters, and is neither
+         * the clean verdict, a whole `FOUND` line nor an `ERROR` line may be naming a threat. Cut off, it is an
+         * [IncompleteVerdict]; whole, an [UnrecognisedVerdict]. Any other reply is [Unavailable].
+         *
+         * A cut-off reply is named by its length alone, because its bytes are whatever answered on clamd's port. A complete
+         * one is clamd's own words and is kept, made safe for the log by [loggable]. A signature or the size limit's words
+         * are logged too, made safe by [printable].
          */
         fun of(reply: ClamdReply): ScanOutcome {
             val text = reply.text
@@ -119,8 +129,14 @@ sealed interface ScanOutcome {
             if (!reply.complete && text.length >= SIZE_LIMIT_PREFIX.length && SIZE_LIMIT_REPLY.startsWith(text)) {
                 return NotScannable("INSTREAM size limit exceeded, cut off after ${text.length} bytes")
             }
-            if (!reply.complete && text.startsWith(VERDICT_PREFIX) && !text.endsWith(" ERROR")) {
-                return IncompleteVerdict("a verdict cut off after ${text.length} bytes, before its end")
+            val beganAVerdict = text.startsWith(VERDICT_PREFIX) ||
+                    (!reply.complete && text.isNotEmpty() && VERDICT_PREFIX.startsWith(text))
+            if (beganAVerdict && !text.endsWith(" ERROR")) {
+                return if (reply.complete) {
+                    UnrecognisedVerdict("a verdict in no known shape: ${loggable(text)}")
+                } else {
+                    IncompleteVerdict("a verdict cut off after ${text.length} bytes, before its end")
+                }
             }
             return Unavailable(
                 if (reply.complete) "unexpected reply: ${loggable(text)}" else "a reply cut off after ${text.length} bytes, before its NUL"

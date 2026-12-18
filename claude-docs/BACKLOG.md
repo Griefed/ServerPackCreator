@@ -111,6 +111,16 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
     unchanged. `aRecognisedReplyIsEscapedForTheLogToo` and `aRecognisedReplyCannotForgeALogLine` were observed red with a
     raw escape character in a signature.
 
+- **Since the pass-1 audit (2026-12-18), fail-open stores no reply that may be a verdict.**
+  `fix(web): fail-open no longer stores an upload whose clamd reply may be a verdict`.
+  - A1-6, B64-1's intent: a reply cut off within the letters of `stream:` (`stre`) is an `IncompleteVerdict` too. An
+    empty cut-off reply, or any other, stays no answer.
+  - A1-7, Griefed's call D2: a whole reply that begins `stream:` and is neither `stream: OK`, a whole `FOUND` line nor an
+    `ERROR` line is `ScanOutcome.UnrecognisedVerdict`, refused whatever `clamav.fail-open` says. clamd adds no newline
+    or space to a reply, so only something between it and SPC can produce one, `stream: Eicar FOUND\n` say. It is
+    logged with its words escaped, as a complete reply is.
+  - `ScanOutcomeTest` and `UploadScreeningTest` pin both, observed red first ("the upload was admitted" under fail-open).
+
 ### B65 — an error while reporting a stored upload: resolved 2026-12-14, caught and reported
 
 **Finding:** the pin found a defect, not only a gap. `SubmitModPackForm.followUpload` handles a poll with

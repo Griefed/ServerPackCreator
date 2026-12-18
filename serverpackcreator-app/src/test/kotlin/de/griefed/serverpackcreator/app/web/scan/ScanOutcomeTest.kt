@@ -60,7 +60,7 @@ class ScanOutcomeTest {
 
     @Test
     fun anyOtherReplyIsNoUsableAnswer() {
-        for (reply in listOf("", "PONG", "Can't allocate memory ERROR", "stream: ", "stream: FOUND", "garbage")) {
+        for (reply in listOf("", "PONG", "Can't allocate memory ERROR", "stream: Can't allocate memory ERROR", "garbage")) {
             assertInstanceOf(ScanOutcome.Unavailable::class.java, ScanOutcome.of(complete(reply)), "'$reply'")
         }
     }
@@ -80,20 +80,20 @@ class ScanOutcomeTest {
     }
 
     /**
-     * A cut-off reply that had begun a verdict about the stream, and holds no whole one, is an incomplete verdict: it may
-     * have been naming a threat. A cut-off reply that is no verdict about the stream, or holds a whole error line, is no
-     * usable answer. Both are named by their length, never by their bytes.
+     * A cut-off reply that had begun a verdict about the stream, or got no further than its start, and holds no whole one,
+     * is an incomplete verdict: it may have been naming a threat. A cut-off reply that is no verdict about the stream, or
+     * holds a whole error line, is no usable answer. Both are named by their length, never by their bytes.
      */
     @Test
     fun aVerdictCutOffBeforeItsEndIsIncompleteAndAnyOtherCutOffReplyIsNoAnswer() {
-        for (cut in listOf("stream: Win.Test.EICAR_HDB-1 FOU", "stream: Win", "stream: O", "stream: ", "stream:")) {
+        for (cut in listOf("stream: Win.Test.EICAR_HDB-1 FOU", "stream: Win", "stream: O", "stream: ", "stream:", "stream", "stre", "s")) {
             assertEquals(
                 ScanOutcome.IncompleteVerdict("a verdict cut off after ${cut.length} bytes, before its end"),
                 ScanOutcome.of(ClamdReply(cut, complete = false)),
                 "'$cut'"
             )
         }
-        for (cut in listOf("stream: Can't allocate memory ERROR", "stre", "HTTP/1.1 400 Bad Request", "PONG")) {
+        for (cut in listOf("stream: Can't allocate memory ERROR", "", "S", "HTTP/1.1 400 Bad Request", "PONG")) {
             assertEquals(
                 ScanOutcome.Unavailable("a reply cut off after ${cut.length} bytes, before its NUL"),
                 ScanOutcome.of(ClamdReply(cut, complete = false)),
@@ -125,7 +125,10 @@ class ScanOutcomeTest {
         }
     }
 
-    /** A complete unexpected reply is clamd's own diagnostic: printable, it keeps its words, followed by its length. */
+    /**
+     * A complete unexpected reply is clamd's own words: printable, it keeps them, followed by its length, whether it is no
+     * usable answer or a verdict in no known shape.
+     */
     @Test
     fun aCompleteUnexpectedReplyKeepsItsWordsAndItsLength() {
         assertEquals(
@@ -133,9 +136,33 @@ class ScanOutcomeTest {
             ScanOutcome.of(complete("stream: Can't allocate memory ERROR"))
         )
         assertEquals(
-            ScanOutcome.Unavailable("unexpected reply: 'stream: Win.Test.EICAR_HDB-1 FOU' (32 bytes)"),
+            ScanOutcome.UnrecognisedVerdict("a verdict in no known shape: 'stream: Win.Test.EICAR_HDB-1 FOU' (32 bytes)"),
             ScanOutcome.of(complete("stream: Win.Test.EICAR_HDB-1 FOU"))
         )
+    }
+
+    /**
+     * A whole reply that began a verdict about the stream, and is neither the clean verdict, a `FOUND` line nor an `ERROR`
+     * line, was changed on its way and may name a threat: clamd ends a reply with a NUL, and adds no newline or space.
+     */
+    @Test
+    fun aCompleteVerdictInNoKnownShapeIsUnrecognised() {
+        for (reply in listOf(
+            "stream: Win.Test.EICAR_HDB-1 FOUND\n",
+            "stream:  Win.Test.EICAR_HDB-1 FOUND",
+            "stream: Win.Test.EICAR_HDB-1 FOUND ",
+            "stream: OK\n",
+            "stream: FOUND",
+            "stream: ",
+            "stream:"
+        )) {
+            assertInstanceOf(ScanOutcome.UnrecognisedVerdict::class.java, ScanOutcome.of(complete(reply)), "'$reply'")
+        }
+        assertEquals(
+            ScanOutcome.UnrecognisedVerdict("a verdict in no known shape: 'stream: Win.Test.EICAR_HDB-1 FOUND\\n' (35 bytes)"),
+            ScanOutcome.of(complete("stream: Win.Test.EICAR_HDB-1 FOUND\n"))
+        )
+        assertEquals(ScanOutcome.Clean, ScanOutcome.of(complete("stream: OK")))
     }
 
     /** Whatever could end a log line, drive a terminal or read ambiguously is escaped, so one reply is one line. */
