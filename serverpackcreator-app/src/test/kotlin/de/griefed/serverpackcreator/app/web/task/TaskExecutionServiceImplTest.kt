@@ -580,6 +580,35 @@ class TaskExecutionServiceImplTest {
         Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("second", "rc")))
     }
 
+    /**
+     * A waiting build that was cancelled, as a running build's next step is when maintenance cancels it, is dropped when
+     * the worker takes it, never run, and gives its place back. At a capacity of one, only that place can admit the next
+     * request once the running build has ended.
+     */
+    @Test
+    fun aCancelledBuildDroppedFromTheQueueGivesItsPlaceBack() {
+        every { modpackService.getModPackArchive(any()) } returns Optional.empty()
+        justRun { modpackService.recordProgress(any(), any()) }
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue(capacity = 1)
+        occupyTheWorker(queue, release)
+        val cancelled = request("cancelled", "rc")
+        queue.submitTaskInQueue(cancelled)
+        cancelled.cancelled = true
+
+        release.countDown()
+        val until = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (queue.getQueueSize() > 0 || queue.isFull()) {
+            Assertions.assertTrue(System.nanoTime() < until, "the dropped build still holds its place")
+            Thread.sleep(20)
+        }
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("next", "rc")))
+        // By identity: ModPack's equality ignores the id, so every modpack of this test equals every other.
+        verify(exactly = 0) { modpackService.getModPackArchive(match { modpack -> modpack === cancelled.modpack }) }
+    }
+
     /** An upload's build is never refused for a full queue, and fills it like any other. */
     @Test
     fun anUploadsBuildIsQueuedWhateverTheQueueHoldsAndCountsTowardsIt() {
