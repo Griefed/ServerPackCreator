@@ -9010,3 +9010,22 @@ This section records only what the conventions ask of the remediation itself.
 
   Each quotes its red and, where one applies, its mutation. The clientside commit changes assertions of existing tests,
   and is typed `test` because no production code moves: the assertions now state the order their messages always named.
+
+# 2026-12-18 — audit of `5e1621b62..develop` (33 commits: the pass-1 remediation), pass 2
+
+Findings are in `ANALYSIS-AUDIT.md`, under the pass-2 section of the same date. Convention points only:
+
+- **Grouping (LOW, accepted while unpushed).** Two goals each span several commits:
+  - `test(api): pin the shipped logging's startup rollover and the home copy ApiProperties writes` is followed by its
+    two repairs, `docs(api): the shipped-logging note's instructions stand apart from the list of probe cases` and
+    `test(api): the shipped-logging probes run in the test JVM's Preferences node`;
+  - `test(web): ask a real MongoDB to page every list, and every list controller to expose its paging headers` has its
+    `!!` removed later by `refactor(web): drop the unused imports and the non-null assertions the conventions forbid`.
+
+  `docs: state the ban check's cost, when an old log's archive goes, and how the per-day routes page` joins three audit
+  items under one reason. The brief ruled out amending and rebasing, so they stand. Griefed may fold them before
+  pushing.
+- **An imprecise claim.** That `docs:` commit says "Nothing in the code changes", and it edits a KDoc. Behaviour indeed
+  does not change.
+- **The `refactor` carve-out.** `refactor(web): taking a server pack off its modpack needs only the modpack's id`
+  changes one `verify` argument to the id the old call read, which is the reference-only case. Accepted.

@@ -4238,3 +4238,104 @@ failures.
 
 - `api-docs.yaml` is not regenerated: no route's parameters or serialised shapes changed, and the undeclared paging
   headers and 400s are B67.
+
+# 2026-12-18 — analysis of `5e1621b62..develop` (33 commits: the pass-1 remediation), pass 2
+
+Five read-only reviewers, each on one slice, checked each claim against the code at `e9682034b`, and the two MEDIUM
+findings were then re-read from the source. The bar for acting: HIGH or MEDIUM, a LOW real defect, or a false statement
+in a document. Other LOW test gaps and convention points may be accepted with a written reason.
+
+## MEDIUM
+
+- **A2-1 — test gap.** `TaskExecutionServiceImpl.admit` gives the reserved place back when `isBuilt` throws:
+  `catch (failure: Throwable) { state.withLock { inFlight.remove(taskDetail) }; throw failure }`.
+  - No test makes it throw. The only `admit` with an `isBuilt` lambda in `TaskExecutionServiceImplTest` returns `true`.
+  - Without the catch, a database failure during the fresh read leaks a place for good, and every later identical
+    request gets `ALREADY_QUEUED`.
+  - Decide: none. Remediation: a pin. Tests: a throwing `isBuilt` propagates, the place is free, and a repeat admission
+    is `QUEUED`.
+- **A2-13 — test gap.** `CrossSiteCoverageIT` and `AddressBanNormalisationIT` carry `@ExtendWith(EmbeddedMongoAvailable)`.
+  - That `ExecutionCondition` disables them where mongod cannot start, yet neither needs a database. The cross-site
+    filter decides on method, path and header, and the blacklist answers from memory.
+  - So on such a runner a new unguarded write route stays green.
+  - Decide: none. Remediation: boot them without the embedded database, as `DeclaredIndexStartupTest` does with
+    `spring.autoconfigure.exclude=...EmbeddedMongoAutoConfiguration`.
+  - Tests: both classes run, and both mutations stay red without a database.
+
+## LOW, real defects
+
+- **A2-2.** `ModPackController.queueGeneration` answers `ALREADY_BUILT` from `builtPackOf`, a third read of the modpack.
+  - If the pack was removed in between, the answer is "already exists" with `serverPackId` null.
+  - The controller test's `returnsMany` repeats its last value, which masks the third read.
+  - Remediation: keep the pack `isBuilt` found. Tests: `getModpack` read exactly twice.
+- **A2-3, pre-existing.** `generateFromZip` checks `cancelled` before it stores the archive and the row, and `save`
+  returns `true` for a cancelled task.
+  - A cancel arriving between that check and the last write therefore leaves a stored pack that no modpack names.
+  - Remediation: delete the pack whenever its link to the modpack was not written, whether the task was cancelled first
+    or the write matched nothing.
+  - Tests: a cancel inside `saveServerPack` deletes the pack. A cancel after a matched `recordProgress` does not, since
+    the modpack names it.
+- **A2-7.** `ScanOutcome.of` reads any reply ending in ` ERROR` as clamd's error, so `stream: X FOUND ERROR` is
+  `Unavailable`, which fail-open stores.
+  - Remediation: an error line must not contain ` FOUND`.
+  - Tests: that reply is `UnrecognisedVerdict` and refused under fail-open, its cut-off form is `IncompleteVerdict`, and
+    a whole error line stays `Unavailable`.
+- **A2-9, latent.** `sampleEvery`'s `catch (failure: Exception)` also catches an `InterruptedException` from `read`.
+  Since that clears the flag, the sampler goes on. Remediation: return on it. Tests: a `read` that throws it ends the
+  sampler.
+- **A2-12.** `DownloadStatsService` still imports `ModPack`, `ServerPack` and `PageRequest`, unused. Each name appears
+  only on its import line. Remediation: remove them.
+- **A2-16, test.** The probe's node assertion compares with `ApiProperties.resolvePreferencesNode()`, which is the
+  default node when no node property is set, while the probe is given `ServerPackCreator-test-probe`. In an IDE run
+  without Gradle's property it fails. Remediation: compute the node once, and assert the child used it.
+- **A2-19, hardening.** `everyPage`'s "adds no row" end applies only without a total.
+  - A server that ignores `page` and names a huge total is walked to that total, about 10^7 requests for 10^9.
+  - Remediation: end on a page that adds no row in both branches. Tests: total 10^9, a repeated page, two requests.
+- **A2-21.** `SubmitModPackForm.followUpload` computes `stored` with `progress.answer !== null`.
+  - An answer that is `undefined` therefore reads as stored while the refusal is reported.
+  - Remediation: `!!progress.answer`, and one branch on `stored`. Tests: `STORED` with a null answer is reported as
+    refused, and its failed report says nothing was stored.
+
+## LOW, test gaps
+
+- **A2-10.** `ScanCapacityMeasurement.run` calls `shutdownNow` only when the deadline passes, not when the waiting
+  thread is interrupted, and a timed-out level writes no rows. Remediation: `shutdownNow` in a `finally`, and the
+  missing rows in SCAN-CAPACITY.md.
+- **A2-11.** `CapacityLevel.of` crashes on `samples.first()` if every worker died on an `Error`. Remediation: a clear
+  `IllegalStateException`.
+- **A2-14.** `ListIndexIT` explains a query it builds with `QueryMapper`, not the repositories' derived queries.
+- **A2-15.** `PerDayTest`'s service-level expectation computes its label with the production formula.
+- **A2-17.** `asked.distinct()` and `asked.toSet()` admit `[M, C, M]` or any number of home asks. Remediation: every ask
+  before the fallback is the home platform's, and the fallback is the last ask, made once.
+- **A2-18.** `rollingOrNull`'s `StackOverflowError` branch has no test.
+- **A2-22.** `everyPage` has no test for rows without an `id`.
+- **A2-25.** HELP.md's claim that an old log's archive goes at the next start is not observed by a test.
+
+## LOW, documentation
+
+- **A2-4.** `fix(web): a server pack whose modpack was deleted while it was generated is deleted too` added no behaviour
+  row.
+- **A2-5.** The `save` doc ends in a fragment.
+- **A2-6.** The app notes' list of ways out of the queue omits `isBuilt`.
+- **A2-20.** `everyPage`'s doc and the frontend notes say "the rows reach the total", but the code counts pages.
+- **A2-23.** B67 sits under the 2026-12-13 heading, and its `OperationCustomizer` alternative also needs springdoc at
+  compile time.
+- **A2-24.** The A1-17 correction's "every other `setTimeout` only toggles a loading view" omits the download pages'
+  countdowns and the form's pre-selection delay.
+- **A2-26.** HELP's "one lookup per request" does not apply to a whitelisted address, which `UploadBans` never looks
+  up.
+- **A2-27.** B64 cites two test names that no longer exist, a pre-existing error.
+
+## Decision or acceptance
+
+- **A2-8.** A cut-off `stream: OK` is clean, by Griefed's B64-2. Accepted.
+- **A2-28.** The cleanup's archive-gone rule deletes a modpack through `ModPackService.deleteModpack`, which leaves its
+  server packs, still downloadable, with no modpack naming them.
+  - That is the state A2-3 and A1-34 delete when it arises during a generation. The difference is defensible: these
+    packs were visible and downloadable, while a mid-generation orphan never was.
+  - Decide (Griefed): whether the cleanup should delete such packs too.
+- **Accepted, with reasons:**
+  - a failed `deleteServerPack` is reported as the build's failure;
+  - a failed generation whose modpack is gone ends without its finishing step, which is correct;
+  - the cleanup's snapshot-then-delete race is pre-existing and narrow;
+  - the refactor carve-out of `fa62d8378` holds, as its message argues.
