@@ -24,13 +24,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
 import java.time.Duration
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 /**
  * How long a real clamd takes to scan fixed fixtures at fixed concurrency levels, through the webservice's own
@@ -70,11 +68,14 @@ class ClamdCapacityIT {
         )
         val levelsCsv = File(out, "levels.csv").apply { writeText("fixture,bytes,level,scans,p50_s,p95_s,max_s,mib_per_s,outcomes\n") }
         val scansCsv = File(out, "scans.csv").apply { writeText("fixture,level,seconds,outcome,detail\n") }
-        val scanner = UploadScanner(true, ClamdClient(host, port, timeout), levels.max(), Duration.ofSeconds(5))
+        val scanner = UploadScanner(true, ClamdClient(host, port, timeout), levels.max(), SLOT_WAIT)
         val firstScans = mutableMapOf<String, Long>()
-        val sampler = Thread { sampleStats(host, port, File(out, "stats.txt")) }.apply { isDaemon = true; start() }
+        val sampler = Thread { sampleEvery(Duration.ofSeconds(10), File(out, "stats.txt")) { stats(host, port) } }
+            .apply { isDaemon = true; start() }
+        // Each worker runs its rounds one after another, each within the client's timeout and the scanner's slot wait.
+        val levelDeadline = timeout.plus(SLOT_WAIT).multipliedBy(rounds.toLong()).plusMinutes(1)
         try {
-            ScanCapacityMeasurement(scanner, levels, rounds).measure(fixtures) { level, samples ->
+            ScanCapacityMeasurement(scanner, levels, rounds, levelDeadline).measure(fixtures) { level, samples ->
                 levelsCsv.appendText(
                     listOf(
                         level.fixture, level.bytes, level.level, level.scans, seconds(level.p50Millis),
@@ -114,24 +115,6 @@ class ClamdCapacityIT {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** Appends clamd's `STATS` to [file] every ten seconds until interrupted; an unanswered one is recorded as such. */
-    private fun sampleStats(host: String, port: Int, file: File) {
-        val started = System.nanoTime()
-        while (!Thread.currentThread().isInterrupted) {
-            val reply = try {
-                stats(host, port).replace("\n", " | ")
-            } catch (failure: IOException) {
-                "no answer: ${failure.message}"
-            }
-            file.appendText("${TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started)}s\t$reply\n")
-            try {
-                Thread.sleep(10_000)
-            } catch (_: InterruptedException) {
-                return
-            }
-        }
-    }
-
     /** clamd's reply to `zSTATS`, up to its NUL. */
     private fun stats(host: String, port: Int): String = Socket().use { socket ->
         socket.soTimeout = 10_000
@@ -148,5 +131,10 @@ class ClamdCapacityIT {
             reply.write(next)
         }
         reply.toString(Charsets.US_ASCII).trim()
+    }
+
+    private companion object {
+        /** How long a scan may wait for one of the scanner's slots. */
+        val SLOT_WAIT: Duration = Duration.ofSeconds(5)
     }
 }

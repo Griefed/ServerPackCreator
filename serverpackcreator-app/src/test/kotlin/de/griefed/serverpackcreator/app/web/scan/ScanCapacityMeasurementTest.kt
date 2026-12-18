@@ -27,6 +27,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.springframework.core.io.FileSystemResource
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,6 +43,9 @@ class ScanCapacityMeasurementTest {
 
     private fun fixture(name: String) = File(tempDir, name).apply { writeBytes(ByteArray(4096)) }
 
+    /** A level deadline none of these scans comes near. */
+    private val deadline: Duration = Duration.ofMinutes(1)
+
     /** Every scan of a level waits for the whole level to be in flight, so a run with fewer at once fails on the barrier. */
     @Test
     fun aLevelHasThatManyScansInFlightAndEachWorkerRunsItsRounds() {
@@ -54,7 +58,7 @@ class ScanCapacityMeasurementTest {
                 ScanOutcome.Clean
             }
 
-            val result = ScanCapacityMeasurement(scanner, listOf(level), rounds = 2).measure(listOf(fixture("pack.zip")))
+            val result = ScanCapacityMeasurement(scanner, listOf(level), rounds = 2, levelDeadline = deadline).measure(listOf(fixture("pack.zip")))
 
             assertEquals(mapOf("Clean" to level * 2), result.single().outcomes, "level $level")
             assertEquals(level * 2, scanned.get(), "level $level")
@@ -76,9 +80,9 @@ class ScanCapacityMeasurementTest {
             listOf(2, 1) to 2,
             listOf(1, 1, 2) to 2
         )) {
-            assertThrows(IllegalArgumentException::class.java, { ScanCapacityMeasurement(scanner, levels, rounds) }, "levels $levels, rounds $rounds")
+            assertThrows(IllegalArgumentException::class.java, { ScanCapacityMeasurement(scanner, levels, rounds, deadline) }, "levels $levels, rounds $rounds")
         }
-        assertEquals(listOf(1, 2), ScanCapacityMeasurement(scanner, listOf(1, 2), 1).measure(listOf(fixture("pack.zip"))).map { it.level })
+        assertEquals(listOf(1, 2), ScanCapacityMeasurement(scanner, listOf(1, 2), 1, deadline).measure(listOf(fixture("pack.zip"))).map { it.level })
     }
 
     /** A failed scan starts no further one at its level, and no higher level runs for that fixture. */
@@ -86,7 +90,7 @@ class ScanCapacityMeasurementTest {
     fun aFailureEndsTheLevelAndTheFixturesClimb() {
         val scanner = FileScanner { ScanOutcome.Unavailable("clamd did not finish within PT15M") }
 
-        val result = ScanCapacityMeasurement(scanner, listOf(2, 4), rounds = 3).measure(listOf(fixture("pack.zip")))
+        val result = ScanCapacityMeasurement(scanner, listOf(2, 4), rounds = 3, levelDeadline = deadline).measure(listOf(fixture("pack.zip")))
 
         assertEquals(listOf(2), result.map { it.level })
         assertTrue(result.single().scans in 1..2, "scans: ${result.single().scans}")
@@ -103,7 +107,7 @@ class ScanCapacityMeasurementTest {
             else ScanOutcome.Clean
         }
 
-        val result = ScanCapacityMeasurement(scanner, listOf(1, 2, 4), rounds = 2)
+        val result = ScanCapacityMeasurement(scanner, listOf(1, 2, 4), rounds = 2, levelDeadline = deadline)
             .measure(listOf(fixture("failing.zip"), fixture("fine.zip")))
 
         assertEquals(
@@ -119,7 +123,7 @@ class ScanCapacityMeasurementTest {
             clamd.behaviour = FakeClamd.Behaviour.Reply("stream: OK")
             val scanner = UploadScanner(true, ClamdClient("127.0.0.1", clamd.port, Duration.ofSeconds(5)), 2, Duration.ofSeconds(5))
 
-            val result = ScanCapacityMeasurement(scanner, listOf(1, 2), rounds = 2).measure(listOf(fixture("pack.zip")))
+            val result = ScanCapacityMeasurement(scanner, listOf(1, 2), rounds = 2, levelDeadline = deadline).measure(listOf(fixture("pack.zip")))
 
             assertEquals(listOf(mapOf("Clean" to 2), mapOf("Clean" to 4)), result.map { it.outcomes })
             assertEquals(6, clamd.connections.get())
@@ -173,5 +177,53 @@ class ScanCapacityMeasurementTest {
         )
 
         assertEquals(10.0, CapacityLevel.of(samples, wallMillis = 1_000).mebibytesPerSecond, 1e-9)
+    }
+
+    /**
+     * A level still running past its deadline, which the scanner's own timeout should never allow, ends the measurement
+     * with the level's scans interrupted, rather than waiting for good.
+     */
+    @Test
+    fun aLevelThatOutlastsItsDeadlineEndsTheMeasurement() {
+        val interrupted = CountDownLatch(1)
+        val scanner = FileScanner {
+            try {
+                Thread.sleep(5_000)
+                ScanOutcome.Clean
+            } catch (_: InterruptedException) {
+                interrupted.countDown()
+                ScanOutcome.Unavailable("interrupted")
+            }
+        }
+
+        val failure = assertThrows(IllegalStateException::class.java) {
+            ScanCapacityMeasurement(scanner, listOf(1), 1, Duration.ofMillis(200)).measure(listOf(fixture("pack.zip")))
+        }
+
+        assertTrue(failure.message.orEmpty().contains("PT0.2S"), failure.message)
+        assertTrue(interrupted.await(5, TimeUnit.SECONDS), "the level's scan was not interrupted")
+    }
+
+    /** A read that fails, in whatever way, is recorded as no answer, and the sampling goes on. */
+    @Test
+    fun theStatsSamplerRecordsAFailedReadAndSamplesOn() {
+        val stats = File(tempDir, "stats.txt")
+        val reads = AtomicInteger()
+        val sampler = Thread {
+            sampleEvery(Duration.ofMillis(10), stats) {
+                if (reads.incrementAndGet() == 1) throw IllegalStateException("clamd answered nonsense") else "POOLS: 1"
+            }
+        }.apply { isDaemon = true; start() }
+
+        val until = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (!(stats.isFile && stats.readLines().size >= 2)) {
+            assertTrue(System.nanoTime() < until && sampler.isAlive, "the sampler stopped: ${if (stats.isFile) stats.readLines() else "no file"}")
+            Thread.sleep(10)
+        }
+        sampler.interrupt()
+
+        val lines = stats.readLines()
+        assertTrue(lines[0].endsWith("\tno answer: clamd answered nonsense"), lines[0])
+        assertTrue(lines[1].endsWith("\tPOOLS: 1"), lines[1])
     }
 }

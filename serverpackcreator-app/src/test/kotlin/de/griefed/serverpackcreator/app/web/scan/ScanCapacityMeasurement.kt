@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.scan
 
 import org.springframework.core.io.FileSystemResource
 import java.io.File
+import java.time.Duration
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -97,13 +98,15 @@ internal fun answeredFromCache(samples: List<CapacitySample>, firstMillis: Long)
  * Scans each fixture at each concurrency level through [scanner]: as many workers as the level, [rounds] scans each. A
  * level starts no further scan once one did not come back clean, and a fixture climbs no higher once a level did not,
  * because a scan that timed out or ran into clamd's `MaxScanTime` only gets slower with more beside it. A run is
- * bounded by that: at most `level × rounds` scans per level, each within the scanner's own timeout. The levels climb,
- * each once, since a fixture's first scan, at its lowest level, is the uncontended baseline the cache check compares with.
+ * bounded by that: at most `level × rounds` scans per level, each within the scanner's own timeout, and a level that
+ * runs past [levelDeadline] ends the measurement. The levels climb, each once, since a fixture's first scan, at its lowest
+ * level, is the uncontended baseline the cache check compares with.
  */
 internal class ScanCapacityMeasurement(
     private val scanner: FileScanner,
     private val levels: List<Int>,
-    private val rounds: Int
+    private val rounds: Int,
+    private val levelDeadline: Duration
 ) {
 
     init {
@@ -150,8 +153,10 @@ internal class ScanCapacityMeasurement(
             }
         }
         workers.shutdown()
-        // Each scan ends within the scanner's own timeout, so the level does too.
-        workers.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
+        if (!workers.awaitTermination(levelDeadline.toNanos(), TimeUnit.NANOSECONDS)) {
+            workers.shutdownNow()
+            throw IllegalStateException("Level $level of ${fixture.name} ran past $levelDeadline, so its scans were interrupted.")
+        }
         val taken = samples.toList()
         return taken to CapacityLevel.of(taken, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started))
     }
@@ -173,5 +178,26 @@ internal class ScanCapacityMeasurement(
         }
         val millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
         return CapacitySample(fixture.name, fixture.length(), level, millis, outcome, detail)
+    }
+}
+
+/**
+ * Appends what [read] answers to [file] every [interval] until interrupted, after the seconds since it began. A read that
+ * fails in any way is recorded as no answer, so one failure never ends the sampling.
+ */
+internal fun sampleEvery(interval: Duration, file: File, read: () -> String) {
+    val started = System.nanoTime()
+    while (!Thread.currentThread().isInterrupted) {
+        val reply = try {
+            read().replace("\n", " | ")
+        } catch (failure: Exception) {
+            "no answer: ${failure.message ?: failure.javaClass.simpleName}"
+        }
+        file.appendText("${TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started)}s\t$reply\n")
+        try {
+            Thread.sleep(interval.toMillis())
+        } catch (_: InterruptedException) {
+            return
+        }
     }
 }
