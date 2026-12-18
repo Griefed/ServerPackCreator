@@ -273,7 +273,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   - a signature is `Threat`;
   - any `Heuristics.*` name, or clamd's size-limit `ERROR` even cut off after `INSTREAM size`, is `NotScannable`;
   - a reply that begins `stream:`, or is cut off within those letters, and is neither `stream: OK`, a whole `FOUND` line
-    nor an `ERROR` line may be naming a threat: cut off it is `IncompleteVerdict`, whole `UnrecognisedVerdict`;
+    nor an `ERROR` line may be naming a threat: cut off it is `IncompleteVerdict`, whole `UnrecognisedVerdict`. An
+    `ERROR` line that also says ` FOUND` counts as such a reply, since clamd's errors name no signature;
   - anything else is `Unavailable`.
 
   Only a threat bans. Fail-open lets only `Unavailable` through, never either verdict that may have been naming a threat;

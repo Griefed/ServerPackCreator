@@ -227,7 +227,12 @@ class UploadScreeningTest {
      */
     @Test
     fun aVerdictInNoKnownShapeIsRefusedWhetherOrNotFailOpenIsOn() {
-        for (odd in listOf("stream: Win.Test.EICAR_HDB-1 FOUND\n", "stream:  Win.Test.EICAR_HDB-1 FOUND", "stream: Win.Test.EICAR_HDB-1 FOUND ")) {
+        for (odd in listOf(
+            "stream: Win.Test.EICAR_HDB-1 FOUND\n",
+            "stream:  Win.Test.EICAR_HDB-1 FOUND",
+            "stream: Win.Test.EICAR_HDB-1 FOUND ",
+            "stream: Win.Test.EICAR_HDB-1 FOUND ERROR"
+        )) {
             for (failOpen in listOf(false, true)) {
                 val (answer, logged) = screenAgainst(FakeClamd.Behaviour.Reply(odd), failOpen)
 

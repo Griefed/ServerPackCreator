@@ -136,7 +136,8 @@ was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line i
   - A1-7, Griefed's call D2: a whole reply that begins `stream:` and is neither `stream: OK`, a whole `FOUND` line nor an
     `ERROR` line is `ScanOutcome.UnrecognisedVerdict`, refused whatever `clamav.fail-open` says. clamd adds no newline
     or space to a reply, so only something between it and SPC can produce one, `stream: Eicar FOUND\n` say. It is
-    logged with its words escaped, as a complete reply is.
+    logged with its words escaped, as a complete reply is. Since pass 2's A2-7, a reply ending in ` ERROR` that also
+    says ` FOUND` is such a reply too.
   - `ScanOutcomeTest` and `UploadScreeningTest` pin both, observed red first ("the upload was admitted" under fail-open).
 
 ### B65 — an error while reporting a stored upload: resolved 2026-12-14, caught and reported

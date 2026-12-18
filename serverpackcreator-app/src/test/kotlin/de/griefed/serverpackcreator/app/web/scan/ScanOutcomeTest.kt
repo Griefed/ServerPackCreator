@@ -165,6 +165,22 @@ class ScanOutcomeTest {
         assertEquals(ScanOutcome.Clean, ScanOutcome.of(complete("stream: OK")))
     }
 
+    /**
+     * clamd's error line names the failure, never a signature, so a reply ending in ` ERROR` that also says ` FOUND` is a
+     * verdict changed on its way: whole it is unrecognised, cut off incomplete. A plain error line stays no answer.
+     */
+    @Test
+    fun aVerdictEndingLikeAnErrorLineIsStillAVerdict() {
+        val mangled = "stream: Win.Test.EICAR_HDB-1 FOUND ERROR"
+
+        assertInstanceOf(ScanOutcome.UnrecognisedVerdict::class.java, ScanOutcome.of(complete(mangled)))
+        assertEquals(
+            ScanOutcome.IncompleteVerdict("a verdict cut off after ${mangled.length} bytes, before its end"),
+            ScanOutcome.of(ClamdReply(mangled, complete = false))
+        )
+        assertInstanceOf(ScanOutcome.Unavailable::class.java, ScanOutcome.of(complete("stream: Can't allocate memory ERROR")))
+    }
+
     /** Whatever could end a log line, drive a terminal or read ambiguously is escaped, so one reply is one line. */
     @Test
     fun anUnexpectedReplyIsEscapedForTheLog() {
