@@ -145,6 +145,9 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   `ProblemDetail`), and passes everything else through unwrapped. `MaintenanceFilterTest`'s request fails on any body
   or parameter read. `AddressBanFilter` and then `UploadLimitFilter` run right behind it and keep all of those
   properties.
+- **`CrossSiteWriteFilter` names the routes it guards**: a `POST` to the upload, the generation and the vote prefix.
+  `CrossSiteCoverageIT` reads every non-safe `/api/` mapping from `RequestMappingHandlerMapping` and requires each to
+  refuse a cross-site write, so a new write route fails the build until the filter names it.
 - **A refusal written by a filter never reaches Spring's CORS handling**, so `EarlyRefusal` sets the
   `Access-Control-Allow-Origin` that `ModPackController`'s `@CrossOrigin` declares; `EarlyRefusalTest` reads the
   annotation. Without it a browser on another origin sees status 0 instead of the refusal.
