@@ -99,7 +99,8 @@ prints the worst case: fixtures × levels × rounds × timeout.
    example's levels in climbing order and drop any that repeat: four cores give `1,2,4,10`, sixteen `1,2,8,10,16`.
 
    `--rerun` matters. The environment is not an input of the test task, so without it Gradle can call the task up to date
-   and measure nothing. The results are `levels.csv` (per fixture and level: scans, p50, p95, maximum, MiB/s, outcomes),
+   and measure nothing. The results are `levels.csv` (per fixture and level: scans, p50, p95, maximum, MiB/s of the
+   clean scans, outcomes),
    `scans.csv` (every scan), `fixtures.tsv` and `stats.txt` (clamd's own `STATS` every ten seconds, as clamd wrote it).
 4. **Beside it,** every ten seconds, append `docker stats --no-stream --format '{{.CPUPerc}} {{.MemUsage}}' <clamav>`
    and `docker exec <clamav> du -sm /tmp` to the results directory. During the highest level, run the image's health

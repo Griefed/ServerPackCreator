@@ -150,4 +150,28 @@ class ScanCapacityMeasurementTest {
         assertEquals(4.0, level.mebibytesPerSecond, 1e-9)
         assertEquals(mapOf("Clean" to 20), level.outcomes)
     }
+
+    /** Percentiles are nearest-rank, the smallest scan time at least that share of the level's scans took at most. */
+    @Test
+    fun theSummaryTakesItsPercentilesByNearestRankForAnyNumberOfScans() {
+        for ((scans, p50AndP95) in listOf(1 to (1 to 1), 2 to (1 to 2), 3 to (2 to 3), 7 to (4 to 7))) {
+            val samples = (scans downTo 1).map { second -> CapacitySample("pack.zip", 1, 1, second * 1000L, "Clean", "") }
+
+            val level = CapacityLevel.of(samples, wallMillis = 10_000)
+
+            assertEquals(p50AndP95.first * 1000L to p50AndP95.second * 1000L, level.p50Millis to level.p95Millis, "$scans scans")
+        }
+    }
+
+    /** A scan that did not come back clean scanned nothing the throughput may count. */
+    @Test
+    fun theThroughputCountsOnlyTheBytesOfCleanScans() {
+        val tenMebibytes = 10L * 1024 * 1024
+        val samples = listOf(
+            CapacitySample("pack.zip", tenMebibytes, 2, 1_000, "Clean", ""),
+            CapacitySample("pack.zip", tenMebibytes, 2, 900, "Unavailable", "clamd did not finish within PT15M")
+        )
+
+        assertEquals(10.0, CapacityLevel.of(samples, wallMillis = 1_000).mebibytesPerSecond, 1e-9)
+    }
 }

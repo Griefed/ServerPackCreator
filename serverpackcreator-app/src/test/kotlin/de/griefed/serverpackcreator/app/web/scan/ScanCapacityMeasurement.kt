@@ -33,11 +33,19 @@ internal data class CapacitySample(
     val bytes: Long,
     val level: Int,
     val millis: Long,
-    /** `Clean`, `Threat`, `NotScannable`, `IncompleteVerdict` or `Unavailable`, or `Error` when the scan threw. */
+    /**
+     * `Clean`, `Threat`, `NotScannable`, `IncompleteVerdict`, `UnrecognisedVerdict` or `Unavailable`, or `Error` when the
+     * scan threw.
+     */
     val outcome: String,
     /** The signature, reason or exception message behind [outcome], empty for a clean scan. */
     val detail: String
-)
+) {
+    /** The outcome of a scan that came back clean. */
+    companion object {
+        const val CLEAN = "Clean"
+    }
+}
 
 /** One fixture at one concurrency level: how many scans ran, how long they took and what they came to. */
 internal data class CapacityLevel(
@@ -48,7 +56,7 @@ internal data class CapacityLevel(
     val p50Millis: Long,
     val p95Millis: Long,
     val maxMillis: Long,
-    /** Every scan's bytes over the time from the level's start to its last scan's end. */
+    /** The clean scans' bytes over the time from the level's start to its last scan's end. */
     val mebibytesPerSecond: Double,
     val outcomes: Map<String, Int>
 ) {
@@ -69,7 +77,8 @@ internal data class CapacityLevel(
                 p50Millis = rank(0.50),
                 p95Millis = rank(0.95),
                 maxMillis = sorted.last(),
-                mebibytesPerSecond = samples.sumOf { it.bytes } / MEBIBYTE / (wallMillis.coerceAtLeast(1) / 1000.0),
+                mebibytesPerSecond = samples.filter { it.outcome == CapacitySample.CLEAN }.sumOf { it.bytes } / MEBIBYTE /
+                        (wallMillis.coerceAtLeast(1) / 1000.0),
                 outcomes = samples.groupingBy { it.outcome }.eachCount()
             )
         }
@@ -114,7 +123,7 @@ internal class ScanCapacityMeasurement(
                 val (samples, summary) = run(fixture, level)
                 reached += summary
                 onLevel(summary, samples)
-                if (summary.outcomes.keys != setOf(CLEAN)) {
+                if (summary.outcomes.keys != setOf(CapacitySample.CLEAN)) {
                     break
                 }
             }
@@ -133,7 +142,7 @@ internal class ScanCapacityMeasurement(
                     if (!failed.get()) {
                         val sample = scan(fixture, level)
                         samples += sample
-                        if (sample.outcome != CLEAN) {
+                        if (sample.outcome != CapacitySample.CLEAN) {
                             failed.set(true)
                         }
                     }
@@ -151,7 +160,7 @@ internal class ScanCapacityMeasurement(
         val started = System.nanoTime()
         val (outcome, detail) = try {
             when (val found = scanner.scan(FileSystemResource(fixture))) {
-                ScanOutcome.Clean -> CLEAN to ""
+                ScanOutcome.Clean -> CapacitySample.CLEAN to ""
                 is ScanOutcome.Threat -> "Threat" to found.signature
                 is ScanOutcome.NotScannable -> "NotScannable" to found.reason
                 is ScanOutcome.IncompleteVerdict -> "IncompleteVerdict" to found.reason
@@ -164,10 +173,5 @@ internal class ScanCapacityMeasurement(
         }
         val millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
         return CapacitySample(fixture.name, fixture.length(), level, millis, outcome, detail)
-    }
-
-    /** The outcome a level has to come to throughout for its fixture to climb on. */
-    private companion object {
-        const val CLEAN = "Clean"
     }
 }
