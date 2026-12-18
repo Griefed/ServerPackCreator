@@ -1606,8 +1606,8 @@ and `PluginsLogger`, changes, and only where it is still one a release shipped:
 Everything else in the file stays as it is. The first rollover afterwards deletes date-named archives older than 30
 days, those 7.2.8 to 9.x left included. Numbered archives are not deleted.
 
-An appender whose rolling was changed by hand is left as it is, and so is a file that is no well-formed XML. The upgrade
-says so, in the GUI's migration messages and in `serverpackcreator.log`. To take the shipped configuration instead,
+An appender whose rolling was changed by hand is left as it is, and so is a file that is no well-formed XML, or one whose
+rolling the upgrade could not move. The upgrade says so, in the GUI's migration messages and in `serverpackcreator.log`. To take the shipped configuration instead,
 delete `log4j2.xml` from the home directory and start ServerPackCreator.
 
 ## Tips

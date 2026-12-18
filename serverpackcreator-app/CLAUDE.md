@@ -519,7 +519,8 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
   `PluginsLogger` entry and rolling reach it. `LogRollingMigration` touches `ApplicationLogger` and `PluginsLogger` alone,
   and only when their rolling is exactly one shipped shape. It compares with whitespace between and inside tags reduced,
   and skips anything inside a comment. A hand-changed rolling, or a file that does not parse (a DOCTYPE is refused), is
-  left byte for byte and reported. Its fixtures under `src/test/resources/migration/log4j2/` are the files 6.0.0, 9.1.0
+  left byte for byte and reported. If the rolling step throws, `rollingOrNull` logs it, and the `PluginsLogger` change is
+  still written and reported beside the failure. The step is a constructor parameter, so a test can make it throw. Its fixtures under `src/test/resources/migration/log4j2/` are the files 6.0.0, 9.1.0
   and the 10.0.0 development line shipped. The 10.0.0 one must migrate to the shipped file byte for byte, so a change to
   the shipped rolling has to change the migration too.
 

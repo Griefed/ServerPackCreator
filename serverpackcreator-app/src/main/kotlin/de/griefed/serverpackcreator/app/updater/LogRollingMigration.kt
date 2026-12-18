@@ -26,6 +26,7 @@ import org.xml.sax.SAXParseException
 import java.io.IOException
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 /**
  * Moves a home's `log4j2.xml` from the rolling earlier releases shipped to the rolling 10.0.0 ships: a rollover at every
@@ -216,9 +217,13 @@ internal object LogRollingMigration {
     /** Whether [xml] parses as XML, refusing a document type declaration and so any entity it could bring in. */
     private fun isWellFormed(xml: String): Boolean {
         val factory = DocumentBuilderFactory.newInstance()
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        factory.isExpandEntityReferences = false
-        val builder = factory.newDocumentBuilder()
+        val builder = try {
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            factory.isExpandEntityReferences = false
+            factory.newDocumentBuilder()
+        } catch (ex: ParserConfigurationException) {
+            throw IllegalStateException("No XML parser that refuses a document type declaration is available.", ex)
+        }
         builder.setErrorHandler(object : ErrorHandler {
             override fun warning(exception: SAXParseException) {}
             override fun error(exception: SAXParseException) = throw exception

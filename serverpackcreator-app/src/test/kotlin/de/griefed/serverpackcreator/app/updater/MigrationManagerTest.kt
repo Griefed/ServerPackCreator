@@ -623,4 +623,30 @@ internal class MigrationManagerTest {
         Assertions.assertEquals(1, manager.migrationMessages.size)
         Assertions.assertEquals(2, changesReported(manager).size, "Reported: ${changesReported(manager)}")
     }
+
+    /**
+     * Pins that a failure of the rolling step leaves the rest of the 10.0.0 migration standing: the `PluginsLogger` entry
+     * is still written, the rolling is left as it is, and both outcomes are reported.
+     */
+    @Test
+    fun upgradingToTenZeroZeroKeepsThePluginsLoggerWhenMovingTheRollingFails(@TempDir home: File) {
+        val beforePluginsLogger = shippedFixture("log4j2-6.0.0.xml")
+            .replace("""<Logger name="PluginsLogger" level""", """<Logger name="AddonsLogger" level""")
+        val file = File(home, "log4j2.xml").apply { writeText(beforePluginsLogger) }
+        val apiProperties = mockk<ApiProperties>()
+        every { apiProperties.oldVersion() } returns "9.5.1"
+        every { apiProperties.apiVersion } returns "10.0.0"
+        justRun { apiProperties.setOldVersion(any()) }
+        every { apiProperties.homeDirectory } returns home
+        val manager = MigrationManager(apiProperties, tomlParser) { throw IllegalStateException("the rolling step broke") }
+
+        manager.migrate()
+
+        val migrated = file.readText()
+        Assertions.assertNotNull(loggerNamed("PluginsLogger", withoutComments(migrated)), "Migrated:\n$migrated")
+        Assertions.assertTrue(migrated.contains("""filePattern="${'$'}{archive}/serverpackcreator.log.%i""""), "the rolling changed")
+        val reported = changesReported(manager)
+        Assertions.assertEquals(2, reported.size, "Reported: $reported")
+        Assertions.assertTrue(reported.any { it.contains(file.absolutePath) && it.contains("could not be moved") }, "Reported: $reported")
+    }
 }

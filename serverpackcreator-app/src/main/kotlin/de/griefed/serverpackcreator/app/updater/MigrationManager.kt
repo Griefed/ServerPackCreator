@@ -61,8 +61,11 @@ import java.util.*
  * @author Griefed
  */
 @Suppress("unused")
-class MigrationManager(
-    private val apiProperties: ApiProperties, private val tomlParser: TomlParser
+class MigrationManager internal constructor(
+    private val apiProperties: ApiProperties,
+    private val tomlParser: TomlParser,
+    /** 10.0.0's rolling step; a parameter only so a test can make it fail. */
+    private val logRolling: (String) -> LogRollingMigration.Outcome = LogRollingMigration::migrate
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
     private val migrationMethods = MigrationMethods()
@@ -477,9 +480,13 @@ class MigrationManager(
                         Translations.migrationmanager_migration_tenpointzeropointzero_pluginslogger(log4j2Xml.absolutePath)
                     )
                 }
-                val rolling = LogRollingMigration.migrate(migrated)
-                rolling.migrated?.let { withRolling -> migrated = withRolling }
-                changes.addAll(rollingChanges(log4j2Xml, rolling))
+                val rolling = rollingOrNull(log4j2Xml, migrated)
+                if (rolling == null) {
+                    changes.add(Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_failed(log4j2Xml.absolutePath))
+                } else {
+                    rolling.migrated?.let { withRolling -> migrated = withRolling }
+                    changes.addAll(rollingChanges(log4j2Xml, rolling))
+                }
                 if (migrated != original) {
                     log4j2Xml.writeText(migrated, Charsets.UTF_8)
                 }
@@ -490,6 +497,20 @@ class MigrationManager(
                 log.error("Could not read or write $log4j2Xml.", ex)
             }
         }
+    }
+
+    /**
+     * [log4j2Xml]'s rolling moved by [logRolling], or `null` when that failed. A failure is logged and leaves the file's
+     * other 10.0.0 change standing; a stack overflow counts, since the step reads the file with regular expressions.
+     */
+    private fun rollingOrNull(file: File, log4j2Xml: String): LogRollingMigration.Outcome? = try {
+        logRolling(log4j2Xml)
+    } catch (ex: RuntimeException) {
+        log.error("Could not move the log rolling of $file. It was left as it is.", ex)
+        null
+    } catch (ex: StackOverflowError) {
+        log.error("Could not move the log rolling of $file. It was left as it is.", ex)
+        null
     }
 
     /** What moving [file]'s log rolling did, as reported to the user, and logged for a run without a window. */
