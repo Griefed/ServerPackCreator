@@ -21,7 +21,9 @@ const REPEATED_PAGES = 2
  * server that ignores the page, ends the walk. Such a walk fails past [MAX_PAGES_WITHOUT_TOTAL] pages rather than answer
  * part of the list.
  *
- * A row that a newer one pushed onto the next page while the pages were walked is kept once, by its id.
+ * A row that a newer one pushed onto the next page while the pages were walked is kept once, by its id. A row deleted
+ * from the pages already read moves one row of the next page onto them, and the walk misses that row until the next
+ * load.
  */
 export async function everyPage<T extends { id?: unknown }>(api: AxiosInstance, path: string): Promise<T[]> {
   const rows: T[] = []
