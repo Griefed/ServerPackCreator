@@ -380,11 +380,13 @@ class TaskExecutionServiceImpl @Autowired constructor(
         }
         if (!save(taskDetail)) {
             // Nothing names the server pack this build stored, since its link to the modpack was never written.
-            taskDetail.serverPack?.id?.let { orphan -> serverPackService.deleteServerPack(orphan) }
+            val orphan = taskDetail.serverPack?.id
+            orphan?.let { pack -> serverPackService.deleteServerPack(pack) }
+            val deleted = if (orphan != null) " Its server pack was deleted." else ""
             if (taskDetail.cancelled) {
-                log.info("The generation of modpack ${taskDetail.modpack.id} was cancelled before it named its server pack; the pack was deleted.")
+                log.info("The generation of modpack ${taskDetail.modpack.id} was cancelled before it named its server pack.$deleted")
             } else {
-                log.warn("Modpack ${taskDetail.modpack.id} was deleted while it was generated, so its build ends here.")
+                log.warn("Modpack ${taskDetail.modpack.id} was deleted while it was generated, so its build ends here.$deleted")
             }
             return
         }
