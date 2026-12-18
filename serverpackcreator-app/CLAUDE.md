@@ -120,17 +120,20 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   and the shipped and test `application.properties` must set both alike.
 - **Every list route pages through `Paging`, and none reads a collection whole.** `page` from 0 and `size` from 1 to 100
   (default 100), each given at most once, are checked before a query runs, so anything else is a 400 that
-  `ErrorRedirect` answers as a `ProblemDetail`. "Once" counts the container's decoded names, so `Paging.request` takes the
-  request, and a link compares decoded names too, or it would repeat a percent-encoded `%70age`. A page past the last
-  holds no rows and links `prev` to the last page (Griefed's call, D4). The answer is a bare JSON array with `X-Total-Count` and a relative RFC 8288 `Link`, both listed in
-  the controllers' `@CrossOrigin(exposedHeaders)`. Each list has a fixed order ending on the document's id
-  (`ModPackService.ORDER` and its siblings; `DownloadRowMappingTest` holds every one to its document), so equal dates
-  cannot straddle a page boundary. Each route's filter and order is a `@CompoundIndex` on its entity, which
-  `DeclaredIndexCreator` creates at startup: `ListOrderIndexTest` holds the declarations to the orders, and `ListIndexIT`
-  asks MongoDB's planner for an index scan with no `SORT` stage. A new list route declares its index the same way. A new list route takes the same parameters and answers through `Paging.answer`; its
-  service offers a paged method only. Counts per day (`/stats/downloads/*`, `/stats/creation/*`) still load their whole
-  collection, which only counting in MongoDB would bound. They count through `AmountPerDate.perDay`, by ISO date in the
-  JVM's default zone, which `TZ` or `-Duser.timezone` sets; nothing in the image sets it.
+  `ErrorRedirect` answers as a `ProblemDetail`. "Once" counts the container's decoded names, so `Paging.request` takes
+  the request, and a link compares decoded names too, or it would repeat a percent-encoded `%70age`. A page past the
+  last holds no rows and links `prev` to the last page (Griefed's call, D4). The answer is a bare JSON array with
+  `X-Total-Count` and a relative RFC 8288 `Link`, both listed in the controllers' `@CrossOrigin(exposedHeaders)`. Each
+  list has a fixed order ending on the document's id (`ModPackService.ORDER` and its siblings; `DownloadRowMappingTest`
+  holds every one to its document), so equal dates cannot straddle a page boundary. Each route's filter and order is a
+  `@CompoundIndex` on its entity, which `DeclaredIndexCreator` creates at startup: `ListOrderIndexTest` holds the
+  declarations to the orders, and `ListIndexIT` asks MongoDB's planner for an index scan with no `SORT` stage. A new
+  list route declares its index the same way. A new list route takes the same parameters and answers through
+  `Paging.answer`; its service offers a paged method only. Counts per day (`/stats/downloads/*`, `/stats/creation/*`)
+  still load their whole collection, which only counting in MongoDB would bound. Their `...paginated` twins page by
+  downloads: the total counts downloads, and a day that straddles two pages appears on both, each with part of its
+  count. They count through `AmountPerDate.perDay`, by ISO date in the JVM's default zone, which `TZ` or
+  `-Duser.timezone` sets; nothing in the image sets it.
 - **Already MVC-layered:** controllers delegate to services (`ModPackService`, `ServerPackService`,
   `RunConfigurationService`, `EventService`, the stats services); no controller is bloated;
   scheduling isolated in `web/scheduling`. No restructuring warranted here.

@@ -62,7 +62,8 @@ class StatsController @Autowired constructor(
 
     /**
      * Modpack downloads counted per day within one page of the history, with the history's total and links, so a caller
-     * walks the history's pages.
+     * walks the history's pages. The total counts downloads, not days, and a day that straddles two pages appears on
+     * both, each with its part of the count.
      */
     @GetMapping("/downloads/modpackspaginated", produces = ["application/json"])
     @ResponseBody
