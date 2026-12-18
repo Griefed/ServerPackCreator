@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.api
 
+import de.griefed.serverpackcreator.api.settings.PathsConfig
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.core.LoggerContext
 import org.apache.logging.log4j.core.config.ConfigurationSource
@@ -97,14 +98,18 @@ internal class ShippedLogRollingTest {
 
     /**
      * The output of [probe]'s `main`, run with [args] in a JVM of its own on [classpath], whose working directory and
-     * ServerPackCreator home lie in [scratch].
+     * ServerPackCreator home lie in [scratch]. It inherits this JVM's Preferences node, so it never reaches the node a
+     * real installation remembers its home in.
      */
     private fun runProbe(probe: Class<*>, vararg args: String, classpath: String = System.getProperty("java.class.path")): String {
+        val node = System.getProperty(ApiProperties.PREFERENCES_NODE_PROPERTY)?.takeIf { it.isNotBlank() }
+            ?: "ServerPackCreator-test-probe"
         val process = ProcessBuilder(
             listOf(
                 ProcessHandle.current().info().command().orElseThrow(),
                 "-cp", classpath,
-                "-Dde.griefed.serverpackcreator.home=${File(scratch, "home").absolutePath}",
+                "-D${PathsConfig.HOME_DIRECTORY_KEY}=${File(scratch, "home").absolutePath}",
+                "-D${ApiProperties.PREFERENCES_NODE_PROPERTY}=$node",
                 probe.name
             ) + args
         ).directory(scratch).redirectErrorStream(true).start()
@@ -226,6 +231,10 @@ internal class ShippedLogRollingTest {
         val written = File(output.lines().single { it.startsWith("log4jXml=") }.substringAfter('='))
         val logsDirectory = output.lines().single { it.startsWith("logs=") }.substringAfter('=')
         val level = output.lines().single { it.startsWith("level=") }.substringAfter('=')
+        Assertions.assertEquals(
+            ApiProperties.resolvePreferencesNode(), output.lines().single { it.startsWith("node=") }.substringAfter('='),
+            "the probe's ApiProperties used another Preferences node than this test JVM's"
+        )
         Assertions.assertEquals(File(scratch, "home/logs").canonicalFile, File(logsDirectory).canonicalFile)
         Assertions.assertEquals(
             shipped.readText()
@@ -289,6 +298,7 @@ object HomeLoggingConfigurationProbe {
         println("log4jXml=${properties.log4jXml.absolutePath}")
         println("logs=${properties.logsDirectory.absolutePath}")
         println("level=${properties.logLevel}")
+        println("node=${ApiProperties.resolvePreferencesNode()}")
         exitProcess(0)
     }
 }
