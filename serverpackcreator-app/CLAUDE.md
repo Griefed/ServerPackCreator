@@ -125,7 +125,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   (`ModPackService.ORDER` and its siblings; `DownloadRowMappingTest` holds every one to its document), so equal dates
   cannot straddle a page boundary. A new list route takes the same parameters and answers through `Paging.answer`; its
   service offers a paged method only. Counts per day (`/stats/downloads/*`, `/stats/creation/*`) still load their whole
-  collection, which only counting in MongoDB would bound.
+  collection, which only counting in MongoDB would bound. They count through `AmountPerDate.perDay`, by ISO date in the
+  JVM's default zone, which `TZ` or `-Duser.timezone` sets; nothing in the image sets it.
 - **Already MVC-layered:** controllers delegate to services (`ModPackService`, `ServerPackService`,
   `RunConfigurationService`, `EventService`, the stats services); no controller is bloated;
   scheduling isolated in `web/scheduling`. No restructuring warranted here.

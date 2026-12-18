@@ -34,7 +34,6 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
-import java.text.DateFormat
 import java.util.*
 
 /**
@@ -50,45 +49,15 @@ class DownloadStatsService @Autowired constructor(
 ) {
 
     /** Modpack downloads aggregated per day, whole series, newest day first. */
-    fun modPackDownloads(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> {
-        val dates = mutableListOf<Date>()
-        for (download in modPackDownloadRepository.findAll(sort)) {
-            dates.add(download.downloadedAt)
-        }
-        return count(dates)
-    }
+    fun modPackDownloads(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> =
+        AmountPerDate.perDay(modPackDownloadRepository.findAll(sort).map { download -> download.downloadedAt })
 
     /** Server-pack downloads aggregated per day, whole series, newest day first. */
-    fun serverPackDownloads(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> {
-        val dates = mutableListOf<Date>()
-        for (download in serverPackDownloadRepository.findAll(sort)) {
-            dates.add(download.downloadedAt)
-        }
-        return count(dates)
-    }
+    fun serverPackDownloads(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> =
+        AmountPerDate.perDay(serverPackDownloadRepository.findAll(sort).map { download -> download.downloadedAt })
 
     /** [dates] counted per day, in the order the days first appear. */
-    fun perDay(dates: List<Date>): List<AmountPerDate> = count(dates)
-
-    private fun count(dates: List<Date>): List<AmountPerDate> {
-        val creations = mutableListOf<AmountPerDate>()
-        for (date in dates) {
-            //skip if the date was already checked
-            if (creations.any { it.date == dateToString(date) }) {
-                continue
-            }
-            val dateStr = dateToString(date)
-            val count = dates.count { stamp ->
-                dateToString(stamp) == dateStr
-            }
-            creations.add(AmountPerDate(count, dateStr))
-        }
-        return creations
-    }
-
-    private fun dateToString(date: Date): String {
-        return "${DateFormat.getInstance().format(date)}" //"${date.toLocaleString()}-${date.toLocalDate().monthValue}-${date.toLocalDate().dayOfMonth}"
-    }
+    fun perDay(dates: List<Date>): List<AmountPerDate> = AmountPerDate.perDay(dates)
 
     /** One page of every recorded modpack download. */
     fun modPackDownloadHistory(page: Pageable): Page<ModPackDownload> = modPackDownloadRepository.findAll(page)

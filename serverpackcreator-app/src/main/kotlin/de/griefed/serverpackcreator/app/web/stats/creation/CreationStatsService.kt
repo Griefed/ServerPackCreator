@@ -23,8 +23,6 @@ import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackService
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
-import java.text.DateFormat
-import java.util.*
 
 /** Counts of packs created per day, for the dashboard's creation charts. */
 @Service
@@ -34,40 +32,10 @@ class CreationStatsService @Autowired constructor(
 ) {
 
     /** Modpacks created per day. */
-    fun getModpackTimeStamps(): List<AmountPerDate> {
-        val dates = mutableListOf<Date>()
-        for (pack in modpackService.getModpacks()) {
-            dates.add(pack.dateCreated)
-        }
-        return count(dates)
-    }
+    fun getModpackTimeStamps(): List<AmountPerDate> =
+        AmountPerDate.perDay(modpackService.getModpacks().map { pack -> pack.dateCreated })
 
     /** Server packs created per day. */
-    fun getServerPackTimeStamps(): List<AmountPerDate> {
-        val dates = mutableListOf<Date>()
-        for (pack in serverPackService.getServerPacks()) {
-            dates.add(pack.dateCreated)
-        }
-        return count(dates)
-    }
-
-    private fun count(dates: List<Date>): List<AmountPerDate> {
-        val creations = mutableListOf<AmountPerDate>()
-        for (date in dates) {
-            //skip if the date was already checked
-            if (creations.any { it.date == dateToString(date) }) {
-                continue
-            }
-            val dateStr = dateToString(date)
-            val count = dates.count { stamp ->
-                dateToString(stamp) == dateStr
-            }
-            creations.add(AmountPerDate(count, dateStr))
-        }
-        return creations
-    }
-
-    private fun dateToString(date: Date): String {
-        return "${DateFormat.getInstance().format(date)}" //"${date.toLocaleString()}-${date.toLocalDate().monthValue}-${date.toLocalDate().dayOfMonth}"
-    }
+    fun getServerPackTimeStamps(): List<AmountPerDate> =
+        AmountPerDate.perDay(serverPackService.getServerPacks().map { pack -> pack.dateCreated })
 }
