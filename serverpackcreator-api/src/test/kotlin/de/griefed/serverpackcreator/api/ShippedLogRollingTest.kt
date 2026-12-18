@@ -218,6 +218,29 @@ internal class ShippedLogRollingTest {
     }
 
     /**
+     * A log last written more than 30 days ago is archived at the next start and deleted by that same rollover, since an
+     * archive keeps its log's time, as HELP.md's "Log Files" says.
+     */
+    @Test
+    fun aLogLastWrittenLongAgoIsArchivedAndDeletedAtTheNextStart() {
+        val configuration = adaptedShippedConfiguration()
+        val live = File(logs, "serverpackcreator.log").apply { writeText("from long before this start\n") }
+        val attributes = Files.readAttributes(live.toPath(), BasicFileAttributes::class.java)
+        val written = maxOf(attributes.creationTime().toMillis(), attributes.lastModifiedTime().toMillis())
+        Files.setLastModifiedTime(live.toPath(), FileTime.from(Instant.now().minus(Duration.ofDays(40))))
+        while (System.currentTimeMillis() < written + 1_500) {
+            Thread.sleep(100)
+        }
+
+        val output = runProbe(ShippedLoggingStartProbe::class.java, configuration.absolutePath)
+
+        Assertions.assertTrue(output.contains(ShippedLoggingStartProbe.DONE), output)
+        val now = live.readText()
+        Assertions.assertTrue(now.contains("from this start") && !now.contains("from long before"), "the live log: $now")
+        Assertions.assertEquals(emptyList<String>(), archive.listFiles().orEmpty().map { it.name }, "the old log's archive was kept")
+    }
+
+    /**
      * The `log4j2.xml` ServerPackCreator writes into its home, which logging reads, is the shipped file with two values
      * set: the log directory, and ServerPackCreator's own log level, which `ApiProperties` stamps in at every start. Run
      * where the classpath holds the shipped file, as a release does, rather than the test one.
