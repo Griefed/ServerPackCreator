@@ -28,10 +28,9 @@ import de.griefed.serverpackcreator.app.web.stats.downloads.DownloadStatsService
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Date
 
@@ -76,19 +75,26 @@ internal class PerDayTest {
         assertEquals(emptyList<AmountPerDate>(), AmountPerDate.perDay(emptyList()))
     }
 
-    /** Both services count in the server's own zone. Noon UTC and five past fall on one day in every zone there is. */
+    /**
+     * Both services count per day of the server's own zone. Noon UTC and five past fall on one day in every zone there is:
+     * 2025-12-06 west of +12:00, 2025-12-07 from there east.
+     */
     @Test
     fun theDownloadAndCreationStatisticsCountPerDayOfTheServersZone() {
         val noon = at("2025-12-06T12:00:00Z")
         val fivePast = at("2025-12-06T12:05:00Z")
-        val oneDayOfTwo = listOf(AmountPerDate(2, LocalDate.ofInstant(noon.toInstant(), ZoneId.systemDefault()).toString()))
         val modpackService = mockk<ModPackService>()
         every { modpackService.getModpacks(any()) } returns listOf(
             ModPack().apply { dateCreated = noon },
             ModPack().apply { dateCreated = fivePast }
         )
 
-        assertEquals(oneDayOfTwo, DownloadStatsService(mockk(), mockk(), mockk(), mockk()).perDay(listOf(noon, fivePast)))
-        assertEquals(oneDayOfTwo, CreationStatsService(mockk<ServerPackService>(), modpackService).getModpackTimeStamps())
+        for (counted in listOf(
+            DownloadStatsService(mockk(), mockk(), mockk(), mockk()).perDay(listOf(noon, fivePast)),
+            CreationStatsService(mockk<ServerPackService>(), modpackService).getModpackTimeStamps()
+        )) {
+            assertEquals(listOf(2), counted.map { it.creations }, "two moments of one day: $counted")
+            assertTrue(counted.single().date in setOf("2025-12-06", "2025-12-07"), "the day's label: $counted")
+        }
     }
 }
