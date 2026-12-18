@@ -184,8 +184,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   `/generate` calls, refuses it while it is in flight, from its admission until its last step ends, and the controller
   answers that with `409`. In flight is an identity set under the same lock: a `TaskDetail`'s `equals` covers fields its
   steps fill in, so an equality set or `blockingQueue.contains` loses the entry and refuses that build for good. Every
-  way out of the queue must release the task: its last step's end, a drop at `take()`, a pause's drain, and a failed or
-  paused admission. The controller's "already exists" check reads the modpack before `admit`, so `admit` asks again
+  way out of the queue must release the task: its last step's end, a drop at `take()`, a pause's drain, a failed or
+  paused admission, and an admission whose `isBuilt` check finds the pack or fails. The controller's "already exists" check reads the modpack before `admit`, so `admit` asks again
   (`isBuilt`, a fresh read) once the build's place is reserved. A build that left the queue in between has left its pack
   by then, and the answer is the same 400.
 - **`ResetTimer` must compute the next reset exactly as the scheduler does.** On Spring 7 `@Scheduled` builds a

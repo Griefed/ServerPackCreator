@@ -701,4 +701,22 @@ class TaskExecutionServiceImplTest {
         Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the built answer held its place")
         release.countDown()
     }
+
+    /** A built check that fails, a database out of reach say, fails the admission and gives its place back. */
+    @Test
+    fun aFailingBuiltCheckGivesItsPlaceBack() {
+        every { modpackService.recordProgress(any(), any()) } returns true
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue(capacity = 2)
+        occupyTheWorker(queue, release)
+
+        Assertions.assertThrows(IllegalStateException::class.java) {
+            queue.admit(request("pack", "rc")) { throw IllegalStateException("the database did not answer") }
+        }
+
+        Assertions.assertFalse(queue.isFull(), "the failed admission kept its place")
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the failed admission still holds its build")
+        release.countDown()
+    }
 }
