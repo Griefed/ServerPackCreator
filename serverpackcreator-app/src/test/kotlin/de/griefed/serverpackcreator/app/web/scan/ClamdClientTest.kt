@@ -29,6 +29,7 @@ import org.apache.logging.log4j.core.appender.AbstractAppender
 import org.apache.logging.log4j.core.config.Property
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -222,7 +223,10 @@ class ClamdClientTest {
         return messages.toList()
     }
 
-    /** The reply is bounded at 4096 bytes before its NUL: that many are read, one more is an error. */
+    /**
+     * The reply is bounded at 4096 bytes before its NUL: that many are read, one more is an error. The error names none of
+     * the bytes, which are whatever answered on clamd's port.
+     */
     @Test
     fun aReplyLongerThanTheCapIsAnErrorWithOrWithoutItsNul() {
         val atTheCap = "x".repeat(4096)
@@ -230,12 +234,13 @@ class ClamdClientTest {
         assertEquals(atTheCap, client().scan(zeros(10)).text)
 
         val tooLong = mapOf(
-            "with its NUL" to Behaviour.Reply("x".repeat(4097)),
-            "without its NUL" to Behaviour.ReplyWithoutNul("x".repeat(4097))
+            "with its NUL" to Behaviour.Reply("y".repeat(4097)),
+            "without its NUL" to Behaviour.ReplyWithoutNul("y".repeat(4097))
         )
         for ((description, behaviour) in tooLong) {
             clamd.behaviour = behaviour
-            assertThrows<IOException>("a 4097-byte reply $description") { client().scan(zeros(10)) }
+            val failure = assertThrows<IOException>("a 4097-byte reply $description") { client().scan(zeros(10)) }
+            assertFalse(failure.message.orEmpty().contains("yyyy"), "the error carries the reply: ${failure.message}")
         }
     }
 
