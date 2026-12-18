@@ -4404,3 +4404,31 @@ file its decision` was green: 132 tasks, no failures. As in pass 1, its test JVM
   could produce it.
 - **The convention points of `REFACTOR-AUDIT.md`'s pass-2 section** stand while unpushed. Folding them is Griefed's call
   before a push.
+
+# 2026-12-19 — analysis of `e9682034b..develop` (18 commits: the pass-2 remediation), pass 3
+
+Two read-only reviewers, against pass 2's bar. One found nothing actionable in the backend and test commits. The other
+found two items in the frontend and the records, and three minor notes meet the bar too.
+
+- **A3-1, LOW real defect — the page walk can end early on a correct server.**
+  - `everyPage` ends at the first page that adds no row (A2-19). A correct server produces that page too when 100 rows
+    or more arrive at the head between two requests, and the walk then returns part of the list.
+  - Before A2-19, a named total kept such a walk going.
+  - Remediation: end only at two pages in a row that add no row. A server that ignores the page costs one request more.
+  - Tests: a burst of a page of new rows between two requests still yields every row.
+- **A3-2, LOW false statement — the A1-17 correction says no other timer asks a ban-checked route.** The download
+  pages' countdowns end in a `HEAD` and a `GET` of the pack, which the ban checks. That happens once per download a
+  user starts, not as a poll. Remediation: say so.
+- **A3-3, LOW test that cannot fail.** `ShippedLogRollingTest` asserts `probeNode` is not the default node, which
+  `probeNode`'s own `takeUnless` guarantees. Remediation: drop it.
+- **A3-4, LOW inaccurate log.** A cancelled generation's orphan branch logs "the pack was deleted" even when the
+  generation failed and stored none. Remediation: say only what happened.
+- **A3-5, LOW imprecise documentation.** The rule "an `ERROR` line that also says ` FOUND` is a verdict" is stated
+  without its exception: the size limit's answer is decided first, as `NotScannable`, which is refused too.
+  Remediation: name the exception.
+- **Accepted, with reasons:**
+  - The guard ITs started without the embedded database reach a local mongod on 27017 if one runs, as
+    `DeclaredIndexStartupTest` always has.
+  - The old-log test relies on log4j waiting for its asynchronous `Delete` at stop, which it does.
+  - `aLevelWithoutAFinishedScanSaysSo` tests the guard in `CapacityLevel.of`, where `run` reaches it.
+  - Two notes lines were over 120 columns; they are rewrapped with the fixes.
