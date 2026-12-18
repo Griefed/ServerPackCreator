@@ -66,11 +66,11 @@ describe('everyPage', () => {
     }
   })
 
-  it('ends a walk without a total once a page adds no row, as a server that ignores the page answers', async () => {
+  it('ends a walk without a total at two pages in a row that add no row, as a server that ignores the page answers', async () => {
     const get = vi.fn(() => Promise.resolve({ data: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'row' + i })), headers: {} }))
 
     expect(await everyPage({ get } as unknown as AxiosInstance, 'all')).toHaveLength(PAGE_SIZE)
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(get).toHaveBeenCalledTimes(3)
   })
 
   it('fails rather than answer part of a list that runs past the page limit without a total', async () => {
@@ -81,14 +81,14 @@ describe('everyPage', () => {
     expect(get).toHaveBeenCalledTimes(MAX_PAGES_WITHOUT_TOTAL)
   })
 
-  it('ends a walk once a page adds no row even when a total is named, as a server that ignores the page answers', async () => {
+  it('ends a walk at two pages in a row that add no row even when a total is named, as a server that ignores the page answers', async () => {
     const get = vi.fn(() => Promise.resolve({
       data: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'row' + i })),
       headers: { 'x-total-count': '1000000' }
     }))
 
     expect(await everyPage({ get } as unknown as AxiosInstance, 'all')).toHaveLength(PAGE_SIZE)
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(get).toHaveBeenCalledTimes(3)
   })
 
   it('keeps every row that has no id, with a total and without one', async () => {
@@ -102,6 +102,27 @@ describe('everyPage', () => {
       expect(await everyPage({ get } as unknown as AxiosInstance, 'all'), `total ${header}`).toHaveLength(250)
       expect(get, `total ${header}`).toHaveBeenCalledTimes(3)
     }
+  })
+
+  it('walks on past one page that adds no row, as a burst of new rows can push a whole page along', async () => {
+    const original = Array.from({ length: 250 }, (_, i) => ({ id: 'row' + i }))
+    const burst = Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'new' + i }))
+    let listed = original
+    let calls = 0
+    const get = vi.fn((_path: string, config?: { params?: { page?: number } }) => {
+      if (calls++ === 1) {
+        listed = [...burst, ...original]
+      }
+      const page = config?.params?.page ?? 0
+      return Promise.resolve({
+        data: listed.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE),
+        headers: { 'x-total-count': String(listed.length) }
+      })
+    })
+
+    const rows = await everyPage({ get } as unknown as AxiosInstance, 'all')
+
+    expect(original.filter(row => !rows.some(seen => seen.id === row.id)), 'rows the walk never read').toEqual([])
   })
 
   it('keeps a row once that a newer one pushed onto the next page while the pages were walked', async () => {
