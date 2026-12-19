@@ -4524,3 +4524,87 @@ read, and the only early end is the documented one.
     limit as if it were wanted. The doc, the notes and this record state it.
   - `ShippedLogRollingTest`'s node check also passes when the child takes the node from the environment variable it
     inherits. It still fails when the child ignores the node, which is what it guards.
+
+# 2026-12-19 — analysis of `5800acb1d..2680909f7` (the 10.0.0 clean-slate pass, 22 commits)
+
+Four read-only reviewers; every finding below was checked against the code at `2680909f7` and is marked **confirmed**
+(read or run), **unverified**, or **disproved**. Commits are cited by subject.
+
+## HIGH
+
+- **C-1, confirmed (read; the `-api` reviewer reproduced it with fish 4.9.3): a stop request that arrives before the
+  server starts is lost, in `start.fish` and `start.sh` alike.** `stopServer` forwards only while `SERVER_PID` is set;
+  earlier (Java download, an installer, the variables) it records nothing in bash and only `STOP_REQUESTED` in fish,
+  and `runJavaCommand` then starts the server anyway, which runs until the stop window kills it unsaved. Fix both
+  templates: refuse to launch once a stop was asked, and forward one that lands between the launch and `SERVER_PID`.
+  The stop case of `theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus` also lacks the watchdog its
+  exit cases have.
+- **C-2, confirmed (read): the grinder grinds a project whose every Minecraft line was skipped again on every sweep.**
+  Freshness is `VerdictStore.newestVerification`, and a report with an empty `perTarget` records nothing. Introduced as
+  visible, not caused, by `fix(clientside): a report names every Minecraft line it could not grind, and why`.
+
+## MEDIUM
+
+- **C-3, confirmed (read): a Modrinth search that failed is remembered as one that found nothing, for the life of the
+  process.** `ModrinthPlatform.searchCandidates` turns any exception into `emptyList()`, and `BootVerifier` records a
+  fruitless search whenever no probed hit matched, including when a hit's download returned null.
+- **C-4, confirmed (read): the search memo is keyed by Minecraft line, the search by exact version**, so a fruitless
+  search at 1.20.1 suppresses the one at 1.20.4.
+- **C-5, confirmed (read): the SPA's page walk can end silently on a partial list.** `pages.ts` splits the `Link` header
+  on every comma, and `Paging.link` copies the request's other query parameters into the links as the client encoded
+  them, so a literal comma in one (sent by a proxy or another client) leaves no `next` the split can find; the
+  `rows < total` guard runs only when the header is absent. Fix both sides: encode what the link copies, and parse the
+  header properly. `PagingTest`'s `links()` helper splits the same way.
+- **C-6, confirmed (read): `Paging.read`'s keyset criteria have no unit test.** Only the embedded-mongod `ListPagingIT`
+  pins `lt`/`gt` and the equal-prefix logic, and those tests skip where `mongod` cannot start. `ListPagingIT` also walks
+  neither `events/all` nor `events/serverpack/{id}` nor `events/status/{status}`, and only `ModPack` has the
+  delete-during-walk case.
+- **C-7, confirmed (read): `anArchiveTakesNoVersionsFromAManifestInTheSharedExtractionDirectory` asserts only
+  `assertNotEquals`**, which any parse failure also satisfies; it has no positive control, plants its manifest in the
+  shared modpacks directory, and `ManifestCandidatesTest`'s 7-entry pin holds only because a relaxed mock's
+  `modpacksDirectory` differs from the real parent. `parentIsInstanceFolder`'s edges (a symlinked modpacks directory, a
+  destination equal to it, no parent) are untested.
+- **C-8, confirmed (read): the Modrinth request encoding is untested.** `aSearchForAModIdAsksForModsOfThatLoader…`
+  URL-decodes before asserting, with an id that needs no encoding, so removing `encoded()` stays green.
+- **C-9, confirmed (read): `ClientsideReportRenderer`'s one-line flattening of a skipped line's reason is untested**, and
+  the grinder's `Done` log line prints the same platform-quoted reason unflattened. Flatten at the source.
+
+## LOW
+
+- **C-10:** `Paging.request`'s `after ?: request.getParameter(AFTER)` falls back to the parameter it already read.
+- **C-11:** HELP.md's `600 s × 0.6 MiB/s × cores per scan` contradicts its own "a scan keeps one core busy"; the
+  measured limits are about 360 MiB with a core to itself and 180 MiB when two scans share one. `SCAN-CAPACITY.md` §5
+  says "two rounds" where the slow fixtures had one, and calls a maximum of two samples p95.
+- **C-12:** HELP.md's nginx comment "10 MB holds about 160,000 addresses" — nginx's documentation says one megabyte
+  keeps about 16 thousand 64-byte or 8 thousand 128-byte states, so 80,000 to 160,000 depending on the platform.
+- **C-13:** `svc-spc/run` reads `SPC_JVM_OPTIONS` with `read -r -a`, which stops at the first newline; nothing documents
+  the value as one line. `svc-spc-run-test.sh` and `init-spc-config-test.sh` say "run by hand or from CI", and no
+  workflow runs them.
+- **C-14:** a blank stored `font.family` adds a blank entry to the family list (only `null` falls back), and no test
+  asserts that saving puts the family into `UIManager`'s `defaultFont`.
+- **C-15:** `B42` in `BACKLOG.md` still states the old page-number contract and D4 in the present tense;
+  `serverpackcreator-clientside/CLAUDE.md` still says `ClientsideVerifier.report` asks `pickGrindTargets`.
+- **C-16:** the dev compose publishes port 5005 always; a second stack conflicts on it.
+- **C-17:** `swaggerAnnotations` and springdoc are coupled only by a comment; no Renovate group keeps them together.
+- **C-18:** the ten key deletions left blank-line runs in `Translations_zn_GB.properties`.
+
+## Verified clean — do not re-litigate
+
+- `SPC_JVM_OPTIONS` reaches `java` as separate, unglobbed arguments; the planted-file glob trap in its test really fails
+  the unquoted mutation; port 5005 is bound to `127.0.0.1` in the dev compose only.
+- The cursor codec refuses an empty cursor, bad Base64, an unknown type tag, a non-numeric long and a missing or extra
+  key with a 400; every list order has a matching `@CompoundIndex`; `api-docs.yaml` matches the controllers (47 paths,
+  19 paging routes, each with `after`, `size`, the 400 and both headers).
+- The Modrinth search runs only for `Unmapped` plans, after the linked projects, at most `MAX_SEARCH_PROBES` downloads,
+  and stages only a jar whose own descriptor names the id.
+- The fish template's server-exits-before-the-handler race did not reproduce in 250 runs (150 idle, 100 loaded), and
+  the 42, 7 and 143 statuses held.
+- The B66 baseline's numbers match their result files (sizes, timings, rates, memory and `/tmp` peaks).
+
+## Decisions for Griefed (asked 2026-12-19)
+
+- The ten removed `Translations` members (see `REFACTOR-AUDIT.md`, same date).
+- C-2: a project with only skipped lines either records a marker verdict (touches `VERDICT_RANK`, `/as-properties` and
+  the reports) or a separate last-attempted time that only the freshness check reads.
+- C-13: document `SPC_JVM_OPTIONS` as one line or read the whole value; wire the two Docker tests into CI or drop the
+  claim.

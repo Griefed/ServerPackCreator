@@ -9076,3 +9076,62 @@ Each finding's outcome is in `ANALYSIS-AUDIT.md`, "2026-12-19 — resolution of 
 
   The second pattern names main Kotlin. Use `src/test/kotlin` for test Kotlin, and
   `^serverpackcreator-web-frontend/(src|test)/.*\.(ts|vue)$` for the frontend.
+
+# 2026-12-19 — audit of `5800acb1d..2680909f7` (the 10.0.0 clean-slate pass, 22 commits)
+
+Four read-only reviewers covered web paging, `-api`, clientside and GUI, and Docker and docs; every finding below was
+checked against the code at `2680909f7` before it was written here. Commits are cited by subject, since the fold rewrites
+their hashes. The fold-only items are collected in the session's fold manifest and will be applied when the range is
+folded into one commit per goal.
+
+## HIGH
+
+- **`fix: drop the global Java-path setting nothing read, and deprecate its API` removes ten public members of the
+  published `-api` without a deprecation cycle.** i18n4k generates `public object Translations` into the `-api` jar, and
+  the ten deleted keys (`settings.global.java.{tooltip,label,executable,chooser}`, `settings.check.java`,
+  `createserverpack.gui.buttonjavapath.tile`, four `createserverpack.gui.createserverpack.checkboxserver.*`) are no
+  longer generated (checked in `build/generated/sources/i18n4k/Translations.kt`). Nothing in the repository reads them;
+  the API compatibility policy still asks for a facade or a record. Open: a decision for Griefed (restore the keys until
+  11.0.0, or record the removal in `API-BEHAVIOUR-CHANGES.md`).
+
+## MEDIUM
+
+- **A repair committed beside the feature it repairs, four times** (one goal per commit; nothing shipped between):
+  `fix(clientside): a Modrinth search that found nothing is not repeated…` repairs `feat(clientside): a mod id nothing
+  else resolves is searched for on Modrinth…`; `docs(clientside): pickGrindTargets' doc points at selectGrindTargets…`
+  belongs to `fix(clientside): a report names every Minecraft line it could not grind, and why`; `test(api): the
+  fixture budget's doc sits on the fixture budget again…` and `docs: record start.fish's stop handling as a behaviour
+  change` belong to `fix(api): start.fish forwards a stop request…`. Fold.
+- **`fix(web): every list route pages by key…` repairs `breaking(web): every list route answers one page of at most 100
+  rows, with its total and links`, which is still unpushed, and the behaviour-change row it edits cites a subject no
+  commit has** (`…one window of at most 100 rows, paged by key…`). Fold the repair into the breaking commit and reword
+  its subject and the row together.
+- **`feat(clientside): a mod id nothing else resolves is searched for on Modrinth…` deleted a backlog heading with B37**:
+  `## 2026-10-16 — from the slashed-`-Pversion` fix` is gone and B48 now sits under the 2026-09-11 heading.
+
+## LOW
+
+- `fix(dev): the production image builds on an arm64 host` touches `docker/Dockerfile`, the shipped image's file, under
+  the `dev` scope. The scope is right (only the builder stage changes, the image does not), but the message must say so.
+- `docs: HELP.md shows how to limit read requests in nginx` says the example was not checked with `nginx -t`; it was,
+  afterwards, along with a live run. Correct the message at the fold.
+- `fix(api): an extracted modpack takes no versions from a launcher manifest…` claims the API suite green with no count.
+- `docs(web): the API description declares…` records no gate run for a commit that adds a dependency and an annotation
+  on 19 routes.
+- `fix(docker): the image builds again…` leaves one ~170-column line in `misc/dockerignore-inputs-check.py`'s docstring.
+
+## Verified clean — do not re-litigate
+
+- No module-boundary break: `SkippedLine` lives in clientside's `platform` package and is used only where the package
+  table allows; `-api` gained no Spring, Swing or frontend dependency.
+- `pickGrindTargets` stays as a one-line facade over `selectGrindTargets`; the existing selection tests are unchanged.
+- The deprecated `ApiProperties.javaPath`/`javaAvailable()` and `JavaConfig`'s twins carry a message-only
+  `@Deprecated` (no `ReplaceWith`, which would insert a name absent at the call site); the startup log line was the only
+  startup read, so a home's properties file no longer gets the system Java path written at every start.
+- The old three-argument `checkManifests` and one-argument `manifestCandidates` stay source- and binary-compatible;
+  the new overloads are additive and recorded.
+- `style(ide): the line limit is 125 columns…` changes `.editorconfig` only; PowerShell keeps 115, and no document
+  states the old 120.
+- Pin-first evidence is quoted in every behaviour commit's message (`feat(docker): SPC_JVM_OPTIONS…` names its red and
+  its glob mutation; `fix(docker): the image builds again…` names its two red tests of ten).
+- No commit body carries a bare `#<hex>` or `owner/repo#<n>`.
