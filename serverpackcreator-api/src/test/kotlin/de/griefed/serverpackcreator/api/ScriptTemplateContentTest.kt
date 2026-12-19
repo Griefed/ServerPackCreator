@@ -1114,7 +1114,8 @@ internal class ScriptTemplateContentTest {
     /**
      * The fish template forwards a stop request to the server, keeps the server's console, and still returns the
      * server's own exit status: 143 after a stop, 42 when the server exits 42 by itself, and 7 from a server that exits
-     * before its exit handler is registered, without waiting for good. Executed with a local fish, or in Alpine.
+     * before its exit handler is registered, without waiting for good. A stop that arrives before the server starts ends
+     * the script with 143 and never starts the server. Executed with a local fish, or in Alpine.
      */
     @Test
     fun theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus() {
@@ -1139,6 +1140,17 @@ internal class ScriptTemplateContentTest {
             set JAVA ${'$'}argv[1]
             ${extractFishFunction("default_template.fish", "stopServer")}
             ${extractFishFunction("default_template.fish", "runJavaCommand")}
+            runJavaCommand ""
+            exit ${'$'}status
+            """.trimIndent() + "\n"
+        )
+        runner.stageScript(
+            staged, "early.fish",
+            """
+            set JAVA ${'$'}argv[1].never-started
+            ${extractFishFunction("default_template.fish", "stopServer")}
+            ${extractFishFunction("default_template.fish", "runJavaCommand")}
+            stopServer
             runJavaCommand ""
             exit ${'$'}status
             """.trimIndent() + "\n"
@@ -1168,6 +1180,14 @@ internal class ScriptTemplateContentTest {
               kill ${'$'}W 2>/dev/null
               [ "${'$'}code" = "${'$'}{case#*:}" ] || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} ${'$'}{case%%:*} exit ${'$'}code"
             done
+            MODE=wait fish "${'$'}D/early.fish" "${'$'}D/server.sh" < /dev/null > "${'$'}D/early.log" 2>&1 &
+            P=${'$'}!
+            ( sleep 10; kill -KILL ${'$'}P 2>/dev/null ) &
+            W=${'$'}!
+            wait ${'$'}P; code=${'$'}?
+            kill ${'$'}W 2>/dev/null
+            [ "${'$'}code" = 143 ] || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} early stop exit ${'$'}code"
+            grep -q never-started "${'$'}D/early.log" && echo "${TemplateInterpreterRunner.FAILURE_PREFIX} early stop started the server"
             echo ${TemplateInterpreterRunner.DONE_MARKER}
             """.trimIndent() + "\n"
         )

@@ -215,10 +215,21 @@ end
 # empty tokens (e.g. from an empty $JAVA_ARGS producing a double space), matching bash's
 # word-splitting -- otherwise Java receives a stray "" argument and reads it as the main class
 # ("Could not find or load main class").
+#
+# A stop requested before the server started - one that arrived while this script was still starting up - ends the
+# script with 143 here, without starting the server at all. A stop that lands during the launch, before the server's
+# pid is known, is forwarded to the server as soon as that pid is.
 function runJavaCommand --argument-names cmd
+    if set -q STOP_REQUESTED
+        exit 143
+    end
+
     set -l args (string split --no-empty " " -- $cmd)
     "$JAVA" $args &
     set -g SERVER_PID $last_pid
+    if set -q STOP_REQUESTED
+        kill -TERM $SERVER_PID 2>/dev/null
+    end
     set -g SERVER_EXIT
     function serverExited --on-process-exit $SERVER_PID
         set -g SERVER_EXIT $argv[3]
