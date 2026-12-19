@@ -57,6 +57,13 @@ class GuiPropsFontTest {
     }
 
     @Test
+    fun aBlankStoredFamilyIsTheDefaultFamily() {
+        stored["gui.font.family"] = "  "
+
+        assertEquals(GuiProps.DEFAULT_FONT_FAMILY, GuiProps(apiProperties).fontFamily)
+    }
+
+    @Test
     fun aFamilyThisSystemLacksIsStillReportedByTheNameStored() {
         // The font itself falls back to Dialog for it, so the settings editor compares against the name, or it would
         // report an unsaved change for a family nobody touched.

@@ -549,7 +549,7 @@ class GuiProps(private val apiProperties: ApiProperties) {
         }
     /** The font family as stored, which may name a family this system lacks; [font] then resolves to Dialog. */
     val fontFamily: String
-        get() = getGuiProperty(fontFamilyProp, null) ?: DEFAULT_FONT_FAMILY
+        get() = getGuiProperty(fontFamilyProp, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_FONT_FAMILY
 
     /**
      * The GUI font. Only the *name* of an assigned value is kept — size comes from [fontSize] and the style is

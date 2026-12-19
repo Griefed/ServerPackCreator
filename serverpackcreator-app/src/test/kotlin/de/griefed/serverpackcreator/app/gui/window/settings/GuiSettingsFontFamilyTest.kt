@@ -34,8 +34,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import java.awt.Font
 import javax.swing.JComboBox
 import javax.swing.SwingUtilities
+import javax.swing.UIManager
 
 /** The GUI settings editor shows, compares and saves the font family by the name stored. */
 class GuiSettingsFontFamilyTest {
@@ -94,6 +96,7 @@ class GuiSettingsFontFamilyTest {
             settings.saveSettings()
             settings.loadSettings()
             assertEquals("Monospaced", guiProps.fontFamily)
+            assertEquals("Monospaced", (UIManager.get("defaultFont") as Font).family, "saving applies the family to the GUI")
             assertFalse(settings.hasUnsavedChanges())
         }
     }
