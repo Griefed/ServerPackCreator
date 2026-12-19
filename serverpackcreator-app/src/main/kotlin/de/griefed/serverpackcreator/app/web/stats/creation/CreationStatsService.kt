@@ -19,23 +19,26 @@
  */
 package de.griefed.serverpackcreator.app.web.stats.creation
 
-import de.griefed.serverpackcreator.app.web.modpack.ModPackService
-import de.griefed.serverpackcreator.app.web.serverpack.ServerPackService
+import de.griefed.serverpackcreator.app.web.modpack.ModPack
+import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
+import de.griefed.serverpackcreator.app.web.stats.DailyCounts
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.data.mongodb.core.MongoOperations
 import org.springframework.stereotype.Service
 
-/** Counts of packs created per day, for the dashboard's creation charts. */
+/** Counts of packs created per day, for the dashboard's creation charts, counted in MongoDB. */
 @Service
-class CreationStatsService @Autowired constructor(
-    private val serverPackService: ServerPackService,
-    private val modpackService: ModPackService
-) {
+class CreationStatsService @Autowired constructor(private val mongoOperations: MongoOperations) {
 
-    /** Modpacks created per day. */
-    fun getModpackTimeStamps(): List<AmountPerDate> =
-        AmountPerDate.perDay(modpackService.getModpacks().map { pack -> pack.dateCreated })
+    /** Modpacks created per day, newest day first. */
+    fun getModpackTimeStamps(): List<AmountPerDate> = DailyCounts.of(mongoOperations, ModPack::class.java, COUNTED_BY)
 
-    /** Server packs created per day. */
-    fun getServerPackTimeStamps(): List<AmountPerDate> =
-        AmountPerDate.perDay(serverPackService.getServerPacks().map { pack -> pack.dateCreated })
+    /** Server packs created per day, newest day first. */
+    fun getServerPackTimeStamps(): List<AmountPerDate> = DailyCounts.of(mongoOperations, ServerPack::class.java, COUNTED_BY)
+
+    /** The date field the creation statistics count by. */
+    companion object {
+        /** When a pack was created. */
+        const val COUNTED_BY = "dateCreated"
+    }
 }

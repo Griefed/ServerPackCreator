@@ -20,11 +20,10 @@
 package de.griefed.serverpackcreator.app.web.stats.downloads
 
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
-import de.griefed.serverpackcreator.app.web.modpack.ModPackDownloadRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
-import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownloadRepository
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackRepository
+import de.griefed.serverpackcreator.app.web.stats.DailyCounts
 import de.griefed.serverpackcreator.app.web.stats.creation.AmountPerDate
 import org.springframework.beans.factory.annotation.Autowired
 import de.griefed.serverpackcreator.app.web.Paging
@@ -37,25 +36,23 @@ import org.springframework.stereotype.Service
 import java.util.*
 
 /**
- * Download statistics, read-only: the downloads counted per day over the whole series, and the recorded downloads one
- * page at a time in [HISTORY_ORDER], since the history grows by a row per download and only pages bound a read of it.
+ * Download statistics, read-only: the downloads counted per day over the whole series in MongoDB, and the recorded
+ * downloads one page at a time in [HISTORY_ORDER], since the history grows by a row per download and only pages bound a
+ * read of it.
  */
 @Service
 class DownloadStatsService @Autowired constructor(
-    private val modPackDownloadRepository: ModPackDownloadRepository,
-    private val serverPackDownloadRepository: ServerPackDownloadRepository,
     private val modpackRepository: ModPackRepository,
     private val serverPackRepository: ServerPackRepository,
     private val mongoOperations: MongoOperations,
 ) {
 
-    /** Modpack downloads aggregated per day, whole series, newest day first. */
-    fun modPackDownloads(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> =
-        AmountPerDate.perDay(modPackDownloadRepository.findAll(sort).map { download -> download.downloadedAt })
+    /** Modpack downloads counted per day in MongoDB, whole series, newest day first. */
+    fun modPackDownloads(): List<AmountPerDate> = DailyCounts.of(mongoOperations, ModPackDownload::class.java, COUNTED_BY)
 
-    /** Server-pack downloads aggregated per day, whole series, newest day first. */
-    fun serverPackDownloads(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> =
-        AmountPerDate.perDay(serverPackDownloadRepository.findAll(sort).map { download -> download.downloadedAt })
+    /** Server-pack downloads counted per day in MongoDB, whole series, newest day first. */
+    fun serverPackDownloads(): List<AmountPerDate> =
+        DailyCounts.of(mongoOperations, ServerPackDownload::class.java, COUNTED_BY)
 
     /** [dates] counted per day, in the order the days first appear. */
     fun perDay(dates: List<Date>): List<AmountPerDate> = AmountPerDate.perDay(dates)
@@ -71,7 +68,9 @@ class DownloadStatsService @Autowired constructor(
     /** One window of one modpack's recorded downloads, empty when no modpack has [modPackID]. */
     fun modPackDownloadHistory(modPackID: String, scroll: Scroll): Rows<ModPackDownload> =
         modpackRepository.findById(modPackID)
-            .map { pack -> Paging.read(mongoOperations, ModPackDownload::class.java, Criteria.where("modPack").`is`(pack), scroll) }
+            .map { pack ->
+                Paging.read(mongoOperations, ModPackDownload::class.java, Criteria.where("modPack").`is`(pack), scroll)
+            }
             .orElseGet { Rows(emptyList(), 0, scroll, null) }
 
     /** One window of one server pack's recorded downloads, empty when no server pack has [serverPackID]. */
@@ -86,5 +85,8 @@ class DownloadStatsService @Autowired constructor(
     companion object {
         /** Newest first, ties broken by id so that neighbouring pages neither overlap nor skip a row. */
         val HISTORY_ORDER: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt").and(Sort.by(Sort.Direction.DESC, "id"))
+
+        /** The date field the download statistics count by. */
+        const val COUNTED_BY = "downloadedAt"
     }
 }

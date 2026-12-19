@@ -19,13 +19,8 @@
  */
 package de.griefed.serverpackcreator.app.web.stats
 
-import de.griefed.serverpackcreator.app.web.modpack.ModPack
-import de.griefed.serverpackcreator.app.web.modpack.ModPackService
-import de.griefed.serverpackcreator.app.web.serverpack.ServerPackService
 import de.griefed.serverpackcreator.app.web.stats.creation.AmountPerDate
-import de.griefed.serverpackcreator.app.web.stats.creation.CreationStatsService
 import de.griefed.serverpackcreator.app.web.stats.downloads.DownloadStatsService
-import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -76,25 +71,15 @@ internal class PerDayTest {
     }
 
     /**
-     * Both services count per day of the server's own zone. Noon UTC and five past fall on one day in every zone there is:
-     * 2025-12-06 west of +12:00, 2025-12-07 from there east.
+     * A page of the download history is counted per day of the server's own zone. Noon UTC and five past fall on one day
+     * in every zone there is: 2025-12-06 west of +12:00, 2025-12-07 from there east.
      */
     @Test
-    fun theDownloadAndCreationStatisticsCountPerDayOfTheServersZone() {
-        val noon = at("2025-12-06T12:00:00Z")
-        val fivePast = at("2025-12-06T12:05:00Z")
-        val modpackService = mockk<ModPackService>()
-        every { modpackService.getModpacks(any()) } returns listOf(
-            ModPack().apply { dateCreated = noon },
-            ModPack().apply { dateCreated = fivePast }
-        )
+    fun aPageOfDownloadsIsCountedPerDayOfTheServersZone() {
+        val counted = DownloadStatsService(mockk(), mockk(), mockk())
+            .perDay(listOf(at("2025-12-06T12:00:00Z"), at("2025-12-06T12:05:00Z")))
 
-        for (counted in listOf(
-            DownloadStatsService(mockk(), mockk(), mockk(), mockk(), mockk()).perDay(listOf(noon, fivePast)),
-            CreationStatsService(mockk<ServerPackService>(), modpackService).getModpackTimeStamps()
-        )) {
-            assertEquals(listOf(2), counted.map { it.creations }, "two moments of one day: $counted")
-            assertTrue(counted.single().date in setOf("2025-12-06", "2025-12-07"), "the day's label: $counted")
-        }
+        assertEquals(listOf(2), counted.map { it.creations }, "two moments of one day: $counted")
+        assertTrue(counted.single().date in setOf("2025-12-06", "2025-12-07"), "the day's label: $counted")
     }
 }
