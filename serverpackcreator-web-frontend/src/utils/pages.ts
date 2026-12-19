@@ -40,11 +40,13 @@ export async function everyPage<T>(api: AxiosInstance, path: string): Promise<T[
   }
 }
 
-/** The target of the `rel="next"` link in an RFC 8288 `Link` header, or `undefined` when it names none. */
+/**
+ * The target of the `rel="next"` link in an RFC 8288 `Link` header, or `undefined` when it names none. Read link by
+ * link from the brackets, since a target may hold a comma.
+ */
 function nextOf(header: string): string | undefined {
-  for (const link of header.split(',')) {
-    const match = /^\s*<([^>]*)>\s*;\s*rel="?next"?\s*$/.exec(link)
-    if (match) {
+  for (const match of header.matchAll(/<([^>]*)>\s*;\s*rel="?([^",;]*)"?/g)) {
+    if (match[2] === 'next') {
       return match[1]
     }
   }

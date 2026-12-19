@@ -66,6 +66,16 @@ describe('everyPage', () => {
     expect(get.mock.calls[1]).toEqual(['events/modpack/42', { params: { after: 'abc-_', size: '100', mark: 'x y' } }])
   })
 
+  it('finds the next link when a link holds a comma, which RFC 8288 allows inside the brackets', async () => {
+    const { api, get } = apiAnswering(
+      { data: rows(100), headers: { link: '<?size=100&x=a,b>; rel="first", <?after=c&size=100&x=a,b>; rel="next"' } },
+      { data: rows(5, 100), headers: { link: '<?size=100&x=a,b>; rel="first"' } }
+    )
+
+    expect(await everyPage(api, 'all')).toHaveLength(105)
+    expect(get.mock.calls[1]).toEqual(['all', { params: { after: 'c', size: '100', x: 'a,b' } }])
+  })
+
   it('takes an answer without links and within its total as the whole list', async () => {
     const withTotal = apiAnswering({ data: rows(37), headers: { 'x-total-count': '37' } })
     expect(await everyPage(withTotal.api, 'all')).toHaveLength(37)
