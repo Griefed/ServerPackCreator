@@ -172,7 +172,8 @@ internal class VariablesFileLoadingTest {
      *
      * The verdict is the markers it prints, never an exit code: an interpreter the probe had to install
      * itself is not trustworthy enough to be read by exit status alone, which is the rule
-     * [TemplateInterpreterRunner] exists to carry.
+     * [TemplateInterpreterRunner] exists to carry. It finds its files beside itself, through `status dirname`, so a
+     * local fish and the container's read the same staged copies.
      *
      * `functions --erase` between templates is load-bearing rather than tidy. fish keeps a function
      * defined when a later `source` fails, so the first template's working copy graded the second one's
@@ -188,9 +189,10 @@ internal class VariablesFileLoadingTest {
         }
         val clears = expected.keys.joinToString("\n") { "        set -e $it" }
         return """
+            |set -l here (status dirname)
             |for template in ${FISH_TEMPLATES.joinToString(" ")}
             |    functions --erase loadVariables
-            |    if not source /templates/${'$'}template.loadVariables
+            |    if not source ${'$'}here/${'$'}template.loadVariables
             |        echo "$FAILURE_PREFIX ${'$'}template: loadVariables could not be sourced"
             |        continue
             |    end
@@ -200,7 +202,7 @@ internal class VariablesFileLoadingTest {
             |    end
             |    for label in ${DAMAGE.joinToString(" ") { it.label }}
             |$clears
-            |        loadVariables "/templates/variables.${'$'}label.txt"
+            |        loadVariables "${'$'}here/variables.${'$'}label.txt"
             |$checks
             |    end
             |end
