@@ -1112,6 +1112,80 @@ internal class ScriptTemplateContentTest {
     }
 
     /**
+     * Pins that a stop arriving between launching the server and storing its pid still reaches the server:
+     * in that window `SERVER_PID` is empty, so the handler must fall back to the launch's pid instead of
+     * exiting 143 with an orphaned server behind it.
+     *
+     * The pid file makes the window deterministic: the fake server installs its TERM handler *before* it
+     * writes the file, and the harness stops only once the file is non-empty, so this asserts the handler
+     * and never the race of a stop beating the handler.
+     */
+    @Test
+    fun theBashTemplateForwardsAStopThatArrivesBeforeTheServersPidIsStored() {
+        val bash = which("bash") ?: Assumptions.abort("bash not installed — early-stop forwarding check skipped")
+
+        val pidFile = File.createTempFile("spc-early-stop-pid-", ".pid").apply { deleteOnExit() }
+
+        // Stands in for the server: installs its TERM handler first, then reports its own pid, then waits
+        // to be signalled. `sleep & wait` so the handler is entered at once instead of after the sleep returns.
+        val fakeServer = File.createTempFile("spc-fake-server-", ".sh").apply {
+            writeText(
+                """
+                #!/bin/sh
+                trap 'echo CHILD-GOT-TERM; exit 0' TERM
+                echo ${'$'}${'$'} > "${pidFile.absolutePath}"
+                sleep 30 & wait
+                """.trimIndent()
+            )
+            setExecutable(true)
+            deleteOnExit()
+        }
+
+        // The window itself, spelled out: launch the server in the background exactly as runJavaCommand
+        // does, but never assign SERVER_PID — which is the state a TERM trap entered between those two
+        // commands sees. Only stopServer is extracted, so no other code path can fill SERVER_PID in.
+        val harness = File.createTempFile("spc-early-stop-", ".sh").apply { deleteOnExit() }
+        harness.writeText(
+            """
+            JAVA="${fakeServer.absolutePath}"
+            ${extractShellFunction("default_template.sh", "stopServer")}
+            "${'$'}JAVA" 0<&0 &
+            while [ ! -s "${pidFile.absolutePath}" ]; do sleep 0.05; done
+            stopServer
+            """.trimIndent()
+        )
+
+        // Console to a file, as in the sibling test: the JDK closes a pipe as the process exits, losing the
+        // very line this test asserts.
+        val console = File.createTempFile("spc-early-stop-console-", ".log").apply { deleteOnExit() }
+        val process = ProcessBuilder(bash.absolutePath, harness.absolutePath)
+            .redirectOutput(console).redirectErrorStream(true).start()
+        try {
+            val finished = process.waitFor(FIXTURE_BUDGET_MILLIS, TimeUnit.MILLISECONDS)
+            Assertions.assertTrue(
+                finished,
+                "the script must act on the stop rather than ignore it. Saw:\n${console.readText()}"
+            )
+            // 143 alone is not the point — the unfixed handler exits 143 too; CHILD-GOT-TERM is the defect.
+            Assertions.assertEquals(
+                143, process.exitValue(),
+                "a stopped script leaves with the conventional 128+15. Saw:\n${console.readText()}"
+            )
+            Assertions.assertTrue(
+                console.readText().contains("CHILD-GOT-TERM"),
+                "a stop that arrives before SERVER_PID is stored must still reach the server, not orphan it. " +
+                    "Saw:\n${console.readText()}"
+            )
+        } finally {
+            // The unfixed template leaves the server running with nobody left to stop it; never leave a stray.
+            pidFile.readText().trim().toLongOrNull()
+                ?.let { ProcessHandle.of(it).orElse(null) }
+                ?.destroyForcibly()
+            process.destroyForcibly()
+        }
+    }
+
+    /**
      * The fish template forwards a stop request to the server, keeps the server's console, and still returns the
      * server's own exit status: 143 after a stop, 42 when the server exits 42 by itself, and 7 from a server that exits
      * before its exit handler is registered, without waiting for good. A stop that arrives before the server starts ends
