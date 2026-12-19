@@ -6,7 +6,7 @@
 # It fails silently too: a misplaced option is either ignored by the JVM or handed to the application as an
 # argument. So this runs the real script, unmodified, in the production base image, with `s6-notifyoncheck`, `cd`,
 # `s6-setuidgid` and `java` replaced by stubs that pass control along, `java` printing the arguments it received one
-# per line. Run by hand or from CI, like init-spc-config-test.sh beside it.
+# per line. test.yml's docker job runs it beside init-spc-config-test.sh; so can you, by hand.
 #
 # Usage: docker/tests/svc-spc-run-test.sh
 # Exit:  0 = all assertions passed, 1 = one or more failed, 2 = cannot run (no Docker)
