@@ -90,4 +90,34 @@ internal class ManifestCandidatesTest {
             handler.manifestCandidates(modpack.absolutePath)
         )
     }
+
+    /**
+     * A directory that is not inside a launcher instance has no meaningful parent, so its parent's three instance
+     * manifests are not candidates; its own four still are, in the same order.
+     */
+    @Test
+    fun aDirectoryOutsideAnInstanceFolderOffersOnlyItsOwnManifests() {
+        val modpack = File("/packs/MyPack").absoluteFile
+        Assertions.assertEquals(
+            listOf(
+                File(modpack, "minecraftinstance.json"),
+                File(modpack, "manifest.json"),
+                File(modpack, "modrinth.index.json"),
+                File(modpack, "instance.json")
+            ),
+            parser.manifestCandidates(modpack.absolutePath, parentIsInstanceFolder = false)
+        )
+    }
+
+    /** A directory directly inside SPC's modpacks directory is an archive's extraction, so its parent is no instance. */
+    @Test
+    fun anExtractionIntoTheModpacksDirectoryOffersOnlyItsOwnManifests() {
+        val modpacks = File("/spc/home/modpacks").absoluteFile
+        val properties = mockk<ApiProperties>(relaxed = true)
+        io.mockk.every { properties.modpacksDirectory } returns modpacks
+        val extracting = ModpackManifestParser(properties, mockk<Utilities>(relaxed = true))
+
+        Assertions.assertEquals(4, extracting.manifestCandidates(File(modpacks, "upload").absolutePath).size)
+        Assertions.assertEquals(7, extracting.manifestCandidates(File(modpacks, "Instance/.minecraft").absolutePath).size)
+    }
 }

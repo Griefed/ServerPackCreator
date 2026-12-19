@@ -511,31 +511,13 @@ row in `API-BEHAVIOUR-CHANGES.md`.
 
 ## 2026-09-23 — from the modpack upload/check/storage pass
 
-### B41 — the web service's extracted modpacks share a parent, and `checkManifests` reads it
+### B41 — the extracted modpacks share a parent, and `checkManifests` read it: resolved 2026-12-19
 
-**What:** `ModpackManifestParser.manifestCandidates` consults three files in the modpack's **parent**
-directory — `instance.json`, `mmc-pack.json`, `instance.cfg` — because a MultiMC/Prism instance keeps
-them beside its `.minecraft` folder. The web service extracts every upload to
-`<modpacksDirectory>/<fileID>`, so that parent is `<modpacksDirectory>`, shared by every upload. Any of
-those three names landing there would be read by every later upload carrying no manifest of its own,
-silently overwriting its Minecraft version, modloader and loader version with another pack's.
-
-**Why it waited.** Latent, not live: nothing in the upload path writes a file with one of those names
-into `modpacksDirectory`. The landing copy is `<millis>-orig-<name>`, the committed archive is
-`<objectId>.zip`, the extraction is a directory, and the one route that could have produced an
-arbitrary name — the unsanitised upload filename — is now closed and never wrote outside the root
-anyway. Meanwhile both cheap fixes cost something real: refusing parent-directory manifests outright
-breaks MultiMC/Prism detection for the GUI and CLI users those three entries exist for, and a
-heuristic ("only look at the parent when the modpack directory is named `.minecraft`") is a guess with
-no evidence behind it.
-
-**Pick it up when** the web service gains a path that writes a user- or operator-named file into
-`modpacksDirectory`, or someone reports a modpack detected with another pack's Minecraft version. The
-shape that generalises is to make the **caller** state whether a parent lookup is meaningful:
-`checkManifests` cannot currently distinguish "this directory is an instance folder" from "this
-directory is one of many extraction targets", and that distinction is the fix. Note `manifestCandidates`
-is published API with an `API-BEHAVIOUR-CHANGES.md` row and the GUI keys a memo on it, so changing its
-shape is not free.
+Not only latent: a test planting `mmc-pack.json` in the modpacks directory showed a manifest-less archive taking its
+Minecraft version and modloader from it. `ModpackManifestParser.parentIsInstanceFolder` now answers whether a
+directory's parent can be a launcher instance (any directory but one directly inside the modpacks directory, into
+which every archive is extracted), the default `checkManifests` and `manifestCandidates` ask it, and overloads take the
+answer explicitly. MultiMC/Prism detection for a directory a user points at is unchanged.
 
 ### B42 — the web API's public surface is unauthenticated by policy, not by oversight
 

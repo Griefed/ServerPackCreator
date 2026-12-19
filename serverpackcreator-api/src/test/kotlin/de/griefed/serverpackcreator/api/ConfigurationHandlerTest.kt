@@ -6,6 +6,7 @@ import de.griefed.serverpackcreator.api.config.InclusionSpecification
 import de.griefed.serverpackcreator.api.config.PackConfig
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
 import java.nio.file.Paths
@@ -1118,5 +1119,37 @@ internal class ConfigurationHandlerTest {
             check.modpackErrors.contains(Translations.configuration_log_error_checkmodpackdir.toString()),
             "Modpack errors: ${check.modpackErrors}"
         )
+    }
+
+    /**
+     * Every archive is extracted into the same modpacks directory, so a launcher-instance manifest lying there belongs
+     * to no upload in particular, and an archive carrying no manifest of its own must not take its versions from it.
+     */
+    @Test
+    fun anArchiveTakesNoVersionsFromAManifestInTheSharedExtractionDirectory(@TempDir scratch: File) {
+        val tree = File(scratch, "tree")
+        File(tree, "mods").mkdirs()
+        File(tree, "config").mkdirs()
+        File(tree, "mods/example.jar").writeText("not a jar")
+        File(tree, "config/example.cfg").writeText("key=value")
+        val archive = File(scratch, "manifestless.zip")
+        net.lingala.zip4j.ZipFile(archive).use { zip ->
+            zip.addFolder(File(tree, "mods"))
+            zip.addFolder(File(tree, "config"))
+        }
+        val planted = File(apiProperties.modpacksDirectory, "mmc-pack.json")
+        check(!planted.exists()) { "precondition: $planted must not exist before the test" }
+        File("src/test/resources/testresources/multimc/fabric_mmc-pack.json").copyTo(planted)
+        try {
+            val packConfig = PackConfig()
+            packConfig.modpackDir = archive.absolutePath
+            configurationHandler.isZip(packConfig, de.griefed.serverpackcreator.api.config.ConfigCheck())
+
+            Assertions.assertNotEquals("1.18.1", packConfig.minecraftVersion, "read the shared directory's mmc-pack.json")
+            Assertions.assertNotEquals("Fabric", packConfig.modloader, "read the shared directory's mmc-pack.json")
+        } finally {
+            planted.delete()
+            File(apiProperties.modpacksDirectory, "manifestless").deleteRecursively()
+        }
     }
 }
