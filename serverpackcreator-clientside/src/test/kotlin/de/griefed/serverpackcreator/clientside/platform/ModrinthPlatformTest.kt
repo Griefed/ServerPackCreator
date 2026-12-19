@@ -208,4 +208,38 @@ internal class ModrinthPlatformTest {
 
         Assertions.assertNull(failing.searchCandidates("mysterylib_v9", "Fabric", "1.20.1"))
     }
+
+    /** The id and the facets reach Modrinth as data: characters that mean something in a query or in JSON cannot change the request. */
+    @Test
+    fun hostileCharactersInTheIdOrVersionStayData() {
+        val asked = mutableListOf<String>()
+        val searching = ModrinthPlatform(HttpFetcher { url, _ ->
+            asked += url
+            """{"hits":[]}"""
+        })
+
+        searching.searchCandidates("a b&facets=x\"]", "Fabric", "1.20\"]")
+
+        val raw = asked.single()
+        Assertions.assertTrue("query=a+b%26facets%3Dx%22%5D&" in raw, raw)
+        Assertions.assertEquals(1, Regex("[?&]facets=").findAll(raw).count(), raw)
+        val facets = java.net.URLDecoder.decode(raw.substringAfter("&facets=").substringBefore('&'), Charsets.UTF_8)
+        Assertions.assertEquals(
+            listOf(listOf("categories:fabric"), listOf("versions:1.20\"]"), listOf("project_type:mod")),
+            com.fasterxml.jackson.databind.ObjectMapper().readValue(facets, List::class.java)
+        )
+    }
+
+    /** A blank id has nothing to search for, so it is answered with nothing and costs no request. */
+    @Test
+    fun aBlankIdIsAnsweredWithNothingAndAsksNothing() {
+        val asked = mutableListOf<String>()
+        val searching = ModrinthPlatform(HttpFetcher { url, _ ->
+            asked += url
+            """{"hits":[{"slug":"popular"}]}"""
+        })
+
+        Assertions.assertEquals(emptyList<String>(), searching.searchCandidates("  ", "Fabric", "1.20.1"))
+        Assertions.assertEquals(emptyList<String>(), asked)
+    }
 }

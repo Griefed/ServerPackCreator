@@ -91,10 +91,14 @@ class ModrinthPlatform(
     /**
      * The slugs `/v2/search` ranks for [modId] among mods with [loader] builds for [minecraftVersion], or null when the
      * search fails: an unanswered search leaves the requirement unmapped, which is what it was before asking.
+     * A blank id has nothing to ask, so it is answered with nothing and costs no request.
      */
     override fun searchCandidates(modId: String, loader: String, minecraftVersion: String): List<String>? = try {
+        if (modId.isBlank()) return emptyList()
         val category = if (loader == "LegacyFabric") "legacy-fabric" else loader.lowercase()
-        val facets = """[["categories:$category"],["versions:$minecraftVersion"],["project_type:mod"]]"""
+        val facets = objectMapper.writeValueAsString(
+            listOf(listOf("categories:$category"), listOf("versions:$minecraftVersion"), listOf("project_type:mod"))
+        )
         val query = "query=${encoded(modId)}&facets=${encoded(facets)}&limit=$SEARCH_LIMIT"
         objectMapper.readTree(httpFetcher.get("$apiBase/search?$query", headers))
             .path("hits").mapNotNull { it.textOrNull("slug") }
