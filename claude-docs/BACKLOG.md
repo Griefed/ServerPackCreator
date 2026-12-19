@@ -187,30 +187,6 @@ as a failed build.
      moving the wrapper to 10.x in its own commit.
 - **Do not** keep both the plugin and the convention: two generators would write the same `Translations` object.
 
-## 2026-10-20 — from the documentation-policy pass
-
-Three dormant GUI features were kept alive as commented-out code — 21 blocks, 270 lines across three
-files — which the root `CLAUDE.md` has always forbidden and which the new documentation policy forbids
-again. The code is **deleted**; what it was and how to revive it is recorded here, per *the history is
-not lost, it moves to where it is looked up*. Recover any of it with
-`git log -S'<symbol>' -- <path>` on the commit that removed it.
-
-### B56 — the Java-executable path setting in `GlobalSettings`
-
-`serverpackcreator-app/.../gui/window/settings/GlobalSettings.kt` carried **4 blocks, 31 lines**: the
-`javaIcon`/`javaLabel`/`javaSetting`/`javaRevert`/`javaReset`/`javaChoose` row over
-`ScrollTextFileField` and `JavaChooser`, its layout rows, its validation (file exists, readable,
-executable → `settings_check_java`), and its clause in the dirty-check.
-
-**Why it waited:** `ApiProperties.javaPath` and `acquireJavaPath()` are live and still back the setting;
-only the GUI for overriding it is absent, and the server packs resolve Java through the start scripts'
-own `install_java` path at runtime, which is the mechanism that made the override less load-bearing than
-it looks. `JavaChooser` and the `settings_global_java_*` translation keys all still exist.
-
-**To pick it up cold:** decide whether this setting is global at all — the start-script templates track
-Mojang's per-Minecraft `requiredJavaVersion` (see `misc/Java-References.md`), so one global Java path can
-be wrong for a given pack, which is the reason to prefer the scripts' own resolution over an override.
-
 ## 2026-10-03 — from the AppImage portability pass
 
 ### B45 — bundle glibc so the AppImage runs on musl and non-FHS systems

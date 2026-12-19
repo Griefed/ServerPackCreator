@@ -664,8 +664,14 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         }
 
     /**
-     * Java installation used for installing the modloader server during server pack creation.
+     * The one global Java path. Nothing in ServerPackCreator reads it: generation takes Java per Minecraft version from
+     * [javaPath] with a version, which the start scripts' own Java resolution backs.
      */
+    @Deprecated(
+        "Nothing reads the global Java path; " +
+            "ServerPackCreator picks Java per Minecraft version with javaPath(javaVersion)."
+    )
+    @Suppress("DEPRECATION")
     var javaPath: String
         get() = javaConfig.javaPath
         set(value) {
@@ -1282,10 +1288,12 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         )
     }
 
-    /**
-     * Whether a viable path to a Java executable or binary has been configured for
-     * ServerPackCreator.
-     */
+    /** Whether the deprecated global [javaPath] names a working Java. */
+    @Deprecated(
+        "Checks the global Java path, which nothing reads; " +
+            "ServerPackCreator picks Java per Minecraft version with javaPath(javaVersion)."
+    )
+    @Suppress("DEPRECATION")
     fun javaAvailable() = javaConfig.javaAvailable()
 
     /**
@@ -1406,7 +1414,6 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         log.info("Set database path to:  $databaseUri")
         log.info("Home directory set to: $homeDirectory")
         log.info("Language set to:       ${language.displayLanguage} (${language.toTag()})")
-        log.info("Java path set to:      $javaPath")
         log.info("Set Tomcat base-directory to:       $tomcatBaseDirectory")
         log.info("Server packs directory set to:      $serverPacksDirectory")
         log.info("Set Tomcat logs-directory to:       $tomcatLogsDirectory")
