@@ -25,7 +25,9 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.nio.file.Files
 
 /**
  * Guards [ModpackManifestParser.manifestCandidates] — the list of files that define a modpack.
@@ -159,5 +161,36 @@ internal class ManifestCandidatesTest {
             ),
             parser.manifestCandidates("/", parentIsInstanceFolder = true)
         )
+    }
+
+    /**
+     * The rule is about the directory, not the spelling of its path: [ModpackManifestParser.parentIsInstanceFolder]
+     * compares canonical files, so a modpacks directory reached through a symlink is still recognised as the modpacks
+     * directory, and a pack directly inside it is an archive extraction rather than an instance folder.
+     */
+    @Test
+    fun aModpacksDirectoryReachedThroughASymlinkIsStillTheModpacksDirectory(@TempDir tmp: File) {
+        val real = File(tmp, "real").apply { mkdirs() }
+        val link = File(tmp, "link")
+        Files.createSymbolicLink(link.toPath(), real.toPath())
+        val properties = mockk<ApiProperties>(relaxed = true)
+        every { properties.modpacksDirectory } returns link
+        val viaLink = ModpackManifestParser(properties, mockk<Utilities>(relaxed = true))
+
+        Assertions.assertFalse(
+            viaLink.parentIsInstanceFolder(File(real, "pack").absolutePath),
+            "A symlinked modpacks directory must still be recognised as the modpacks directory."
+        )
+    }
+
+    /** Pins current behaviour: a destination that is the modpacks directory itself may have an instance parent. */
+    @Test
+    fun theModpacksDirectoryItselfHasAnInstanceParent(@TempDir tmp: File) {
+        val modpacks = File(tmp, "modpacks").apply { mkdirs() }
+        val properties = mockk<ApiProperties>(relaxed = true)
+        every { properties.modpacksDirectory } returns modpacks
+        val own = ModpackManifestParser(properties, mockk<Utilities>(relaxed = true))
+
+        Assertions.assertTrue(own.parentIsInstanceFolder(modpacks.absolutePath))
     }
 }

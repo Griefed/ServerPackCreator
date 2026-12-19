@@ -2,6 +2,7 @@ package de.griefed.serverpackcreator.api
 
 import Translations
 import com.electronwill.nightconfig.core.CommentedConfig
+import de.griefed.serverpackcreator.api.config.ConfigCheck
 import de.griefed.serverpackcreator.api.config.InclusionSpecification
 import de.griefed.serverpackcreator.api.config.PackConfig
 import org.junit.jupiter.api.Assertions
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
 import java.nio.file.Paths
+import net.lingala.zip4j.ZipFile
 
 internal class ConfigurationHandlerTest {
     private val apiProperties =
@@ -1124,6 +1126,7 @@ internal class ConfigurationHandlerTest {
     /**
      * Every archive is extracted into the same modpacks directory, so a launcher-instance manifest lying there belongs
      * to no upload in particular, and an archive carrying no manifest of its own must not take its versions from it.
+     * The forced check on the same directory shows the planted manifest is readable there.
      */
     @Test
     fun anArchiveTakesNoVersionsFromAManifestInTheSharedExtractionDirectory(@TempDir scratch: File) {
@@ -1133,7 +1136,7 @@ internal class ConfigurationHandlerTest {
         File(tree, "mods/example.jar").writeText("not a jar")
         File(tree, "config/example.cfg").writeText("key=value")
         val archive = File(scratch, "manifestless.zip")
-        net.lingala.zip4j.ZipFile(archive).use { zip ->
+        ZipFile(archive).use { zip ->
             zip.addFolder(File(tree, "mods"))
             zip.addFolder(File(tree, "config"))
         }
@@ -1143,10 +1146,20 @@ internal class ConfigurationHandlerTest {
         try {
             val packConfig = PackConfig()
             packConfig.modpackDir = archive.absolutePath
-            configurationHandler.isZip(packConfig, de.griefed.serverpackcreator.api.config.ConfigCheck())
+            configurationHandler.isZip(packConfig, ConfigCheck())
 
-            Assertions.assertNotEquals("1.18.1", packConfig.minecraftVersion, "read the shared directory's mmc-pack.json")
-            Assertions.assertNotEquals("Fabric", packConfig.modloader, "read the shared directory's mmc-pack.json")
+            Assertions.assertEquals("", packConfig.minecraftVersion, "read the shared directory's mmc-pack.json")
+            Assertions.assertEquals("", packConfig.modloader, "read the shared directory's mmc-pack.json")
+
+            val control = PackConfig()
+            configurationHandler.checkManifests(
+                File(apiProperties.modpacksDirectory, "manifestless").absolutePath,
+                control,
+                ConfigCheck(),
+                true
+            )
+            Assertions.assertEquals("1.18.1", control.minecraftVersion, "the planted manifest is not readable at that place")
+            Assertions.assertEquals("Fabric", control.modloader, "the planted manifest is not readable at that place")
         } finally {
             planted.delete()
             File(apiProperties.modpacksDirectory, "manifestless").deleteRecursively()
