@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.clientside
 import de.griefed.serverpackcreator.api.ApiWrapper
 import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -338,5 +339,49 @@ internal class LearnedMappingStagingTest {
 
         Assertions.assertEquals(listOf("mysterylib_v9"), searchedFor, "searched once, for the first candidate")
         Assertions.assertEquals(1, fetched.count { it == "Decoy-1.0.0.jar" }, "probes: $fetched")
+    }
+
+    /**
+     * The search was faceted by the exact version being booted, so a fruitless search recorded at exactly that
+     * version means exactly this search already failed and must not be paid for again.
+     */
+    @Test
+    fun aRecordedFruitlessSearchAtTheVersionBeingBootedIsNotRepeated(@TempDir workDir: File) {
+        val learned = LearnedModIds()
+        learned.recordFruitlessSearch("Modrinth", "mysterylib_v9", "Fabric", fabricRelease)
+        searchHits = listOf("decoy-slug")
+
+        verifier(workDir, learned).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(emptyList<String>(), searchedFor, "the memo must hit for the version being booted")
+    }
+
+    /**
+     * The memo is keyed by plain strings: recording under the line's string stands for a search made at another
+     * version than the one booted, and only a version-keyed lookup ignores it — the searches are different searches.
+     */
+    @Test
+    fun aFruitlessSearchAtAnotherVersionOfTheSameLineDoesNotSuppressThisOne(@TempDir workDir: File) {
+        val line = BootCandidateSelector.minecraftLine(fabricRelease)
+        Assumptions.assumeTrue(line != fabricRelease, "the newest release is its own line; nothing to tell apart")
+        val learned = LearnedModIds()
+        learned.recordFruitlessSearch("Modrinth", "mysterylib_v9", "Fabric", line)
+        searchHits = listOf("decoy-slug")
+
+        verifier(workDir, learned).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(listOf("mysterylib_v9"), searchedFor, "a fruitless search at another version must not suppress this one")
+    }
+
+    /** The memo key trims and lowercases the id like the mapping key does, so casing and padding share one entry. */
+    @Test
+    fun anIdDifferingOnlyInCaseAndSpacesSharesOneMemoEntry() {
+        val learned = LearnedModIds()
+        learned.recordFruitlessSearch("Modrinth", " MysteryLib_V9 ", "Fabric", "1.21.1")
+
+        Assertions.assertTrue(
+            learned.searchWasFruitless("Modrinth", "mysterylib_v9", "Fabric", "1.21.1"),
+            "the memo key normalizes the id"
+        )
     }
 }

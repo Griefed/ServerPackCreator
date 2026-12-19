@@ -76,24 +76,24 @@ class LearnedModIds(
      */
     private val byPlatform = ConcurrentHashMap<String, ConcurrentHashMap<String, CopyOnWriteArrayList<String>>>()
 
-    /** Searches that offered no jar declaring their id, as `platform|id|loader|line`. Kept for this process only. */
+    /** Searches that offered no jar declaring their id, as `platform|id|loader|version`. Kept for this process only. */
     private val fruitlessSearches = ConcurrentHashMap.newKeySet<String>()
 
     /**
-     * Record that searching [platform] for [modId] among [loader] builds of the Minecraft [minecraftLine] found no
+     * Record that searching [platform] for [modId] among [loader] builds of Minecraft [minecraftVersion] found no
      * jar declaring it, so later candidates in this process do not pay for the same search. Not persisted, because a
      * project published later may answer it.
      */
-    fun recordFruitlessSearch(platform: String, modId: String, loader: String, minecraftLine: String) {
-        fruitlessSearches.add(searchKey(platform, modId, loader, minecraftLine))
+    fun recordFruitlessSearch(platform: String, modId: String, loader: String, minecraftVersion: String) {
+        fruitlessSearches.add(searchKey(platform, modId, loader, minecraftVersion))
     }
 
     /** Whether that search already found nothing in this process. */
-    fun searchWasFruitless(platform: String, modId: String, loader: String, minecraftLine: String): Boolean =
-        searchKey(platform, modId, loader, minecraftLine) in fruitlessSearches
+    fun searchWasFruitless(platform: String, modId: String, loader: String, minecraftVersion: String): Boolean =
+        searchKey(platform, modId, loader, minecraftVersion) in fruitlessSearches
 
-    private fun searchKey(platform: String, modId: String, loader: String, minecraftLine: String) =
-        "$platform|${modId.trim().lowercase()}|$loader|$minecraftLine"
+    private fun searchKey(platform: String, modId: String, loader: String, minecraftVersion: String) =
+        "$platform|${modId.trim().lowercase()}|$loader|$minecraftVersion"
 
     /**
      * Record that [platform] serves every id in [ids] at [ref], as proved by a jar staged from it.
