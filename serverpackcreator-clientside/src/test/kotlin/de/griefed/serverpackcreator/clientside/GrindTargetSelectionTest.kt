@@ -282,6 +282,23 @@ internal class GrindTargetSelectionTest {
         )
     }
 
+    /** A loader name is the platform's text, so a line break or an escape in it cannot split or colour the reason. */
+    @Test
+    fun aPublishedLoaderNameCannotBreakTheReasonOverSeveralLines() {
+        val files = listOf(
+            ModFile(
+                "plugin-1.21.1.jar", setOf("Paper\n## forged", "\u001B[31mBukkit"), setOf("1.21.1"), "https://cdn/p", null,
+                emptyList()
+            )
+        )
+        val selection = BootCandidateSelector.selectGrindTargets(files, MinecraftLinePolicy(), anythingBoots)
+
+        Assertions.assertEquals(
+            listOf(SkippedLine("1.21", "published only for [31mBukkit and Paper ## forged, which no grind boots")),
+            selection.skipped
+        )
+    }
+
     /** An untagged file could be any loader, so its line names every loader it was offered to. */
     @Test
     fun anUntaggedLineNamesEveryLoaderItWasOfferedTo() {

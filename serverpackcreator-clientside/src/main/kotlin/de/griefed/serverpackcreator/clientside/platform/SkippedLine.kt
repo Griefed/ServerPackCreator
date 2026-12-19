@@ -28,4 +28,18 @@ data class SkippedLine(
     val minecraftLine: String,
     /** Why nothing could be booted on it. */
     val reason: String
-)
+) {
+    companion object {
+        private val CONTROL = Regex("\\p{Cntrl}")
+        private val WHITESPACE = Regex("\\s+")
+
+        /**
+         * A skipped line whose texts are one printable line each: whitespace runs, line breaks included, become one
+         * space, and other control characters are dropped.
+         */
+        fun of(minecraftLine: String, reason: String) = SkippedLine(singleLine(minecraftLine), singleLine(reason))
+
+        private fun singleLine(text: String): String =
+            text.replace(WHITESPACE, " ").replace(CONTROL, "").trim()
+    }
+}

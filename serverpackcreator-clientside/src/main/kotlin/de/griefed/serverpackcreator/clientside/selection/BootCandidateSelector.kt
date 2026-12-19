@@ -198,7 +198,7 @@ object BootCandidateSelector {
             if (target != null) {
                 targets.add(target)
             } else {
-                skipped.add(SkippedLine(line, whyNothingBoots(within)))
+                skipped.add(SkippedLine.of(line, whyNothingBoots(within)))
             }
         }
         return GrindSelection(targets, skipped)
