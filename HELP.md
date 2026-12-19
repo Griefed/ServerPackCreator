@@ -1309,7 +1309,7 @@ map $request_method $spc_read_key {
     HEAD    $binary_remote_addr;
     default "";
 }
-# 10 MB holds about 160,000 addresses.
+# 10 MB holds 80,000 to 160,000 addresses, depending on the platform.
 limit_req_zone $spc_read_key zone=spc_reads:10m rate=10r/s;
 
 server {
@@ -1441,8 +1441,9 @@ scan keeps one processor core busy, and `MaxScanTime` counts wall-clock time, so
 slow each other down. On one core, with the full signature database, a scan read about 0.6 MiB per second, and two
 scans at once each took twice as long as one alone: two 205 MiB packs scanned together both passed the ten minutes and
 were refused as not scannable, although clean, and a 464 MiB pack passed them even alone. On a host with few cores, set
-`max-concurrent-scans` to about the number of cores the clamav container may use, and expect a pack above roughly
-`600 s × 0.6 MiB/s × cores per scan` to be refused. `claude-docs/SCAN-CAPACITY.md`, in
+`max-concurrent-scans` to about the number of cores the clamav container may use. At that rate a pack above roughly
+360 MiB (`600 s × 0.6 MiB/s`) is refused even with a core to itself, and one above roughly 180 MiB when two scans share
+a core. `claude-docs/SCAN-CAPACITY.md`, in
 ServerPackCreator's repository, describes how to measure a host and choose the value from it.
 
 **Behind a reverse proxy, the proxy has to accept large uploads, and wait while ServerPackCreator takes one in.** nginx

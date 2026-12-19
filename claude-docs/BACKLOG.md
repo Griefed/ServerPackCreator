@@ -354,6 +354,9 @@ total and links`; what was decided and what shipped follow under **Decided by Gr
 **Decided by Griefed, 2026-12-14:** every list route is paged with a cap of 100, and `/all` keeps its name but is paged
 too, never deprecated and never cut silently.
 `breaking(web): every list route answers one page of at most 100 rows, with its total and links`.
+- **Superseded 2026-12-19 by B69's paging by key:** `page` is now a 400, `after` carries the cursor a `next` link names,
+  and `Link` names `first` and `next` only. The contract, D4's "past the last page" answer and the large-`page` cost
+  below describe the page-number design that commit shipped; `serverpackcreator-app/CLAUDE.md` states the current one.
 - **The contract** (`Paging`):
   - `page` counts from 0; `size` holds 1 to 100 and is 100 when absent.
   - Anything else is answered 400 before a query runs: 0, negative, malformed or over 100.
@@ -398,7 +401,8 @@ too, never deprecated and never cut silently.
   reads its page through an index instead of sorting the collection`. Each route's filter and order is a
   `@CompoundIndex` on its entity, created at startup by `DeclaredIndexCreator`. `ListOrderIndexTest` and `ListIndexIT`
   pin it. A large `page` still skips that many index entries, which B42b's paging accepts.
-- **Not done, not required by this change:** the nginx example for rate-limiting `GET` requests.
+- **The nginx example for rate-limiting `GET` requests** is in HELP.md: `docs: HELP.md shows how to limit read requests in
+  nginx`.
 
 #### B42c — retention
 
@@ -515,7 +519,7 @@ uploads: `feat(web): a ban or the blacklist refuses every API request from its a
       `WebserviceConfig`, every properties copy, both compose files and the s6 mapping, with `init-spc-config-test.sh`
       Case 7b run against the local base image.
 
-## 2026-09-11 — from the UNVERIFIABLE pass
+## 2026-10-16 — from the slashed-`-Pversion` fix
 
 ### B48 — move `buildSrc/` to a `build-logic` included build
 
