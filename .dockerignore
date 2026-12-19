@@ -22,20 +22,22 @@
 .gradle/
 media/
 
-# Editor state, and the GitHub workflows -- which nothing in the build reads.
+# Editor state, and what of `.github/` nothing in the build reads.
 #
-# `.forgejo/` and `.github/scripts/` are deliberately NOT here: `buildSrc/build.gradle.kts` declares
-# `.forgejo/actions/resolve-version/action.yml` as an input of `:buildSrc:test`, and
-# `serverpackcreator-clientside/build.gradle.kts` declares `.github/scripts/clientside-verification.js`
-# as an input of `:serverpackcreator-clientside:test`, whose `ClientsideReportRendererTest` reads it.
-# Excluding either fails the image build outright with "Input file does not exist".
-# `misc/dockerignore-inputs-check.py` (run by test.yml) checks every declared `inputs.file(` against
-# this file, so a new exclusion that hides one fails CI before it fails an image build.
+# `.forgejo/`, `.github/scripts/`, `.github/workflows/` and the one run configuration are deliberately NOT here:
+# `buildSrc/build.gradle.kts` declares `.forgejo/actions/resolve-version/action.yml`, the workflows directory and
+# `.run/Debug Fat Jar.run.xml` as inputs of `:buildSrc:test`, and `serverpackcreator-clientside/build.gradle.kts`
+# declares `.github/scripts/clientside-verification.js` as an input of `:serverpackcreator-clientside:test`, whose
+# `ClientsideReportRendererTest` reads it. Excluding any of them fails the image build outright with "Input file does
+# not exist". `misc/dockerignore-inputs-check.py` (run by test.yml) checks every path an `inputs.file`, `inputs.files`
+# or `inputs.dir` names against this file, so a new exclusion that hides one fails CI before it fails an image build.
 .idea/
 .run/
+!.run/Debug Fat Jar.run.xml
 .vscode/
 .github/*
 !.github/scripts/
+!.github/workflows/
 .DS_Store
 
 # Has its own context and its own .dockerignore. `docker/Dockerfile` never touches the website,

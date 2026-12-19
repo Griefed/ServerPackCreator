@@ -100,6 +100,38 @@ class DeclaredInputs(unittest.TestCase):
             self.assertEqual([], findings)
             self.assertEqual([(":serverpackcreator-app:test", "docker/docker-compose.yml")], exempt)
 
+    def test_inputs_named_by_files_and_dir_are_found_too(self):
+        # `inputs.files(...)` takes several paths across lines and `inputs.dir(...)` a directory; both are inputs the
+        # image build needs, and Gradle refuses to run a task whose declared directory is missing.
+        with tempfile.TemporaryDirectory() as name:
+            tmp = Path(name)
+            self.write_repo(tmp, "")
+            (tmp / "buildSrc" / "build.gradle.kts").write_text(textwrap.dedent("""\
+                tasks.test {
+                    inputs.files(
+                        "../gradle/libs.versions.toml", "../.run/Debug Fat Jar.run.xml",
+                        "../docker/Dockerfile"
+                    ).withPropertyName("javaReferences")
+                    inputs.dir("../.github/workflows").withPropertyName("githubWorkflows")
+                }
+                """))
+            self.assertEqual(
+                [(":buildSrc:test", ".github/workflows"),
+                 (":buildSrc:test", ".run/Debug Fat Jar.run.xml"),
+                 (":buildSrc:test", "docker/Dockerfile"),
+                 (":buildSrc:test", "gradle/libs.versions.toml"),
+                 (":serverpackcreator-app:test", "docker/docker-compose.yml")],
+                sorted(module.declared_inputs(tmp)))
+
+    def test_an_excluded_directory_input_is_a_finding(self):
+        with tempfile.TemporaryDirectory() as name:
+            tmp = Path(name)
+            self.write_repo(tmp, ".github/*\n!.github/scripts/\n")
+            (tmp / "buildSrc" / "build.gradle.kts").write_text(
+                'tasks.test {\n    inputs.dir("../.github/workflows")\n}\n')
+            findings, _ = module.check(tmp)
+            self.assertEqual([(":buildSrc:test", ".github/workflows")], findings)
+
 
 if __name__ == "__main__":
     unittest.main()
