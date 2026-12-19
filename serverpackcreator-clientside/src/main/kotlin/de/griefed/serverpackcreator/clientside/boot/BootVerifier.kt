@@ -642,7 +642,7 @@ class BootVerifier(
      * Reached only when the linked projects did not answer, since a search returns other people's mods whose names
      * merely resemble the id. That is why a hit is never staged on its name, only on what its jar declares. A search
      * that found nothing is recorded in [learnedModIds] and not repeated for this loader and Minecraft version.
-     * A search that could not be made is not recorded.
+     * A search that could not be made, or offered a hit that could not be read, is not recorded.
      */
     private fun askSearchHits(
         modId: String,
@@ -656,10 +656,11 @@ class BootVerifier(
             return false
         }
         val hits = platform.searchCandidates(modId, loader, minecraftVersion)?.asSequence()?.take(MAX_SEARCH_PROBES) ?: return false
-        val found = probeFor(modId, hits, loader, minecraftVersion, modsDir, excluded, probed) {
+        var unread = false
+        val found = probeFor(modId, hits, loader, minecraftVersion, modsDir, excluded, probed, onUnread = { unread = true }) {
             "'$modId' maps to no project by name or link, but ${it.slug}, a search hit, declares it. Staging it."
         }
-        if (!found) {
+        if (!found && !unread) {
             learnedModIds.recordFruitlessSearch(platform.name, modId, loader, minecraftVersion)
         }
         return found
@@ -677,6 +678,7 @@ class BootVerifier(
         modsDir: File,
         excluded: Set<String>,
         probed: MutableSet<String>,
+        onUnread: () -> Unit = {},
         found: (ProjectFiles) -> String
     ): Boolean {
         val wanted = modId.trim().lowercase()
@@ -688,11 +690,19 @@ class BootVerifier(
             if (!probed.add(ref)) {
                 continue
             }
-            val project = platform.resolveDependency(ref, minecraftVersion) ?: continue
+            val project = platform.resolveDependency(ref, minecraftVersion)
+            if (project == null) {
+                onUnread()
+                continue
+            }
             val candidate = BootCandidateSelector.pickDependencyFile(
                 project.withoutExcluded(excluded).files, loader, minecraftVersion
             ) ?: continue
-            val jar = httpDownloader.download(candidate, probeDir) ?: continue
+            val jar = httpDownloader.download(candidate, probeDir)
+            if (jar == null) {
+                onUnread()
+                continue
+            }
             val ids = identityIn(scanStagedJar(jar, loader, minecraftVersion))
             jar.delete()
             learnedModIds.learn(platform.name, ref, ids)

@@ -396,4 +396,16 @@ internal class LearnedMappingStagingTest {
 
         Assertions.assertEquals(listOf("mysterylib_v9", "mysterylib_v9"), searchedFor, "asked once per candidate")
     }
+
+    /** A hit that could not even be read is no answer either, so the search stays unremembered and the next candidate asks again. */
+    @Test
+    fun aHitThatCouldNotBeReadLeavesTheSearchUnremembered(@TempDir workDir: File) {
+        val learned = LearnedModIds()
+        searchHits = listOf("vanished-slug")
+
+        verifier(File(workDir, "first"), learned).prepareBootPack(learner, "Fabric")
+        verifier(File(workDir, "second"), learned).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(listOf("mysterylib_v9", "mysterylib_v9"), searchedFor, "asked once per candidate")
+    }
 }
