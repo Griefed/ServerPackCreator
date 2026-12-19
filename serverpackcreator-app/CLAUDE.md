@@ -102,7 +102,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   appends `--spring.config.location=` with eight locations, `overrides.properties` **last** (later
   locations win). The s6 script `init-spc-config/run` composes `SPC_DATABASE_*` into that file, under `spring.mongodb.uri`; it is
   pinned by `docker/tests/init-spc-config-test.sh`, which runs the real script in the production base
-  image. See `claude-docs/DOCKER-MONGO-INVESTIGATION.md`.
+  image. `svc-spc/run`, which starts the JVM, passes `SPC_JVM_OPTIONS` before `-jar`, split into words and never
+  globbed, and is pinned the same way by `docker/tests/svc-spc-run-test.sh`. See `claude-docs/DOCKER-MONGO-INVESTIGATION.md`.
 - **LANDMINE — Spring Boot reads `overrides.properties` as ISO-8859-1 and expands `\` escapes**
   (`OriginTrackedPropertiesLoader`), so a value the s6 script copies in from the environment arrives altered
   unless it is plain ASCII without `\`: a UTF-8 `ß` becomes `Ã` + U+009F, and `\t` becomes a TAB. That is why

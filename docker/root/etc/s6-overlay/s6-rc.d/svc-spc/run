@@ -1,9 +1,14 @@
 #!/usr/bin/with-contenv bash
 
+# Extra options for the application's JVM, such as a debugger agent: split on whitespace and never globbed, so
+# `address=*:5005` arrives as written. They go before -jar, where the JVM reads options.
+read -r -a jvm_options <<< "${SPC_JVM_OPTIONS:-}"
+
 exec \
     s6-notifyoncheck -d -n 300 -w 1000 -c "nc -z localhost 8080"    \
     cd /app/serverpackcreator s6-setuidgid abc java                 \
         --enable-native-access=ALL-UNNAMED                          \
+        "${jvm_options[@]}"                                         \
         -jar                                                        \
         -Djava.io.tmpdir="/app/serverpackcreator/temp"              \
         /app/serverpackcreator/serverpackcreator.jar                \

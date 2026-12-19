@@ -149,8 +149,14 @@ services:
       SPC_SERVERPACK_ZIP_EXCLUDE: minecraft_server.MINECRAFT_VERSION.jar,server.jar,libraries/net/minecraft/server/MINECRAFT_VERSION/server-MINECRAFT_VERSION.jar
       SPC_SERVERPACK_ZIP_EXCLUDE_ENABLED: true
       SPC_LOG_LEVEL: DEBUG
+      # Extra JVM options, empty unless given. To attach IntelliJ to the application inside the image:
+      #   SPC_JVM_OPTIONS='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005' \
+      #     docker compose -f docker/docker-compose-dev.yml --profile app up --build
+      # then a "Remote JVM Debug" configuration on 127.0.0.1:5005.
+      SPC_JVM_OPTIONS: ${SPC_JVM_OPTIONS:-}
     ports:
       - "127.0.0.1:8080:8080"
+      - "127.0.0.1:5005:5005"
     volumes:
       - modpacks:/app/serverpackcreator/modpacks
       - server-packs:/app/serverpackcreator/server-packs
