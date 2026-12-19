@@ -68,11 +68,11 @@ class StatsController @Autowired constructor(
     @GetMapping("/downloads/modpackspaginated", produces = ["application/json"])
     @ResponseBody
     fun modPackDownloadsPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<AmountPerDate>> {
-        val downloads = downloadStatsService.modPackDownloadHistory(historyPage(request, page, size))
+        val downloads = downloadStatsService.modPackDownloadHistory(historyPage(request, after, size))
         return Paging.answer(downloads, downloadStatsService.perDay(downloads.content.map { it.downloadedAt }), request)
     }
 
@@ -89,11 +89,11 @@ class StatsController @Autowired constructor(
     @GetMapping("/downloads/serverpackspaginated", produces = ["application/json"])
     @ResponseBody
     fun serverPackDownloadsPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<AmountPerDate>> {
-        val downloads = downloadStatsService.serverPackDownloadHistory(historyPage(request, page, size))
+        val downloads = downloadStatsService.serverPackDownloadHistory(historyPage(request, after, size))
         return Paging.answer(downloads, downloadStatsService.perDay(downloads.content.map { it.downloadedAt }), request)
     }
 
@@ -101,64 +101,64 @@ class StatsController @Autowired constructor(
     @GetMapping("/downloads/modpacks/history")
     @ResponseBody
     fun modPackDownloadHistory(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ModPackDownload>> =
-        Paging.answer(downloadStatsService.modPackDownloadHistory(historyPage(request, page, size)), request)
+        Paging.answer(downloadStatsService.modPackDownloadHistory(historyPage(request, after, size)), request)
 
     /** The pages of [modPackDownloadHistory], under the name the paginated route always had. */
     @GetMapping("/downloads/modpacks/historypaginated", produces = ["application/json"])
     @ResponseBody
     fun modPackDownloadHistoryPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
-    ): ResponseEntity<List<ModPackDownload>> = modPackDownloadHistory(page, size, request)
+    ): ResponseEntity<List<ModPackDownload>> = modPackDownloadHistory(after, size, request)
 
     /** One page of every recorded server-pack download, newest first. */
     @GetMapping("/downloads/serverpacks/history")
     @ResponseBody
     fun serverPackDownloadHistory(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ServerPackDownload>> =
-        Paging.answer(downloadStatsService.serverPackDownloadHistory(historyPage(request, page, size)), request)
+        Paging.answer(downloadStatsService.serverPackDownloadHistory(historyPage(request, after, size)), request)
 
     /** The pages of [serverPackDownloadHistory], under the name the paginated route always had. */
     @GetMapping("/downloads/serverpacks/historypaginated")
     @ResponseBody
     fun serverPackDownloadHistoryPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
-    ): ResponseEntity<List<ServerPackDownload>> = serverPackDownloadHistory(page, size, request)
+    ): ResponseEntity<List<ServerPackDownload>> = serverPackDownloadHistory(after, size, request)
 
     /** One page of one modpack's recorded downloads. */
     @GetMapping("/downloads/modpacks/{modPackID}")
     @ResponseBody
     fun allDownloadsForModPack(
         @PathVariable modPackID: String,
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ModPackDownload>> =
-        Paging.answer(downloadStatsService.modPackDownloadHistory(modPackID, historyPage(request, page, size)), request)
+        Paging.answer(downloadStatsService.modPackDownloadHistory(modPackID, historyPage(request, after, size)), request)
 
     /** One page of one server pack's recorded downloads. A separate route from the modpack one on purpose — the two paths must not collide. */
     @GetMapping("/downloads/serverpacks/{serverPackID}")
     @ResponseBody
     fun allDownloadsForServerPack(
         @PathVariable serverPackID: String,
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ServerPackDownload>> =
-        Paging.answer(downloadStatsService.serverPackDownloadHistory(serverPackID, historyPage(request, page, size)), request)
+        Paging.answer(downloadStatsService.serverPackDownloadHistory(serverPackID, historyPage(request, after, size)), request)
 
-    private fun historyPage(request: HttpServletRequest, page: Int, size: Int) =
-        Paging.request(request, page, size, DownloadStatsService.HISTORY_ORDER)
+    private fun historyPage(request: HttpServletRequest, after: String?, size: Int) =
+        Paging.request(request, after, size, DownloadStatsService.HISTORY_ORDER)
 
     /** Free, total and SPC-occupied space per relevant directory. */
     @GetMapping("/disk")

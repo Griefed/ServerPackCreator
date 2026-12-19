@@ -37,51 +37,51 @@ class EventController @Autowired constructor(private val eventService: EventServ
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
     fun getEvents(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<QueueEvent>> =
-        Paging.answer(eventService.loadPage(Paging.request(request, page, size, EventService.ORDER)), request)
+        Paging.answer(eventService.loadPage(Paging.request(request, after, size, EventService.ORDER)), request)
 
     /** The pages of [getEvents], under the name the paginated route always had. */
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllEventsPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
-    ): ResponseEntity<List<QueueEvent>> = getEvents(page, size, request)
+    ): ResponseEntity<List<QueueEvent>> = getEvents(after, size, request)
 
     /** One page of one modpack's events: the history of a single upload. */
     @GetMapping("/modpack/{id:[0-9a-zA-Z]+}", produces = ["application/json"])
     @ResponseBody
     fun getModPackEvents(
         @PathVariable id: String,
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<QueueEvent>> =
-        Paging.answer(eventService.loadPageByModPackId(id, Paging.request(request, page, size, EventService.ORDER)), request)
+        Paging.answer(eventService.loadPageByModPackId(id, Paging.request(request, after, size, EventService.ORDER)), request)
 
     /** One page of one server pack's events. */
     @GetMapping("/serverpack/{id:[0-9a-zA-Z]+}", produces = ["application/json"])
     @ResponseBody
     fun getServerPackEvents(
         @PathVariable id: String,
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<QueueEvent>> =
-        Paging.answer(eventService.loadPageByServerPackId(id, Paging.request(request, page, size, EventService.ORDER)), request)
+        Paging.answer(eventService.loadPageByServerPackId(id, Paging.request(request, after, size, EventService.ORDER)), request)
 
     /** One page of the events that reported a given status, for finding what failed. */
     @GetMapping("/status/{status:[A-Z]+}", produces = ["application/json"])
     @ResponseBody
     fun getStatusEvents(
         @PathVariable status: ModPackStatus,
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<QueueEvent>> =
-        Paging.answer(eventService.loadPageByStatus(status, Paging.request(request, page, size, EventService.ORDER)), request)
+        Paging.answer(eventService.loadPageByStatus(status, Paging.request(request, after, size, EventService.ORDER)), request)
 }

@@ -1,5 +1,6 @@
 package de.griefed.serverpackcreator.app.web.serverpack
 
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
@@ -12,7 +13,6 @@ import io.mockk.verify
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.springframework.data.domain.Pageable
 import org.springframework.http.ContentDisposition
 import org.springframework.http.ResponseEntity
 import org.springframework.test.web.servlet.MockMvc
@@ -256,7 +256,7 @@ internal class ServerPackControllerTest {
      */
     @Test
     fun everyServerPackListRouteIsPaged() {
-        val asked = mutableListOf<Pageable>()
+        val asked = mutableListOf<Scroll>()
         every { serverPackService.getServerPackPage(capture(asked)) } answers { pageOf(firstArg(), 250) { serverPack("serverpack$it") } }
 
         for (path in listOf("/api/v2/serverpacks/all", "/api/v2/serverpacks/allpaginated")) {

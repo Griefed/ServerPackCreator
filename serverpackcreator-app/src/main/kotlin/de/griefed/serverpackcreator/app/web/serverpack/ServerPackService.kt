@@ -19,12 +19,13 @@
  */
 package de.griefed.serverpackcreator.app.web.serverpack
 
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.storage.SavedFile
 import de.griefed.serverpackcreator.app.web.storage.StorageSystem
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.MongoOperations
@@ -173,8 +174,9 @@ class ServerPackService @Autowired constructor(
         return serverPackRepository.findById(id)
     }
 
-    /** One page of the server packs. */
-    fun getServerPackPage(page: Pageable): Page<ServerPack> = serverPackRepository.findAll(page)
+    /** One window of the server packs, as [scroll] names it. */
+    fun getServerPackPage(scroll: Scroll): Rows<ServerPack> =
+        Paging.read(mongoOperations, ServerPack::class.java, null, scroll)
 
     /** The order server packs are listed in. */
     companion object {

@@ -90,7 +90,7 @@ internal class PerDayTest {
         )
 
         for (counted in listOf(
-            DownloadStatsService(mockk(), mockk(), mockk(), mockk()).perDay(listOf(noon, fivePast)),
+            DownloadStatsService(mockk(), mockk(), mockk(), mockk(), mockk()).perDay(listOf(noon, fivePast)),
             CreationStatsService(mockk<ServerPackService>(), modpackService).getModpackTimeStamps()
         )) {
             assertEquals(listOf(2), counted.map { it.creations }, "two moments of one day: $counted")

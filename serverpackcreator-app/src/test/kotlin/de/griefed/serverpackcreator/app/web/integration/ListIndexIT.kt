@@ -19,7 +19,8 @@
  */
 package de.griefed.serverpackcreator.app.web.integration
 
-import com.mongodb.ExplainVerbosity
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.app.web.WebService
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
@@ -40,15 +41,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.data.domain.ScrollPosition
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.MongoTemplate
-import org.springframework.data.mongodb.core.convert.QueryMapper
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 
 /**
- * MongoDB reads a page of every list route through the index its entity declares, never sorting the collection: the
- * plan it picks for the route's filter and order, a page in, scans the index and has no `SORT` stage. Each collection
+ * MongoDB reads a window of every list route through the index its entity declares, never sorting the collection: the
+ * plan it picks for the route's filter, order and cursor, a window in, scans the index and has no `SORT` stage. Each collection
  * holds rows the filter excludes, so the planner has a reason to prefer the filter's own index.
  */
 @ExtendWith(EmbeddedMongoAvailable::class)
@@ -83,29 +84,34 @@ internal class ListIndexIT {
         mongoTemplate.remove(Query(Criteria.where("minecraftVersion").`is`(MARK)), RunConfiguration::class.java)
     }
 
-    /** Every stage of [plan] that names one, nested plans included. */
-    private fun stagesOf(plan: Any?): List<Document> = when (plan) {
-        is Document -> listOfNotNull(plan.takeIf { it.containsKey("stage") }) + plan.values.flatMap { stagesOf(it) }
-        is List<*> -> plan.flatMap { stagesOf(it) }
-        else -> emptyList()
-    }
-
-    /** Asserts that the second page of [type] in [order], filtered by [criteria], is read through the index [name]. */
+    /**
+     * Asserts that the window after the first of [type] in [order], filtered by [criteria], is read through the index
+     * [name] without sorting: the server's own profile of the query [Paging.read] sends after a cursor, since that query's
+     * keyset filter is what the planner chooses an index for.
+     */
     private fun assertReadThrough(name: String, type: Class<*>, order: Sort, criteria: Criteria? = null) {
-        val entity = mongoTemplate.converter.mappingContext.getRequiredPersistentEntity(type)
-        val mapper = QueryMapper(mongoTemplate.converter)
-        val query = (criteria?.let { Query(it) } ?: Query()).with(order)
-        val filter = mapper.getMappedObject(query.queryObject, entity)
-        val explained = mongoTemplate.getCollection(mongoTemplate.getCollectionName(type))
-            .find(filter)
-            .sort(mapper.getMappedSort(query.sortObject, entity))
-            .skip(100)
-            .limit(100)
-            .explain(ExplainVerbosity.QUERY_PLANNER)
-        val stages = stagesOf(explained.get("queryPlanner", Document::class.java)["winningPlan"])
-        val label = "${type.simpleName} $filter: ${stages.map { it["stage"] to it["indexName"] }}"
-        assertTrue(stages.none { it["stage"] == "SORT" }, "sorted in memory, $label")
-        assertTrue(stages.any { it["stage"] == "IXSCAN" && it["indexName"] == name }, "not read through '$name', $label")
+        val database = mongoTemplate.db
+        val collection = mongoTemplate.getCollectionName(type)
+        val first = Paging.read(mongoTemplate, type, criteria, Scroll(ScrollPosition.keyset(), 2, order))
+        val after = checkNotNull(first.next) { "${type.simpleName} has no second window to profile" }
+        database.runCommand(Document("profile", 2))
+        try {
+            Paging.read(mongoTemplate, type, criteria, Scroll(after, 2, order))
+        } finally {
+            database.runCommand(Document("profile", 0))
+        }
+        val profiled = checkNotNull(
+            database.getCollection("system.profile")
+                .find(Document("ns", "${database.name}.$collection").append("op", "query"))
+                .sort(Document("ts", -1)).first()
+        ) { "no query on $collection was profiled" }
+        val keys = checkNotNull(mongoTemplate.getCollection(collection).listIndexes().firstOrNull { it["name"] == name }) {
+            "$collection has no index '$name'"
+        }.get("key", Document::class.java)
+        val pattern = keys.entries.joinToString(", ", "IXSCAN { ", " }") { (field, direction) -> "$field: $direction" }
+        val label = "${type.simpleName} ${profiled["command"]}: ${profiled["planSummary"]}"
+        assertTrue(profiled["hasSortStage"] != true, "sorted in memory, $label")
+        assertTrue(profiled["planSummary"].toString().contains(pattern), "not read through '$name' ($pattern), $label")
     }
 
     @Test

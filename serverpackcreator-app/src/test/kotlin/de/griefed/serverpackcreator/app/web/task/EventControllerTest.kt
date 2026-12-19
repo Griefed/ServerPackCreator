@@ -1,12 +1,12 @@
 package de.griefed.serverpackcreator.app.web.task
 
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import de.griefed.serverpackcreator.app.web.pageOf
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
-import org.springframework.data.domain.Pageable
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers
@@ -48,7 +48,7 @@ internal class EventControllerTest {
     /** Every event list route, filtered or not, answers one page at a time, newest first, and never reads its events whole. */
     @Test
     fun everyEventListRouteIsPaged() {
-        val asked = mutableListOf<Pageable>()
+        val asked = mutableListOf<Scroll>()
         every { eventService.loadPage(capture(asked)) } answers { pageOf(firstArg(), 250) { queueEvent("m$it", ModPackStatus.QUEUED) } }
         every { eventService.loadPageByModPackId("modpack1", capture(asked)) } answers
                 { pageOf(secondArg(), 250) { queueEvent("modpack1", ModPackStatus.QUEUED) } }

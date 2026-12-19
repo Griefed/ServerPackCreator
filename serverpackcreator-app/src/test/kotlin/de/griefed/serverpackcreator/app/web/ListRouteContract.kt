@@ -19,42 +19,56 @@
  */
 package de.griefed.serverpackcreator.app.web
 
-import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.PageImpl
-import org.springframework.data.domain.PageRequest
-import org.springframework.data.domain.Pageable
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.springframework.data.domain.ScrollPosition
 import org.springframework.data.domain.Sort
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers
+import java.util.Date
 
 /**
- * The promise every list route makes, checked through MockMvc against a strict service double that records each page it
- * is asked for and answers 250 rows in all: the default page, a requested page and size reaching the query in the
- * route's [order], the collection's total and its next page, and a 400 before any query for a page or size out of range
- * or malformed.
+ * The promise every list route makes, checked through MockMvc against a strict service double that records each window
+ * it is asked for and answers 250 rows in all: the first window by default, the list's total, a query-only link to the
+ * next window whose cursor reaches the query as the keys it named, in the route's [order], and a 400 before any query for
+ * a size out of range or malformed, a page number, a cursor that is not one, or a parameter given twice.
  */
-internal fun MockMvc.assertListRoute(path: String, asked: List<Pageable>, order: Sort) {
-    perform(MockMvcRequestBuilders.get(path))
+internal fun MockMvc.assertListRoute(path: String, asked: List<Scroll>, order: Sort) {
+    val first = perform(MockMvcRequestBuilders.get(path))
         .andExpect(MockMvcResultMatchers.status().isOk)
         .andExpect(MockMvcResultMatchers.header().string("X-Total-Count", "250"))
-        .andExpect(MockMvcResultMatchers.header().string("Link", containsString("<$path?page=1&size=100>; rel=\"next\"")))
-    assertEquals(PageRequest.of(0, 100, order), asked.last(), "the default page of $path")
+        .andReturn().response.getHeader("Link").orEmpty()
+    assertEquals(Scroll(ScrollPosition.keyset(), 100, order), asked.last(), "the first window of $path")
+    assertTrue(first.startsWith("<?size=100>; rel=\"first\""), "the first link of $path: $first")
+    val next = checkNotNull(Regex("<(\\?after=[^&>]+&size=100)>; rel=\"next\"").find(first)) { "the next link of $path: $first" }
+        .groupValues[1]
 
-    perform(MockMvcRequestBuilders.get("$path?page=2&size=10")).andExpect(MockMvcResultMatchers.status().isOk)
-    assertEquals(PageRequest.of(2, 10, order), asked.last(), "a requested page of $path")
+    perform(MockMvcRequestBuilders.get("$path${next.replace("size=100", "size=10")}"))
+        .andExpect(MockMvcResultMatchers.status().isOk)
+    assertEquals(Scroll(ScrollPosition.forward(lastKeys(order)), 10, order), asked.last(), "the window after a cursor of $path")
 
     val queried = asked.size
-    for (refused in listOf("size=0", "size=-1", "size=101", "size=abc", "page=-1", "page=x")) {
+    for (refused in listOf(
+        "size=0", "size=-1", "size=101", "size=abc", "page=0", "after=not-a-cursor", "after=", "size=5&size=6",
+        "${next.removePrefix("?")}&${next.removePrefix("?")}"
+    )) {
         perform(MockMvcRequestBuilders.get("$path?$refused")).andExpect(MockMvcResultMatchers.status().isBadRequest)
     }
-    assertEquals(queried, asked.size, "a refused page of $path reached the query")
+    assertEquals(queried, asked.size, "a refused window of $path reached the query")
 }
 
-/** A page of [total] rows as a database answers [pageable]: only as many rows as are left, each made by [row]. */
-internal fun <T : Any> pageOf(pageable: Pageable, total: Long, row: (Int) -> T): Page<T> {
-    val count = (total - pageable.offset).coerceIn(0, pageable.pageSize.toLong()).toInt()
-    return PageImpl(List(count) { index -> row(pageable.offset.toInt() + index) }, pageable, total)
+/**
+ * A window of [total] rows as a database answers [scroll]: as many rows as fit, each made by [row], and the keys of
+ * [lastKeys] as the next window's start while rows remain past the first window.
+ */
+internal fun <T : Any> pageOf(scroll: Scroll, total: Long, row: (Int) -> T): Rows<T> {
+    val count = minOf(total, scroll.size.toLong()).toInt()
+    val next = if (total > scroll.size && scroll.position.isInitial) ScrollPosition.forward(lastKeys(scroll.sort)) else null
+    return Rows(List(count) { index -> row(index) }, total, scroll, next)
+}
+
+/** The sort keys of a window's last row as the double names them: its string for the id, a moment for every date. */
+private fun lastKeys(order: Sort): Map<String, Any> = order.associate { sorted ->
+    sorted.property to if (sorted.property == "id") "6b268e0682d7bb68b99ca470" else Date(1_765_000_000_000)
 }

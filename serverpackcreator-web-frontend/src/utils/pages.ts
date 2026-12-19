@@ -1,63 +1,54 @@
 import type { AxiosInstance } from 'axios'
 
-/** The most rows the server answers a list route with, and so the size every page is asked for. */
+/** The most rows the server answers a list route with, and so the size the first window is asked for. */
 export const PAGE_SIZE = 100
 
-/** How many pages a walk without a total takes before it gives up, rather than loop on a list that never ends. */
-export const MAX_PAGES_WITHOUT_TOTAL = 1000
-
-/** How many pages in a row that each hold exactly the rows of the page before end a walk. */
-const REPEATED_PAGES = 2
-
 /**
- * Every row of the list route [path] on [api], asked for one page of [PAGE_SIZE] rows at a time, since the server
- * answers no more at once. The walk ends at a short page, once the pages cover the total the server names in
- * `X-Total-Count`, or at [REPEATED_PAGES] pages in a row that each hold exactly the rows of the page before, which is a
- * server that ignores the page. A correct server repeats a page only when the rows ahead of it grow by exactly one page
- * between two requests, as a burst of new rows does, so only two such bursts back to back end its walk early. A page
- * holding a row without an id is never a repeat.
+ * Every row of the list route [path] on [api]. It asks for the first window of [PAGE_SIZE] rows, then follows each
+ * answer's `rel="next"` link until an answer has none. The server pages by key, so a row added or deleted during the
+ * walk moves no other row: none is read twice or missed, and a row added during the walk is read on the next load.
  *
- * Without a readable total, a full page goes on to the next one, and an answer longer than a page, the whole list from a
- * server that ignores the page, ends the walk. Such a walk fails past [MAX_PAGES_WITHOUT_TOTAL] pages rather than answer
- * part of the list.
- *
- * A row that a newer one pushed onto the next page while the pages were walked is kept once, by its id. A row deleted
- * from the pages already read moves one row of the next page onto them, and the walk misses that row until the next
- * load.
+ * The links are query-only, so their parameters are asked of the same [path]. An answer without any link is the whole
+ * list, unless it holds fewer rows than its `X-Total-Count`, which means a proxy stripped the links and the walk fails
+ * rather than answer part of the list. So does a next link that is not query-only, or one already followed.
  */
-export async function everyPage<T extends { id?: unknown }>(api: AxiosInstance, path: string): Promise<T[]> {
+export async function everyPage<T>(api: AxiosInstance, path: string): Promise<T[]> {
   const rows: T[] = []
-  const seen = new Set<unknown>()
-  let idsOfPageBefore = new Set<unknown>()
-  let repeatedPages = 0
-  for (let page = 0; ; page++) {
-    const response = await api.get(path, { params: { page, size: PAGE_SIZE } })
+  const followed = new Set<string>()
+  let params: Record<string, string | number> = { size: PAGE_SIZE }
+  for (;;) {
+    const response = await api.get(path, { params })
     const batch: T[] = Array.isArray(response.data) ? response.data : []
-    for (const row of batch) {
-      if (row.id === undefined || !seen.has(row.id)) {
-        seen.add(row.id)
-        rows.push(row)
+    rows.push(...batch)
+    const header = response.headers?.link
+    const next = typeof header === 'string' ? nextOf(header) : undefined
+    if (next === undefined) {
+      const total = totalOf(response.headers?.['x-total-count'])
+      if (typeof header !== 'string' && total !== undefined && rows.length < total) {
+        throw new Error(`${path} named ${total} rows but no link to the rest, so not all of it was read.`)
       }
-    }
-    const ids = new Set(batch.map(row => row.id))
-    const repeatsPageBefore = ids.size === idsOfPageBefore.size &&
-      batch.every(row => row.id !== undefined && idsOfPageBefore.has(row.id))
-    repeatedPages = repeatsPageBefore ? repeatedPages + 1 : 0
-    idsOfPageBefore = ids
-    if (batch.length < PAGE_SIZE || repeatedPages >= REPEATED_PAGES) {
       return rows
     }
-    const total = totalOf(response.headers?.['x-total-count'])
-    if (total !== undefined) {
-      if (page + 1 >= Math.ceil(total / PAGE_SIZE)) {
-        return rows
-      }
-    } else if (batch.length > PAGE_SIZE) {
-      return rows
-    } else if (page + 1 >= MAX_PAGES_WITHOUT_TOTAL) {
-      throw new Error(`${path} named no total and ran past ${MAX_PAGES_WITHOUT_TOTAL} pages, so not all of it was read.`)
+    if (!next.startsWith('?')) {
+      throw new Error(`${path} linked its next rows at ${next}, which is not query-only.`)
+    }
+    if (followed.has(next)) {
+      throw new Error(`${path} repeated its next link ${next}, so the walk would not end.`)
+    }
+    followed.add(next)
+    params = Object.fromEntries(new URLSearchParams(next.slice(1)))
+  }
+}
+
+/** The target of the `rel="next"` link in an RFC 8288 `Link` header, or `undefined` when it names none. */
+function nextOf(header: string): string | undefined {
+  for (const link of header.split(',')) {
+    const match = /^\s*<([^>]*)>\s*;\s*rel="?next"?\s*$/.exec(link)
+    if (match) {
+      return match[1]
     }
   }
+  return undefined
 }
 
 /** The total an `X-Total-Count` header names, or `undefined` when it names none: absent, empty or not a whole number. */

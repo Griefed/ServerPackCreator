@@ -20,161 +20,178 @@
 package de.griefed.serverpackcreator.app.web
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.springframework.data.domain.PageImpl
-import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.ScrollPosition
 import org.springframework.data.domain.Sort
 import org.springframework.http.HttpStatus
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.web.server.ResponseStatusException
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.util.Base64
+import java.util.Date
 
 /**
- * How every list route pages: what it accepts, what it refuses with 400 before a query runs, and how it describes a page,
- * a bare list with the collection's total and relative links to its neighbours.
+ * How every list route pages: what it accepts, what it refuses with 400 before a query runs, and how it describes a
+ * window, a bare list with the list's total and query-only links to the first and the next window.
  */
 class PagingTest {
     private val order = Sort.by(Sort.Direction.DESC, "dateCreated").and(Sort.by(Sort.Direction.DESC, "id"))
+    private val lastRow = mapOf<String, Any>("dateCreated" to Date(1_765_000_000_123), "id" to "6b268e0682d7bb68b99ca470")
 
-    private fun request(query: String) = MockHttpServletRequest("GET", "/api/v2/modpacks/all").apply { queryString = query }
+    /** A request for [query], its parameters parsed as the container parses them. */
+    private fun request(query: String) = MockHttpServletRequest("GET", "/api/v2/modpacks/all").apply {
+        queryString = query
+        query.split('&').filter { it.isNotEmpty() }.forEach { parameter ->
+            val name = runCatching { URLDecoder.decode(parameter.substringBefore('='), StandardCharsets.UTF_8) }
+                .getOrDefault(parameter.substringBefore('='))
+            addParameter(name, parameter.substringAfter('=', ""))
+        }
+    }
 
     private fun links(header: String?): Map<String, String> =
         header.orEmpty().split(", ").filter { it.isNotBlank() }.associate { link ->
-            val target = link.substringAfter('<').substringBefore('>')
-            link.substringAfter("rel=\"").substringBefore('"') to target
+            link.substringAfter("rel=\"").substringBefore('"') to link.substringAfter('<').substringBefore('>')
         }
 
+    private fun refusal(query: String, after: String? = null, size: Int = 100): ResponseStatusException =
+        assertThrows<ResponseStatusException>(query) { Paging.request(request(query), after, size, order) }
+            .also { assertEquals(HttpStatus.BAD_REQUEST, it.statusCode, query) }
+
     @Test
-    fun aPageFromNoneTo100RowsIsAccepted() {
-        assertEquals(PageRequest.of(0, 100, order), Paging.request(request(""), 0, 100, order))
-        assertEquals(PageRequest.of(3, 1, order), Paging.request(request(""), 3, 1, order))
-        assertEquals(PageRequest.of(0, 37, order), Paging.request(request(""), 0, 37, order))
+    fun aRequestWithoutACursorAsksForTheFirstWindowOfItsSize() {
+        assertEquals(Scroll(ScrollPosition.keyset(), 100, order), Paging.request(request(""), null, 100, order))
+        assertEquals(Scroll(ScrollPosition.keyset(), 1, order), Paging.request(request("size=1"), null, 1, order))
     }
 
     @Test
-    fun aSizeOutside1To100OrANegativePageIsRefusedWith400() {
-        for ((page, size) in listOf(0 to 0, 0 to -1, 0 to 101, 0 to Int.MAX_VALUE, -1 to 10, Int.MIN_VALUE to 100)) {
-            val refused = assertThrows<ResponseStatusException>("page $page, size $size") { Paging.request(request(""), page, size, order) }
-            assertEquals(HttpStatus.BAD_REQUEST, refused.statusCode, "page $page, size $size")
-            assertTrue(refused.reason.orEmpty().contains(if (page < 0) "page" else "size"), refused.reason)
+    fun aSizeOutside1To100IsRefusedWith400() {
+        for (size in listOf(0, -1, 101, Int.MAX_VALUE, Int.MIN_VALUE)) {
+            assertTrue(refusal("size=$size", size = size).reason.orEmpty().contains("1 to 100"), "size $size")
         }
-        assertTrue(
-            assertThrows<ResponseStatusException> { Paging.request(request(""), 0, 101, order) }.reason.orEmpty().contains("1 to 100")
-        )
     }
 
-    /** A middle page names the total and all four neighbours, keeps the caller's other parameters, and stays relative. */
+    /** A page number belongs to a scheme the lists no longer use, so it is refused rather than silently ignored. */
     @Test
-    fun aMiddlePageNamesTheTotalAndEveryNeighbour() {
-        val page = PageImpl(List(100) { "row$it" }, PageRequest.of(1, 100, order), 250)
+    fun aPageNumberIsRefusedWith400() {
+        for (query in listOf("page=0", "page=3&size=10", "%70age=1")) {
+            assertTrue(refusal(query).reason.orEmpty().contains("page is not accepted"), query)
+        }
+    }
 
-        val answer = Paging.answer(page, request("page=1&size=100&mark=x"))
+    /** A cursor or size given more than once, however its name was encoded, is ambiguous, so it is refused with 400. */
+    @Test
+    fun aCursorOrSizeGivenTwiceIsRefusedWith400() {
+        val cursor = Paging.Cursor.encode(lastRow)
+        for ((name, query) in listOf("size" to "size=1&%73ize=2", "after" to "after=$cursor&after=$cursor")) {
+            assertTrue(refusal(query, after = cursor).reason.orEmpty().contains("$name must be given once"), query)
+        }
+    }
 
-        assertEquals(page.content, answer.body)
-        assertEquals("250", answer.headers.getFirst("X-Total-Count"))
+    /** The window after a cursor starts past the keys it names, typed as they were stored. */
+    @Test
+    fun aCursorReachesTheQueryAsTheKeysItNamed() {
+        val cursor = Paging.Cursor.encode(lastRow)
+
+        val scroll = Paging.request(request("after=$cursor&size=10"), cursor, 10, order)
+
+        assertEquals(Scroll(ScrollPosition.forward(lastRow), 10, order), scroll)
+    }
+
+    /** A cursor that does not decode, holds a key of no known type, or names keys other than the list's sort is refused. */
+    @Test
+    fun aCursorThisListDidNotNameIsRefusedWith400() {
+        val encoder = Base64.getUrlEncoder().withoutPadding()
+        fun raw(text: String) = encoder.encodeToString(text.toByteArray(StandardCharsets.UTF_8))
+        for (cursor in listOf(
+            "", "not-a-cursor", "%%%", raw("dateCreated=${raw("x1")}\nid=${raw("s6b268e0682d7bb68b99ca470")}"),
+            raw("dateCreated=${raw("dnope")}\nid=${raw("s6b268e0682d7bb68b99ca470")}"),
+            Paging.Cursor.encode(mapOf("timestamp" to Date(0), "id" to "6b268e0682d7bb68b99ca471")),
+            Paging.Cursor.encode(mapOf("id" to "6b268e0682d7bb68b99ca471"))
+        )) {
+            assertTrue(refusal("after=$cursor", after = cursor).reason.orEmpty().contains("after is not a cursor"), cursor)
+        }
+    }
+
+    /** A window with rows past it names the total and links the first window and the next, both query-only. */
+    @Test
+    fun aWindowWithMoreRowsLinksTheFirstAndTheNextWindow() {
+        val scroll = Scroll(ScrollPosition.keyset(), 10, order)
+
+        val answer = Paging.answer(Rows(List(10) { it }, 35, scroll, ScrollPosition.forward(lastRow)), request("size=10&mark=x"))
+
+        assertEquals(HttpStatus.OK, answer.statusCode)
+        assertEquals(List(10) { it }, answer.body)
+        assertEquals("35", answer.headers.getFirst("X-Total-Count"))
         val links = links(answer.headers.getFirst("Link"))
-        assertEquals(
-            mapOf(
-                "first" to "/api/v2/modpacks/all?page=0&size=100&mark=x",
-                "prev" to "/api/v2/modpacks/all?page=0&size=100&mark=x",
-                "next" to "/api/v2/modpacks/all?page=2&size=100&mark=x",
-                "last" to "/api/v2/modpacks/all?page=2&size=100&mark=x"
-            ),
-            links
-        )
+        assertEquals("?size=10&mark=x", links["first"])
+        assertEquals("?after=${Paging.Cursor.encode(lastRow)}&size=10&mark=x", links["next"])
     }
 
+    /** The last window links only the first: there is no next, and a walk ends where the link does. */
     @Test
-    fun theFirstAndTheLastPageNameOnlyTheNeighboursTheyHave() {
-        val first = links(Paging.answer(PageImpl(List(10) { it }, PageRequest.of(0, 10, order), 25), request("size=10")).headers.getFirst("Link"))
-        assertEquals(setOf("first", "next", "last"), first.keys)
-        assertEquals("/api/v2/modpacks/all?page=1&size=10", first["next"])
+    fun theLastWindowLinksOnlyTheFirst() {
+        val answer = Paging.answer(Rows(List(5) { it }, 5, Scroll(ScrollPosition.keyset(), 10, order), null), request(""))
 
-        val last = links(Paging.answer(PageImpl(List(5) { it }, PageRequest.of(2, 10, order), 25), request("page=2&size=10")).headers.getFirst("Link"))
-        assertEquals(setOf("first", "prev", "last"), last.keys)
-        assertEquals("/api/v2/modpacks/all?page=1&size=10", last["prev"])
+        assertEquals(setOf("first"), links(answer.headers.getFirst("Link")).keys)
+        assertEquals("5", answer.headers.getFirst("X-Total-Count"))
     }
 
-    /** A collection that fits one page reads as it always did: the same list, now with its total. */
+    /** An empty list is one empty window with a total of none. */
     @Test
-    fun aSmallCollectionIsOnePageThatIsBothFirstAndLast() {
-        val answer = Paging.answer(PageImpl(listOf("a", "b"), PageRequest.of(0, 100, order), 2), request(""))
-
-        assertEquals(listOf("a", "b"), answer.body)
-        assertEquals("2", answer.headers.getFirst("X-Total-Count"))
-        assertEquals(setOf("first", "last"), links(answer.headers.getFirst("Link")).keys)
-    }
-
-    /** Rows made from a page, such as its downloads counted per day, carry that page's total and links. */
-    @Test
-    fun rowsMadeFromAPageCarryItsTotalAndLinks() {
-        val downloads = PageImpl(List(50) { it }, PageRequest.of(2, 100, order), 250)
-
-        val answer = Paging.answer(downloads, listOf("3 on one day"), request("page=2"))
-
-        assertEquals(listOf("3 on one day"), answer.body)
-        assertEquals("250", answer.headers.getFirst("X-Total-Count"))
-        assertEquals(setOf("first", "prev", "last"), links(answer.headers.getFirst("Link")).keys)
-    }
-
-    @Test
-    fun anEmptyCollectionHasATotalOfNoneAndOnePage() {
-        val answer = Paging.answer(PageImpl(emptyList<String>(), PageRequest.of(0, 100, order), 0), request(""))
+    fun anEmptyListIsOneEmptyWindow() {
+        val answer = Paging.answer(Rows(emptyList<String>(), 0, Scroll(ScrollPosition.keyset(), 100, order), null), request(""))
 
         assertEquals(emptyList<String>(), answer.body)
         assertEquals("0", answer.headers.getFirst("X-Total-Count"))
-        assertEquals("/api/v2/modpacks/all?page=0&size=100", links(answer.headers.getFirst("Link"))["last"])
-        assertNull(links(answer.headers.getFirst("Link"))["next"])
+        assertEquals(mapOf("first" to "?size=100"), links(answer.headers.getFirst("Link")))
     }
 
-    /** A page or size given more than once, however its name was encoded, is ambiguous, so it is refused with 400. */
+    /** Rows made from a window, such as its downloads counted per day, carry the window's total and links. */
     @Test
-    fun aPageOrSizeGivenTwiceIsRefusedWith400() {
-        for (name in listOf("page", "size")) {
-            val twice = request("").apply { addParameter(name, "1", "2") }
+    fun rowsMadeFromAWindowCarryItsTotalAndLinks() {
+        val rows = Rows(List(10) { it }, 25, Scroll(ScrollPosition.keyset(), 10, order), ScrollPosition.forward(lastRow))
 
-            val refused = assertThrows<ResponseStatusException>(name) { Paging.request(twice, 1, 10, order) }
+        val answer = Paging.answer(rows, listOf("made"), request("size=10"))
 
-            assertEquals(HttpStatus.BAD_REQUEST, refused.statusCode, name)
-            assertTrue(refused.reason.orEmpty().contains("$name must be given once"), refused.reason)
-        }
+        assertEquals(listOf("made"), answer.body)
+        assertEquals("25", answer.headers.getFirst("X-Total-Count"))
+        assertTrue(links(answer.headers.getFirst("Link")).getValue("next").startsWith("?after="))
     }
 
-    /** A page past the last holds no rows, and its previous page is the last one, from where the caller can walk back. */
+    /** A link names its cursor and size once, whichever way the request spelled their names, and keeps every other parameter. */
     @Test
-    fun aPagePastTheLastHoldsNoRowsAndLinksBackToTheLastPage() {
-        val answer = Paging.answer(PageImpl(emptyList<String>(), PageRequest.of(5, 10, order), 25), request("page=5&size=10"))
+    fun aLinkNeverRepeatsACursorOrSizeHoweverItWasEncoded() {
+        val rows = Rows(List(10) { it }, 35, Scroll(ScrollPosition.keyset(), 10, order), ScrollPosition.forward(lastRow))
 
-        assertEquals(HttpStatus.OK, answer.statusCode)
-        assertEquals(emptyList<String>(), answer.body)
-        val links = links(answer.headers.getFirst("Link"))
-        assertEquals(setOf("first", "prev", "last"), links.keys)
-        assertEquals("/api/v2/modpacks/all?page=2&size=10", links["prev"])
+        val next = links(Paging.answer(rows, request("%61fter=old&mark=x&%73ize=10&odd=%zz")).headers.getFirst("Link"))["next"]
+
+        assertEquals("?after=${Paging.Cursor.encode(lastRow)}&size=10&mark=x&odd=%zz", next)
     }
 
-    /** A link names its page and size once, whichever way the request spelled their names. */
+    /**
+     * The links are query-only, so they resolve against whatever URL the caller asked, the servlet context path or a
+     * proxy's prefix included, and never name a path the server only believes it serves.
+     */
     @Test
-    fun aLinkNeverRepeatsAPageOrSizeHoweverItWasEncoded() {
-        val answer = Paging.answer(
-            PageImpl(List(10) { it }, PageRequest.of(1, 10, order), 35),
-            request("%70age=1&mark=x&%73ize=10&odd=%zz")
-        )
+    fun aLinkNamesNoPath() {
+        val throughAContextPath = MockHttpServletRequest("GET", "/spc/api/v2/modpacks/all").apply { contextPath = "/spc" }
+        val rows = Rows(List(10) { it }, 25, Scroll(ScrollPosition.keyset(), 10, order), ScrollPosition.forward(lastRow))
 
-        assertEquals("/api/v2/modpacks/all?page=2&size=10&mark=x&odd=%zz", links(answer.headers.getFirst("Link"))["next"])
+        val header = Paging.answer(rows, throughAContextPath).headers.getFirst("Link").orEmpty()
+
+        assertFalse(header.contains("/"), header)
+        assertTrue(links(header).values.all { it.startsWith("?") }, header)
     }
 
-    /** The links name the path the request came through, the servlet context path included. */
+    /** A cursor survives its own round trip with every key type a list sorts by, so the next window starts where this ended. */
     @Test
-    fun aLinkKeepsTheContextPathTheRequestCameThrough() {
-        val throughAContextPath = MockHttpServletRequest("GET", "/spc/api/v2/modpacks/all").apply {
-            contextPath = "/spc"
-            queryString = "page=0"
-        }
+    fun aCursorDecodesToTheKeysItWasMadeFrom() {
+        val keys = mapOf<String, Any>("downloadedAt" to Date(42), "id" to "6b268e0682d7bb68b99ca470", "name" to "a=b\nc")
 
-        val links = links(Paging.answer(PageImpl(List(10) { it }, PageRequest.of(0, 10, order), 25), throughAContextPath).headers.getFirst("Link"))
-
-        assertEquals("/spc/api/v2/modpacks/all?page=1&size=10", links["next"])
+        assertEquals(keys, Paging.Cursor.decode(Paging.Cursor.encode(keys), keys.keys))
     }
 }

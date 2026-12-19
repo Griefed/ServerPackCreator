@@ -1,158 +1,103 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AxiosInstance } from 'axios'
-import { everyPage, MAX_PAGES_WITHOUT_TOTAL, PAGE_SIZE } from '@/utils/pages'
+import { everyPage, PAGE_SIZE } from '@/utils/pages'
 
-/** An API whose list route holds [total] rows and answers one page as the server does, with the total in a header. */
-function apiWith(total: number, rowAt: (index: number) => { id: string } = index => ({ id: 'row' + index })) {
-  const get = vi.fn((_path: string, config?: { params?: { page?: number, size?: number } }) => {
-    const page = config?.params?.page ?? 0
-    const size = config?.params?.size ?? PAGE_SIZE
-    const rows = Array.from({ length: Math.max(0, Math.min(size, total - page * size)) }, (_, i) => rowAt(page * size + i))
-    return Promise.resolve({ data: rows, headers: { 'x-total-count': String(total) } })
+type Params = Record<string, string | number>
+
+/**
+ * An API whose list route holds [total] rows and answers as the server does: one window of up to `size` rows after the
+ * `after` cursor, the total in a header, and query-only links to the first window and, while rows remain, the next.
+ */
+function apiWith(total: number) {
+  const get = vi.fn((_path: string, config?: { params?: Params }) => {
+    const size = Number(config?.params?.size ?? PAGE_SIZE)
+    const start = config?.params?.after === undefined ? 0 : Number(String(config.params.after).replace('cursor', '')) + 1
+    const rows = Array.from({ length: Math.max(0, Math.min(size, total - start)) }, (_, i) => ({ id: 'row' + (start + i) }))
+    const last = start + rows.length - 1
+    const links = [`<?size=${size}>; rel="first"`]
+    if (last + 1 < total) {
+      links.push(`<?after=cursor${last}&size=${size}>; rel="next"`)
+    }
+    return Promise.resolve({ data: rows, headers: { 'x-total-count': String(total), link: links.join(', ') } })
   })
   return { api: { get } as unknown as AxiosInstance, get }
 }
 
+/** An API that answers every request with [answer]'s rows and headers. */
+function apiAnswering(...answers: { data: unknown, headers: Record<string, string> }[]) {
+  const get = vi.fn()
+  answers.forEach(answer => get.mockResolvedValueOnce(answer))
+  return { api: { get } as unknown as AxiosInstance, get }
+}
+
+const rows = (count: number, from = 0) => Array.from({ length: count }, (_, i) => ({ id: 'row' + (from + i) }))
+
 describe('everyPage', () => {
-  it('asks for one page of 100 rows at a time until it has the total', async () => {
+  it('asks for the first window of 100 rows, then follows each next link until there is none', async () => {
     const { api, get } = apiWith(250)
 
-    const rows = await everyPage(api, 'all')
+    const read = await everyPage<{ id: string }>(api, 'all')
 
-    expect(rows).toHaveLength(250)
-    expect(get.mock.calls.map(([, config]) => config?.params)).toEqual([
-      { page: 0, size: 100 }, { page: 1, size: 100 }, { page: 2, size: 100 }
+    expect(read.map(row => row.id)).toEqual(rows(250).map(row => row.id))
+    expect(get.mock.calls.map(([path, config]) => [path, config?.params])).toEqual([
+      ['all', { size: 100 }],
+      ['all', { after: 'cursor99', size: '100' }],
+      ['all', { after: 'cursor199', size: '100' }]
     ])
   })
 
-  it('stops at a short page, and asks once for a collection that fits one page', async () => {
-    const { api, get } = apiWith(37)
+  it('asks once for a list that fits one window, and once for an empty list', async () => {
+    const small = apiWith(37)
+    expect(await everyPage(small.api, 'all')).toHaveLength(37)
+    expect(small.get).toHaveBeenCalledTimes(1)
 
-    expect(await everyPage(api, 'all')).toHaveLength(37)
-    expect(get).toHaveBeenCalledTimes(1)
+    const empty = apiWith(0)
+    expect(await everyPage(empty.api, 'all')).toEqual([])
+    expect(empty.get).toHaveBeenCalledTimes(1)
   })
 
-  it('takes a response without a total as the whole list, as a server before paging answered', async () => {
-    const get = vi.fn(() => Promise.resolve({ data: Array.from({ length: 150 }, (_, i) => ({ id: 'row' + i })), headers: {} }))
+  it('passes on every parameter the next link names, and asks the same path', async () => {
+    const { api, get } = apiAnswering(
+      { data: rows(100), headers: { link: '<?size=100>; rel="first", <?after=abc-_&size=100&mark=x%20y>; rel="next"' } },
+      { data: rows(5, 100), headers: { link: '<?size=100&mark=x%20y>; rel="first"' } }
+    )
 
-    const rows = await everyPage({ get } as unknown as AxiosInstance, 'all')
-
-    expect(rows).toHaveLength(150)
-    expect(get).toHaveBeenCalledTimes(1)
+    expect(await everyPage(api, 'events/modpack/42')).toHaveLength(105)
+    expect(get.mock.calls[1]).toEqual(['events/modpack/42', { params: { after: 'abc-_', size: '100', mark: 'x y' } }])
   })
 
-  /** A server that pages as it should but whose total does not reach the page, stripped by a proxy say. */
-  function pagingWithoutTotal(total: number, header?: string) {
-    const get = vi.fn((_path: string, config?: { params?: { page?: number, size?: number } }) => {
-      const page = config?.params?.page ?? 0
-      const rows = Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, total - page * PAGE_SIZE)) }, (_, i) => ({ id: 'row' + (page * PAGE_SIZE + i) }))
-      return Promise.resolve({ data: rows, headers: header === undefined ? {} : { 'x-total-count': header } })
-    })
-    return { api: { get } as unknown as AxiosInstance, get }
-  }
+  it('takes an answer without links and within its total as the whole list', async () => {
+    const withTotal = apiAnswering({ data: rows(37), headers: { 'x-total-count': '37' } })
+    expect(await everyPage(withTotal.api, 'all')).toHaveLength(37)
 
-  it('walks on without a total until a page comes back short', async () => {
-    const { api, get } = pagingWithoutTotal(250)
-
-    expect(await everyPage(api, 'all')).toHaveLength(250)
-    expect(get).toHaveBeenCalledTimes(3)
+    const withoutTotal = apiAnswering({ data: rows(150), headers: {} })
+    expect(await everyPage(withoutTotal.api, 'all')).toHaveLength(150)
   })
 
-  it('reads an empty or unreadable total as no total', async () => {
-    for (const header of ['', ' ', 'many']) {
-      const { api } = pagingWithoutTotal(250, header)
+  /** A proxy that strips the Link header leaves no way to the next window, which must not pass for the whole list. */
+  it('fails when an answer without links holds fewer rows than its total', async () => {
+    const { api } = apiAnswering({ data: rows(100), headers: { 'x-total-count': '250' } })
 
-      expect(await everyPage(api, 'all'), `header '${header}'`).toHaveLength(250)
-    }
+    await expect(everyPage(api, 'all')).rejects.toThrow('all named 250 rows but no link to the rest')
   })
 
-  it('ends a walk without a total at two pages in a row that repeat the page before, as a server that ignores the page answers', async () => {
-    const get = vi.fn(() => Promise.resolve({ data: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'row' + i })), headers: {} }))
+  it('fails on a next link that is not query-only, rather than ask a URL the API did not mean', async () => {
+    const { api } = apiAnswering({ data: rows(100), headers: { link: '<https://elsewhere.example/all?after=x>; rel="next"' } })
 
-    expect(await everyPage({ get } as unknown as AxiosInstance, 'all')).toHaveLength(PAGE_SIZE)
-    expect(get).toHaveBeenCalledTimes(3)
+    await expect(everyPage(api, 'all')).rejects.toThrow('not query-only')
   })
 
-  it('fails rather than answer part of a list that runs past the page limit without a total', async () => {
-    let next = 0
-    const get = vi.fn(() => Promise.resolve({ data: Array.from({ length: PAGE_SIZE }, () => ({ id: 'row' + next++ })), headers: {} }))
+  it('fails on a next link it has followed before, rather than loop', async () => {
+    const again = { data: rows(100), headers: { link: '<?after=same&size=100>; rel="next"' } }
+    const { api, get } = apiAnswering(again, again, again)
 
-    await expect(everyPage({ get } as unknown as AxiosInstance, 'all')).rejects.toThrow(String(MAX_PAGES_WITHOUT_TOTAL))
-    expect(get).toHaveBeenCalledTimes(MAX_PAGES_WITHOUT_TOTAL)
+    await expect(everyPage(api, 'all')).rejects.toThrow('repeated')
+    expect(get).toHaveBeenCalledTimes(2)
   })
 
-  it('ends a walk at two pages in a row that repeat the page before even when a total is named, as a server that ignores the page answers', async () => {
-    const get = vi.fn(() => Promise.resolve({
-      data: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 'row' + i })),
-      headers: { 'x-total-count': '1000000' }
-    }))
+  it('answers no rows for an answer that is not a list', async () => {
+    const { api } = apiAnswering({ data: { error: 'x' }, headers: {} })
 
-    expect(await everyPage({ get } as unknown as AxiosInstance, 'all')).toHaveLength(PAGE_SIZE)
-    expect(get).toHaveBeenCalledTimes(3)
-  })
-
-  it('keeps every row that has no id, with a total and without one, since a page of them is never a repeat', async () => {
-    for (const header of [undefined, '350']) {
-      const get = vi.fn((_path: string, config?: { params?: { page?: number } }) => {
-        const page = config?.params?.page ?? 0
-        const rows = Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, 350 - page * PAGE_SIZE)) }, (_, i) => ({ name: 'row' + (page * PAGE_SIZE + i) }))
-        return Promise.resolve({ data: rows, headers: header === undefined ? {} : { 'x-total-count': header } })
-      })
-
-      expect(await everyPage({ get } as unknown as AxiosInstance, 'all'), `total ${header}`).toHaveLength(350)
-      expect(get, `total ${header}`).toHaveBeenCalledTimes(4)
-    }
-  })
-
-  /** The rows of a 250-row list that a walk never read, when [burstRows] new rows arrive at its head before request [atCall]. */
-  async function unreadAfterBurst(burstRows: number, atCall: number) {
-    const original = Array.from({ length: 250 }, (_, i) => ({ id: 'row' + i }))
-    const burst = Array.from({ length: burstRows }, (_, i) => ({ id: 'new' + i }))
-    let listed = original
-    let calls = 0
-    const get = vi.fn((_path: string, config?: { params?: { page?: number } }) => {
-      if (calls++ === atCall) {
-        listed = [...burst, ...original]
-      }
-      const page = config?.params?.page ?? 0
-      return Promise.resolve({
-        data: listed.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE),
-        headers: { 'x-total-count': String(listed.length) }
-      })
-    })
-
-    const rows = await everyPage({ get } as unknown as AxiosInstance, 'all')
-
-    return original.filter(row => !rows.some(seen => seen.id === row.id))
-  }
-
-  it('walks on past one page that repeats the page before, as a burst of exactly one page of new rows makes', async () => {
-    expect(await unreadAfterBurst(PAGE_SIZE, 1), 'rows the walk never read').toEqual([])
-  })
-
-  it('walks on past pages of rows already read, as a burst of several pages of new rows pushes them along', async () => {
-    expect(await unreadAfterBurst(2 * PAGE_SIZE, 2), 'rows the walk never read').toEqual([])
-  })
-
-  it('keeps a row once that a newer one pushed onto the next page while the pages were walked', async () => {
-    let added = false
-    const get = vi.fn((_path: string, config?: { params?: { page?: number } }) => {
-      const page = config?.params?.page ?? 0
-      const base = Array.from({ length: 150 }, (_, i) => ({ id: 'row' + i }))
-      const listed = added ? [{ id: 'newest' }, ...base] : base
-      added = true
-      return Promise.resolve({ data: listed.slice(page * 100, page * 100 + 100), headers: { 'x-total-count': String(listed.length) } })
-    })
-
-    const rows = await everyPage({ get } as unknown as AxiosInstance, 'all')
-
-    expect(rows.map(row => row.id).filter(id => id === 'row99')).toHaveLength(1)
-    expect(new Set(rows.map(row => row.id)).size).toBe(rows.length)
-  })
-
-  it('passes a failed page on to its caller', async () => {
-    const get = vi.fn(() => Promise.reject(new Error('Network Error')))
-
-    await expect(everyPage({ get } as unknown as AxiosInstance, 'all')).rejects.toThrow('Network Error')
+    expect(await everyPage(api, 'all')).toEqual([])
   })
 })

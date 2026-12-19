@@ -34,9 +34,6 @@ import de.griefed.serverpackcreator.app.web.task.ErrorRepository
 import de.griefed.serverpackcreator.app.web.task.EventService
 import de.griefed.serverpackcreator.app.web.task.QueueEvent
 import de.griefed.serverpackcreator.app.web.task.QueueEventRepository
-import org.springframework.data.domain.PageImpl
-import org.springframework.data.domain.Pageable
-import org.springframework.data.domain.PageRequest
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -84,7 +81,7 @@ class DownloadRowMappingTest {
         every { serverPackDownloadRepository.findAll(any<Sort>()) } returns emptyList()
 
         DownloadStatsService(
-            modPackDownloadRepository, serverPackDownloadRepository, mockk(), mockk()
+            modPackDownloadRepository, serverPackDownloadRepository, mockk(), mockk(), mockk()
         ).modPackDownloads()
 
         val sortedOn = sort.captured.map { it.property }.toList()

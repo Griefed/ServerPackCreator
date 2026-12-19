@@ -27,9 +27,12 @@ import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownloadReposit
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackRepository
 import de.griefed.serverpackcreator.app.web.stats.creation.AmountPerDate
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.Pageable
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
 import org.springframework.data.domain.Sort
+import org.springframework.data.mongodb.core.MongoOperations
+import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.stereotype.Service
 import java.util.*
 
@@ -43,6 +46,7 @@ class DownloadStatsService @Autowired constructor(
     private val serverPackDownloadRepository: ServerPackDownloadRepository,
     private val modpackRepository: ModPackRepository,
     private val serverPackRepository: ServerPackRepository,
+    private val mongoOperations: MongoOperations,
 ) {
 
     /** Modpack downloads aggregated per day, whole series, newest day first. */
@@ -56,23 +60,27 @@ class DownloadStatsService @Autowired constructor(
     /** [dates] counted per day, in the order the days first appear. */
     fun perDay(dates: List<Date>): List<AmountPerDate> = AmountPerDate.perDay(dates)
 
-    /** One page of every recorded modpack download. */
-    fun modPackDownloadHistory(page: Pageable): Page<ModPackDownload> = modPackDownloadRepository.findAll(page)
+    /** One window of every recorded modpack download. */
+    fun modPackDownloadHistory(scroll: Scroll): Rows<ModPackDownload> =
+        Paging.read(mongoOperations, ModPackDownload::class.java, null, scroll)
 
-    /** One page of every recorded server-pack download. */
-    fun serverPackDownloadHistory(page: Pageable): Page<ServerPackDownload> = serverPackDownloadRepository.findAll(page)
+    /** One window of every recorded server-pack download. */
+    fun serverPackDownloadHistory(scroll: Scroll): Rows<ServerPackDownload> =
+        Paging.read(mongoOperations, ServerPackDownload::class.java, null, scroll)
 
-    /** One page of one modpack's recorded downloads, empty when no modpack has [modPackID]. */
-    fun modPackDownloadHistory(modPackID: String, page: Pageable): Page<ModPackDownload> =
+    /** One window of one modpack's recorded downloads, empty when no modpack has [modPackID]. */
+    fun modPackDownloadHistory(modPackID: String, scroll: Scroll): Rows<ModPackDownload> =
         modpackRepository.findById(modPackID)
-            .map { pack -> modPackDownloadRepository.findAllByModPack(pack, page) }
-            .orElseGet { Page.empty(page) }
+            .map { pack -> Paging.read(mongoOperations, ModPackDownload::class.java, Criteria.where("modPack").`is`(pack), scroll) }
+            .orElseGet { Rows(emptyList(), 0, scroll, null) }
 
-    /** One page of one server pack's recorded downloads, empty when no server pack has [serverPackID]. */
-    fun serverPackDownloadHistory(serverPackID: String, page: Pageable): Page<ServerPackDownload> =
+    /** One window of one server pack's recorded downloads, empty when no server pack has [serverPackID]. */
+    fun serverPackDownloadHistory(serverPackID: String, scroll: Scroll): Rows<ServerPackDownload> =
         serverPackRepository.findById(serverPackID)
-            .map { pack -> serverPackDownloadRepository.findAllByServerPack(pack, page) }
-            .orElseGet { Page.empty(page) }
+            .map { pack ->
+                Paging.read(mongoOperations, ServerPackDownload::class.java, Criteria.where("serverPack").`is`(pack), scroll)
+            }
+            .orElseGet { Rows(emptyList(), 0, scroll, null) }
 
     /** The order recorded downloads are listed in. */
     companion object {

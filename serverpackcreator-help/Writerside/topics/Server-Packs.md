@@ -1,6 +1,6 @@
 # Server Packs
 
-Every list route on this page answers one page at a time. `page` counts from 0, and `size` holds 1 to 100 rows, 100 when absent; any other value, or either given twice, is answered `400`. The rows come as before, as a JSON array, and the response names the whole collection's size in `X-Total-Count` and the first, previous, next and last pages in a `Link` header. To read a whole collection, follow `rel="next"` until there is none. A page past the last holds no rows, and its `rel="prev"` names the last page.
+Every list route on this page answers one window of rows at a time, newest first. `size` holds 1 to 100 rows, 100 when absent, and `after` is the cursor a previous answer's `rel="next"` link named; any other value, either given twice, or a `page` is answered `400`. The rows come as before, as a JSON array, and the response names the whole collection's size in `X-Total-Count` and, in a `Link` header, the first window and, while rows remain, the next. The links are query-only, such as `<?after=…&size=100>`, and resolve against the URL you asked. To read a whole collection, follow `rel="next"` until there is none; a row added or deleted meanwhile moves no other row.
 
 <api-endpoint openapi-path="./../api-docs.yaml" endpoint="/api/v2/serverpacks/{id}" method="GET">
     <request>

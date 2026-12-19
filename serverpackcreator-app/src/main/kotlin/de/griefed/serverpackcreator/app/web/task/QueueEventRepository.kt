@@ -19,22 +19,9 @@
  */
 package de.griefed.serverpackcreator.app.web.task
 
-import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.Pageable
 import org.springframework.data.mongodb.repository.MongoRepository
 import org.springframework.stereotype.Repository
 
-/** Stored queue events, filtered the three ways the SPA asks for them. */
+/** Stored queue events; the event lists read them through `Paging.read`. */
 @Repository
-interface QueueEventRepository : MongoRepository<QueueEvent, String> {
-
-    /** One page of one modpack's events. */
-    fun findAllByModPackId(modPackId: String, pageable: Pageable): Page<QueueEvent>
-
-    /** One page of one server pack's events. */
-    fun findAllByServerPackId(serverPackId: String, pageable: Pageable): Page<QueueEvent>
-
-    /** One page of the events that reported a given status. */
-    fun findAllByStatus(status: ModPackStatus, pageable: Pageable): Page<QueueEvent>
-}
+interface QueueEventRepository : MongoRepository<QueueEvent, String>

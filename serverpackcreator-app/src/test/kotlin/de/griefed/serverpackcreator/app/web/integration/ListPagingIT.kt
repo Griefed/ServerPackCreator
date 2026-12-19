@@ -98,18 +98,29 @@ internal class ListPagingIT {
         HttpResponse.BodyHandlers.ofString()
     )
 
-    /** Asserts that walking [path] yields every row of the collection once, [inserted] among them. */
+    /**
+     * Asserts that walking [path] yields every row of the collection once, [inserted] among them in the list's order:
+     * newest first, which for rows of one moment, or a list ordered by id alone, is their ids from the highest down, the
+     * reverse of the order they were inserted in.
+     */
     private fun assertWalkedWhole(path: String, inserted: List<String>) {
         val (ids, total) = walk(path, 100)
         assertEquals(total, ids.size.toLong(), "$path: the pages held ${ids.size} rows, the total said $total")
         assertEquals(ids.size, ids.toSet().size, "$path: a row appeared on two pages")
         assertTrue(ids.containsAll(inserted), "$path: a row never appeared")
+        val insertedSet = inserted.toSet()
+        assertEquals(inserted.reversed(), ids.filter { it in insertedSet }, "$path: rows not in the list's order")
     }
 
-    /** Follows `rel="next"` from [path]'s first page to its last, returning every row's id and the total the pages named. */
-    private fun walk(path: String, size: Int): Pair<List<String>, Long> {
+    /**
+     * Follows `rel="next"` from [path]'s first page to its last, returning every row's id and the total the pages named.
+     * Each link is resolved against the page that named it, as RFC 3986 and a browser resolve one; `java.net.URI.resolve`
+     * follows RFC 2396 instead, which drops the last path segment for a query-only reference. [afterEachPage] runs once a page has
+     * been read, with the number of pages and the ids read so far.
+     */
+    private fun walk(path: String, size: Int, afterEachPage: (Int, List<String>) -> Unit = { _, _ -> }): Pair<List<String>, Long> {
         val ids = mutableListOf<String>()
-        var next: String? = "$path?page=0&size=$size"
+        var next: String? = "$path?size=$size"
         var total = -1L
         var pages = 0
         while (next != null) {
@@ -119,10 +130,16 @@ internal class ListPagingIT {
             assertTrue(rows.isArray && rows.size() <= size, "page $next held ${rows.size()} rows")
             rows.forEach { row -> ids += row["id"].asText() }
             total = page.headers().firstValue("X-Total-Count").orElseThrow().toLong()
-            next = page.headers().firstValue("Link").orElse("").split(", ")
+            val target = page.headers().firstValue("Link").orElse("").split(", ")
                 .firstOrNull { it.endsWith("rel=\"next\"") }?.substringAfter('<')?.substringBefore('>')
+            val asked = next
+            next = target?.let { reference ->
+                assertTrue(reference.startsWith("?"), "a link that is not query-only: $reference")
+                asked.substringBefore('?') + reference
+            }
             pages++
             assertTrue(pages <= total / size + 2, "the walk did not end")
+            afterEachPage(pages, ids)
         }
         return ids to total
     }
@@ -133,11 +150,29 @@ internal class ListPagingIT {
             storedId(mongoTemplate.insert(ModPack().apply { name = "paging-it-$index"; dateCreated = sameMoment }).id)
         }
 
-        val (ids, total) = walk("/api/v2/modpacks/all", 100)
+        assertWalkedWhole("/api/v2/modpacks/all", inserted)
+    }
 
-        assertEquals(total, ids.size.toLong(), "the pages held ${ids.size} rows, the total said $total")
-        assertEquals(ids.size, ids.toSet().size, "a row appeared on two pages")
-        assertTrue(ids.containsAll(inserted), "a row never appeared")
+    /**
+     * A row deleted from a page the walk has already read, as the nightly cleanup deletes one, takes no unread row with it:
+     * every row still stored when the walk ends was read.
+     */
+    @Test
+    fun aRowDeletedFromAPageAlreadyReadLeavesNoRowUnread() {
+        val inserted = (0 until 250).map { index ->
+            storedId(mongoTemplate.insert(ModPack().apply { name = "paging-it-$index"; dateCreated = sameMoment }).id)
+        }
+        var deleted: String? = null
+
+        val (ids, _) = walk("/api/v2/modpacks/all", 100) { pages, readSoFar ->
+            if (pages == 1) {
+                deleted = inserted.first { it in readSoFar }
+                mongoTemplate.remove(Query(Criteria.where("id").`is`(deleted)), ModPack::class.java)
+            }
+        }
+
+        val unread = inserted.filter { it != deleted && it !in ids }
+        assertEquals(emptyList<String>(), unread, "rows still stored that the walk never read")
     }
 
     @Test
@@ -193,7 +228,7 @@ internal class ListPagingIT {
             "/api/v2/stats/downloads/modpacks/history",
             "/api/v2/events/all"
         )) {
-            val answer = getAcrossSites("$path?page=0&size=1")
+            val answer = getAcrossSites("$path?size=1")
             assertEquals(200, answer.statusCode(), path)
             assertEquals("*", answer.headers().firstValue("Access-Control-Allow-Origin").orElse(""), path)
             val exposed = answer.headers().allValues("Access-Control-Expose-Headers")
@@ -220,7 +255,7 @@ internal class ListPagingIT {
      */
     @Test
     fun aPageOrSizeOutOfRangeOrMalformedIsA400ProblemDetail() {
-        for (query in listOf("size=101", "size=0", "size=-5", "size=abc", "page=-1", "page=x", "page=0&page=1", "size=5&%73ize=6")) {
+        for (query in listOf("size=101", "size=0", "size=-5", "size=abc", "page=-1", "page=x", "page=0", "size=5&%73ize=6", "after=x", "after=")) {
             val answer = get("/api/v2/modpacks/all?$query")
             assertEquals(400, answer.statusCode(), "$query answered ${answer.statusCode()}: ${answer.body()}")
             assertTrue(answer.headers().firstValue("Content-Type").orElse("").startsWith("application/problem+json"), query)

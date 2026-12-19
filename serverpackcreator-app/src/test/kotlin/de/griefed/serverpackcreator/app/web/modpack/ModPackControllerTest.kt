@@ -1,5 +1,6 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.assignEntityId
 import de.griefed.serverpackcreator.app.web.generation.GenerationLimitRefusal
@@ -19,7 +20,6 @@ import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
-import org.springframework.data.domain.Pageable
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
@@ -345,7 +345,7 @@ internal class ModPackControllerTest {
     /** Both modpack list routes answer one page at a time, in newest-first order, and never read the collection whole. */
     @Test
     fun everyModpackListRouteIsPaged() {
-        val asked = mutableListOf<Pageable>()
+        val asked = mutableListOf<Scroll>()
         every { modpackService.getModpackPage(capture(asked)) } answers { pageOf(firstArg(), 250) { modPack("modpack$it") } }
 
         for (path in listOf("/api/v2/modpacks/all", "/api/v2/modpacks/allpaginated")) {

@@ -130,20 +130,20 @@ class ServerPackController @Autowired constructor(
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
     fun getAllServerPacks(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ServerPack>> =
-        Paging.answer(serverPackService.getServerPackPage(Paging.request(request, page, size, ServerPackService.ORDER)), request)
+        Paging.answer(serverPackService.getServerPackPage(Paging.request(request, after, size, ServerPackService.ORDER)), request)
 
     /** The pages of [getAllServerPacks], under the name the paginated route always had. */
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllServerPacksPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
-    ): ResponseEntity<List<ServerPack>> = getAllServerPacks(page, size, request)
+    ): ResponseEntity<List<ServerPack>> = getAllServerPacks(after, size, request)
 
     /** One server pack by id. */
     @GetMapping("/{id:[0-9a-zA-Z]+}", produces = ["application/json"])

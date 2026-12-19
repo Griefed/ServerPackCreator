@@ -277,20 +277,20 @@ class ModPackController @Autowired constructor(
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
     fun getAllModPacks(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<ModPack>> =
-        Paging.answer(modpackService.getModpackPage(Paging.request(request, page, size, ModPackService.ORDER)), request)
+        Paging.answer(modpackService.getModpackPage(Paging.request(request, after, size, ModPackService.ORDER)), request)
 
     /** The pages of [getAllModPacks], under the name the paginated route always had. */
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllModPacksPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
-    ): ResponseEntity<List<ModPack>> = getAllModPacks(page, size, request)
+    ): ResponseEntity<List<ModPack>> = getAllModPacks(after, size, request)
 
     /** One modpack by id. */
     @GetMapping("/{id:[0-9a-zA-Z]+}", produces = ["application/json"])

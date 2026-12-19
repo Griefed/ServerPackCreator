@@ -40,8 +40,8 @@ B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated 
 
 ### B67 — `api-docs.yaml` declares neither the paging headers nor the paging 400s: deferred, it needs a dependency
 
-**State:** the generated API description lists every list route's `page` and `size`, and not what `Paging` answers
-besides the rows: `X-Total-Count`, `Link`, and the 400 for a page or size out of range, malformed or given twice. A1-31
+**State:** the generated API description lists every list route's `after` and `size`, and not what `Paging` answers
+besides the rows: `X-Total-Count`, `Link`, and the 400 for a cursor, size or page out of range, malformed or given twice. A1-31
 in the pass-1 audit of 2026-12-14.
 
 **Why it waits:** springdoc generates `api-docs.yaml` and is `developmentOnly` in `serverpackcreator-app/build.gradle.kts`.
@@ -73,28 +73,21 @@ exactly what B42c-1 keeps with the operator.
 `deleteModpack` and call `ServerPackService.deleteServerPack(id)` for each, with a pin in `DatabaseCleanupScheduleTest`
 and a behaviour row.
 
-### B69 — the page walk misses a row deleted from the pages it has read: Griefed's decision
+### B69 — the page walk misses a row deleted from the pages it has read: resolved 2026-12-19, every list route pages by key
 
-**State:** `everyPage` in `serverpackcreator-web-frontend/src/utils/pages.ts` pages by offset, as every list route has
-since `breaking(web): every list route answers one page of at most 100 rows, with its total and links`.
-- A row deleted from the pages a walk has already read moves one row of the next page onto them. That walk misses the
-  row until the next load.
-- Rows leave a list only through the nightly database cleanup, a reset, and a generation that ends without linking its
-  server pack, so a walk meets this only while one of those runs.
-- Insertions are handled. A row pushed onto the next page is kept once, by its id. Only two one-page bursts back to back
-  end a walk early (A3-1).
-- The pass-4 review found the gap. `everyPage`'s doc and the frontend notes state it.
+**Decision (Griefed, 2026-12-19, "close everything for 10.0.0"):** the list routes page by key before 10.0.0 ships, so
+the change costs no second breaking release. Every route takes `size` and `after`, the cursor its previous answer's
+`next` link named, and refuses `page` with a 400; `Paging.read` asks for the rows past the cursor's keys. The SPA's
+`everyPage` follows `rel="next"`. The same change made the links query-only, which closes A1-29: behind a proxy that
+strips a path prefix, `Link` no longer names a path the client never asked.
 
-**Why it is a decision:** closing it means paging by key rather than by offset. The client would pass the last row's
-sort key and id, and the route would answer the rows after it. That changes the parameters of the list routes under
-`/api/v2`, which clients other than the SPA may call. B67's `api-docs.yaml` work would then describe the new parameters
-too.
-
-**To pick it up:**
-- **Server:** start from `Paging`, in
-  `serverpackcreator-app/src/main/kotlin/de/griefed/serverpackcreator/app/web/Paging.kt`, and each list route's service. Every `ORDER` constant (`ModPackService.ORDER` and its siblings) already ends on the
-  document's id, which makes the sort key plus id unique. Each order's `@CompoundIndex` (D3) can serve the range query.
-- **Client:** `everyPage` would send the last row's key in place of a page number.
+- It reverses D4 ("a page past the last links `prev` to the last page"): there are no page numbers, so no page past
+  the last, and no `prev` or `last` link either.
+- Spring Data's keyset scrolling was tried first and rejected: it forces the id ascending, against every order and its
+  index. `serverpackcreator-app/CLAUDE.md` names the evidence.
+- Pinned in `ListPagingIT` (`aRowDeletedFromAPageAlreadyReadLeavesNoRowUnread`, red under offset paging, and every
+  walk's order), `ListIndexIT` (the profiled keyset query, red under Spring's scrolling), `PagingTest` and
+  `test/utils/pages.test.ts`.
 
 ## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
 

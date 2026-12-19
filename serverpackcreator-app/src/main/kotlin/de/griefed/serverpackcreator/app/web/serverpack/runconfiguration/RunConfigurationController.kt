@@ -49,20 +49,20 @@ class RunConfigurationController @Autowired constructor(
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
     fun getAllRUnConfigurations(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
     ): ResponseEntity<List<RunConfiguration>> =
-        Paging.answer(runConfigurationService.loadPage(Paging.request(request, page, size, RunConfigurationService.ORDER)), request)
+        Paging.answer(runConfigurationService.loadPage(Paging.request(request, after, size, RunConfigurationService.ORDER)), request)
 
     /** The pages of [getAllRUnConfigurations], under the name the other collections' paginated routes have. */
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllRunConfigurationsPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(required = false) after: String?,
         @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
         request: HttpServletRequest
-    ): ResponseEntity<List<RunConfiguration>> = getAllRUnConfigurations(page, size, request)
+    ): ResponseEntity<List<RunConfiguration>> = getAllRUnConfigurations(after, size, request)
 
     /** One run configuration by id. Named for the SPA's call site rather than for what it returns. */
     @GetMapping("/{id:[0-9a-zA-Z]+}", produces = ["application/json"])

@@ -1241,9 +1241,10 @@ users may share one limit. The Docker compose files in this repository run witho
 client's own address through to the container, but its userland proxy and Docker Desktop connect from an internal
 address instead; that warning says when this happens.
 
-The list routes' `Link` headers name the path ServerPackCreator received, its context path included. Behind a proxy that
-strips a path prefix before passing a request on, those links lack the prefix. `X-Total-Count` is unaffected, and so is
-the web app, which counts pages by it.
+The list routes' `Link` headers are query-only references, such as `<?after=…&size=100>; rel="next"`, which a client
+resolves against the URL it asked, so they hold behind a proxy that strips a path prefix. A proxy must pass the `Link`
+header on: the web app follows it to read each list, and stops with an error, rather than show part of a list, when an
+answer holds fewer rows than its `X-Total-Count` and has no `Link` header.
 
 ### Privacy
 

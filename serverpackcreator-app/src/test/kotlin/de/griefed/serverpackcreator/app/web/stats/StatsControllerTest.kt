@@ -1,5 +1,6 @@
 package de.griefed.serverpackcreator.app.web.stats
 
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
@@ -15,7 +16,6 @@ import de.griefed.serverpackcreator.app.web.stats.packs.AmountStatsService
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
-import org.springframework.data.domain.Pageable
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers
@@ -81,9 +81,9 @@ internal class StatsControllerTest {
      */
     @Test
     fun historyEndpointsWinOverIdEndpoints() {
-        every { downloadStatsService.modPackDownloadHistory(any<Pageable>()) } answers
+        every { downloadStatsService.modPackDownloadHistory(any<Scroll>()) } answers
                 { pageOf(firstArg(), 0) { ModPackDownload(ModPack()) } }
-        every { downloadStatsService.serverPackDownloadHistory(any<Pageable>()) } answers
+        every { downloadStatsService.serverPackDownloadHistory(any<Scroll>()) } answers
                 { pageOf(firstArg(), 0) { ServerPackDownload(ServerPack(0, null, null, "test", null, "modpack1")) } }
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/stats/downloads/modpacks/history"))
             .andExpect(MockMvcResultMatchers.status().isOk)
@@ -97,7 +97,7 @@ internal class StatsControllerTest {
      */
     @Test
     fun everyDownloadListRouteIsPaged() {
-        val asked = mutableListOf<Pageable>()
+        val asked = mutableListOf<Scroll>()
         val serverPack = ServerPack(0, null, null, "test", null, "modpack1")
         every { downloadStatsService.modPackDownloadHistory(capture(asked)) } answers { pageOf(firstArg(), 250) { ModPackDownload(ModPack()) } }
         every { downloadStatsService.serverPackDownloadHistory(capture(asked)) } answers { pageOf(firstArg(), 250) { ServerPackDownload(serverPack) } }

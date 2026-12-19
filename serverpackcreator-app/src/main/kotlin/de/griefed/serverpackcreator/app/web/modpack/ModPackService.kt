@@ -19,6 +19,9 @@
  */
 package de.griefed.serverpackcreator.app.web.modpack
 
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.config.ConfigurationHandler
 import de.griefed.serverpackcreator.api.config.ModpackSource
@@ -29,8 +32,6 @@ import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfigurat
 import de.griefed.serverpackcreator.app.web.storage.StorageException
 import de.griefed.serverpackcreator.app.web.storage.StorageSystem
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.MongoOperations
@@ -262,8 +263,8 @@ class ModPackService @Autowired constructor(
         return storage.load(modPack.fileID!!)
     }
 
-    /** One page of the modpacks. */
-    fun getModpackPage(page: Pageable): Page<ModPack> = modpackRepository.findAll(page)
+    /** One window of the modpacks, as [scroll] names it. */
+    fun getModpackPage(scroll: Scroll): Rows<ModPack> = Paging.read(mongoOperations, ModPack::class.java, null, scroll)
 
     /** The order modpacks are listed in. */
     companion object {

@@ -21,9 +21,12 @@ package de.griefed.serverpackcreator.app.web.task
 
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.Pageable
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
 import org.springframework.data.domain.Sort
+import org.springframework.data.mongodb.core.MongoOperations
+import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.stereotype.Service
 
 /**
@@ -33,7 +36,8 @@ import org.springframework.stereotype.Service
 @Service
 class EventService @Autowired constructor(
     private val errorRepository: ErrorRepository,
-    private val queueEventRepository: QueueEventRepository
+    private val queueEventRepository: QueueEventRepository,
+    private val mongoOperations: MongoOperations
 ) {
 
     /** Record one event against a modpack, and optionally a server pack, with the status and message to show. */
@@ -63,20 +67,20 @@ class EventService @Autowired constructor(
         queueEventRepository.save(event)
     }
 
-    /** One page of every event. */
-    fun loadPage(page: Pageable): Page<QueueEvent> = queueEventRepository.findAll(page)
+    /** One window of every event. */
+    fun loadPage(scroll: Scroll): Rows<QueueEvent> = Paging.read(mongoOperations, QueueEvent::class.java, null, scroll)
 
-    /** One page of one modpack's events: the history of a single upload. */
-    fun loadPageByModPackId(modPackId: String, page: Pageable): Page<QueueEvent> =
-        queueEventRepository.findAllByModPackId(modPackId, page)
+    /** One window of one modpack's events: the history of a single upload. */
+    fun loadPageByModPackId(modPackId: String, scroll: Scroll): Rows<QueueEvent> =
+        Paging.read(mongoOperations, QueueEvent::class.java, Criteria.where("modPackId").`is`(modPackId), scroll)
 
-    /** One page of one server pack's events. */
-    fun loadPageByServerPackId(serverPackId: String, page: Pageable): Page<QueueEvent> =
-        queueEventRepository.findAllByServerPackId(serverPackId, page)
+    /** One window of one server pack's events. */
+    fun loadPageByServerPackId(serverPackId: String, scroll: Scroll): Rows<QueueEvent> =
+        Paging.read(mongoOperations, QueueEvent::class.java, Criteria.where("serverPackId").`is`(serverPackId), scroll)
 
-    /** One page of the events that reported a given status, for finding what failed. */
-    fun loadPageByStatus(status: ModPackStatus, page: Pageable): Page<QueueEvent> =
-        queueEventRepository.findAllByStatus(status, page)
+    /** One window of the events that reported a given status, for finding what failed. */
+    fun loadPageByStatus(status: ModPackStatus, scroll: Scroll): Rows<QueueEvent> =
+        Paging.read(mongoOperations, QueueEvent::class.java, Criteria.where("status").`is`(status), scroll)
 
     /** The order events are listed in. */
     companion object {
