@@ -426,24 +426,6 @@ rather than behind a feature flag. The two application ids above are the install
 & Actions* ids, found with the IDE's "Show IDs" toggle; they are the only part not re-derivable from
 install4j's own documentation.
 
-### B55 — the font-family picker in `GuiSettings`
-
-`serverpackcreator-app/.../gui/window/settings/GuiSettings.kt` carried **7 blocks, 39 lines**: the
-`fontIcon`/`fontLabel`/`fontSetting`/`fontRevert`/`fontReset` widget row over
-`GraphicsEnvironment.getLocalGraphicsEnvironment().availableFontFamilyNames`, its `loadFontProperties()`
-loader, its `panel.add(…)` layout rows, its `saveSettings` write of
-`FontUIResource(fontSetting.selectedItem.toString(), font.size, font.style)`, and its clause in the
-dirty-check.
-
-**Why it waited:** the setting is half-present in the shipped product. `guiProps.fontSize` is live and
-adjustable; only the *family* is not, and the reset button hard-coded `"JetBrains Mono"` as the default
-rather than reading it from `GuiProps`. The translation keys `settings_gui_font_family_label` and
-`settings_gui_font_family_tooltip` still exist, so the UI strings are already written.
-
-**To pick it up cold:** the open question is whether changing font family needs the restart warning the
-neighbouring `manualEditSetting` shows (`settings_gui_restart_manualedit`), since Swing's `FontUIResource`
-is applied through the look-and-feel defaults and existing components do not all re-read it.
-
 ### B56 — the Java-executable path setting in `GlobalSettings`
 
 `serverpackcreator-app/.../gui/window/settings/GlobalSettings.kt` carried **4 blocks, 31 lines**: the
