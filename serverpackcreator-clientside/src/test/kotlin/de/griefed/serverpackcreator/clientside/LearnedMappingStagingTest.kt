@@ -322,4 +322,21 @@ internal class LearnedMappingStagingTest {
             BootVerifier.MAX_SEARCH_PROBES, fetched.count { it == "Decoy-1.0.0.jar" }, "probes: $fetched"
         )
     }
+
+    /**
+     * A search that answered nothing is not asked again in the same process: every later candidate declaring the same
+     * unresolvable id would otherwise pay a search and its downloads, on every pass of the grinder.
+     */
+    @Test
+    fun aSearchThatFoundNothingIsNotRepeatedForTheNextCandidate(@TempDir workDir: File) {
+        val learned = LearnedModIds()
+        searchHits = listOf("decoy-slug")
+        fetched.clear()
+
+        verifier(File(workDir, "first"), learned).prepareBootPack(learner, "Fabric")
+        verifier(File(workDir, "second"), learned).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(listOf("mysterylib_v9"), searchedFor, "searched once, for the first candidate")
+        Assertions.assertEquals(1, fetched.count { it == "Decoy-1.0.0.jar" }, "probes: $fetched")
+    }
 }

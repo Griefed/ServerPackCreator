@@ -640,7 +640,8 @@ class BootVerifier(
      * [askLinkedProjects] probes links: downloaded, read, learned, and accepted only when the jar declares the id.
      *
      * Reached only when the linked projects did not answer, since a search returns other people's mods whose names
-     * merely resemble the id. That is why a hit is never staged on its name, only on what its jar declares.
+     * merely resemble the id. That is why a hit is never staged on its name, only on what its jar declares. A search
+     * that found nothing is recorded in [learnedModIds] and not repeated for this loader and Minecraft line.
      */
     private fun askSearchHits(
         modId: String,
@@ -650,10 +651,18 @@ class BootVerifier(
         excluded: Set<String>,
         probed: MutableSet<String>
     ): Boolean {
+        val line = BootCandidateSelector.minecraftLine(minecraftVersion)
+        if (learnedModIds.searchWasFruitless(platform.name, modId, loader, line)) {
+            return false
+        }
         val hits = platform.searchCandidates(modId, loader, minecraftVersion).asSequence().take(MAX_SEARCH_PROBES)
-        return probeFor(modId, hits, loader, minecraftVersion, modsDir, excluded, probed) {
+        val found = probeFor(modId, hits, loader, minecraftVersion, modsDir, excluded, probed) {
             "'$modId' maps to no project by name or link, but ${it.slug}, a search hit, declares it. Staging it."
         }
+        if (!found) {
+            learnedModIds.recordFruitlessSearch(platform.name, modId, loader, line)
+        }
+        return found
     }
 
     /**
