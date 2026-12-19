@@ -227,7 +227,9 @@ docker compose -f docker/docker-compose-dev.yml --profile app up -d --build
 ```
 
 Its builder stage runs a full Gradle build inside the container, so this is for testing the artifact,
-not for iterating. The **Dev stack (with app)** run configuration in `.run/` is the same thing from
+not for iterating. Give Docker 8 GB of memory: the build used up to about 5.8 GB above what was already running, and
+4 GB fails with `cannot allocate memory`. To attach a debugger to the application inside it, see `SPC_JVM_OPTIONS` in
+the compose file. The **Dev stack (with app)** run configuration in `.run/` is the same thing from
 the IDE; plain **Dev stack** is the dependencies-only path above, which is why it does not build the
 application image.
 
