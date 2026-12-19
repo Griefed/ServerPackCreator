@@ -1111,7 +1111,6 @@ internal class ScriptTemplateContentTest {
         )
     }
 
-    /** How long the signal check waits on a child process before calling the host, not the template, the problem. */
     /**
      * The fish template forwards a stop request to the server, keeps the server's console, and still returns the
      * server's own exit status: 143 after a stop, 42 when the server exits 42 by itself, and 7 from a server that exits
@@ -1200,6 +1199,7 @@ internal class ScriptTemplateContentTest {
         return lines.subList(start, start + end + 2).joinToString("\n")
     }
 
+    /** How long the signal check waits on a child process before calling the host, not the template, the problem. */
     private val FIXTURE_BUDGET_MILLIS = 30_000L
 
     /**
