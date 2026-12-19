@@ -45,7 +45,8 @@ file small enough to stay useful. Read the one for the subsystem you are touchin
 
 - **Orchestration.** `Grinder.grind` verifies one candidate via the `CandidateVerifier` seam, skipping
   already-ground projects and *swallowing* a thrown boot so a bad mod cannot sink a worker, and records one
-  `GrindVerdict` per **Minecraft version-line**. `GrindPool.grindAll` drains a popularity-ranked batch across N
+  `GrindVerdict` per **Minecraft version-line**, plus an `UNVERIFIABLE` marker row (loader `none`, the reason as
+  detail) per line no loader can boot, so a project whose every line was skipped is not re-ground every sweep. `GrindPool.grindAll` drains a popularity-ranked batch across N
   workers (N ≈ host-RAM / per-boot-memory). `VerdictStore` is keyed `platform + project + version-line`
   (re-verify replaces). **`CandidateVerifier` collapses the integration-bound boot pipeline**, so orchestration
   is unit-tested with fakes.
