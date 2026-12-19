@@ -1112,6 +1112,94 @@ internal class ScriptTemplateContentTest {
     }
 
     /** How long the signal check waits on a child process before calling the host, not the template, the problem. */
+    /**
+     * The fish template forwards a stop request to the server, keeps the server's console, and still returns the
+     * server's own exit status: 143 after a stop, 42 when the server exits 42 by itself, and 7 from a server that exits
+     * before its exit handler is registered, without waiting for good. Executed with a local fish, or in Alpine.
+     */
+    @Test
+    fun theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus() {
+        val runner = TemplateInterpreterRunner()
+        val staged = runner.stageTemplates(emptyList())
+        runner.stageScript(
+            staged, "server.sh",
+            """
+            #!/bin/sh
+            case "${'$'}MODE" in
+              exit42) exit 42 ;;
+              instant) exit 7 ;;
+            esac
+            trap 'echo CHILD-GOT-TERM; exit 0' TERM
+            if read -r line; then echo "CHILD-STDIN:${'$'}line"; else echo "CHILD-STDIN-CLOSED"; fi
+            sleep 30 & wait
+            """.trimIndent() + "\n"
+        ).setExecutable(true)
+        runner.stageScript(
+            staged, "harness.fish",
+            """
+            set JAVA ${'$'}argv[1]
+            ${extractFishFunction("default_template.fish", "stopServer")}
+            ${extractFishFunction("default_template.fish", "runJavaCommand")}
+            runJavaCommand ""
+            exit ${'$'}status
+            """.trimIndent() + "\n"
+        )
+        val driver = runner.stageScript(
+            staged, "driver.sh",
+            """
+            D=${'$'}(cd "${'$'}(dirname "${'$'}0")" && pwd)
+            chmod +x "${'$'}D/server.sh"
+            echo ${TemplateInterpreterRunner.SETUP_MARKER}
+            printf 'say hello\n' > "${'$'}D/in"
+            MODE=wait fish "${'$'}D/harness.fish" "${'$'}D/server.sh" < "${'$'}D/in" > "${'$'}D/stopped.log" 2>&1 &
+            P=${'$'}!
+            n=0
+            while ! grep -q CHILD-STDIN "${'$'}D/stopped.log" && [ ${'$'}n -lt 100 ]; do sleep 0.1; n=${'$'}((n + 1)); done
+            kill -TERM ${'$'}P
+            wait ${'$'}P; code=${'$'}?
+            grep -q 'CHILD-STDIN:say hello' "${'$'}D/stopped.log" || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} console: ${'$'}(cat "${'$'}D/stopped.log")"
+            grep -q CHILD-GOT-TERM "${'$'}D/stopped.log" || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} forward: ${'$'}(cat "${'$'}D/stopped.log")"
+            [ "${'$'}code" = 143 ] || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} stop exit ${'$'}code"
+            for case in exit42:42 instant:7; do
+              MODE=${'$'}{case%%:*} fish "${'$'}D/harness.fish" "${'$'}D/server.sh" < /dev/null > /dev/null 2>&1 &
+              P=${'$'}!
+              ( sleep 10; kill -KILL ${'$'}P 2>/dev/null ) &
+              W=${'$'}!
+              wait ${'$'}P; code=${'$'}?
+              kill ${'$'}W 2>/dev/null
+              [ "${'$'}code" = "${'$'}{case#*:}" ] || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} ${'$'}{case%%:*} exit ${'$'}code"
+            done
+            echo ${TemplateInterpreterRunner.DONE_MARKER}
+            """.trimIndent() + "\n"
+        )
+
+        val outcome = runner.runLocally("fish", mapOf("signal" to listOf("sh", driver.absolutePath)))
+            ?: runner.runInContainer(
+                image = "alpine:latest",
+                staged = staged,
+                script = "apk add --no-cache fish >/dev/null 2>&1 || exit 90; sh /templates/driver.sh"
+            )
+
+        Assumptions.assumeTrue(outcome != null, "no fish and no Docker daemon — the fish signal handling was NOT checked")
+        val checked = checkNotNull(outcome)
+        Assumptions.assumeTrue(checked.setUp && checked.completed, "the fish check did not run: ${checked.output.take(400)}")
+        Assertions.assertTrue(
+            checked.failures.isEmpty(),
+            "${checked.ranWith}: the fish template must forward SIGTERM to the server, keep its console and return its " +
+                "exit status:\n${checked.output}"
+        )
+    }
+
+    /** The fish function [name] from [template], from its `function` line to the `end` in column 0 that closes it. */
+    private fun extractFishFunction(template: String, name: String): String {
+        val lines = template(template).lines()
+        val start = lines.indexOfFirst { it == "function $name" || it.startsWith("function $name ") }
+        Assertions.assertTrue(start >= 0, "template $template has no function `$name` — update this test")
+        val end = lines.drop(start + 1).indexOfFirst { it == "end" }
+        Assertions.assertTrue(end >= 0, "function `$name` in $template is not closed by an `end` in column 0")
+        return lines.subList(start, start + end + 2).joinToString("\n")
+    }
+
     private val FIXTURE_BUDGET_MILLIS = 30_000L
 
     /**
