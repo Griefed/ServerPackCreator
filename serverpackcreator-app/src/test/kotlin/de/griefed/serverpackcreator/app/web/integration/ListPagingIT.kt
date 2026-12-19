@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.WebService
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
+import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
@@ -113,6 +114,26 @@ internal class ListPagingIT {
     }
 
     /**
+     * Walks [path] and, once its first page is read, deletes one row that page held with [remove], as the nightly cleanup
+     * deletes one; asserts every row of [inserted] still stored when the walk ends was read.
+     */
+    private fun assertDeletionDuringAWalkLeavesNoRowUnread(
+        path: String,
+        inserted: List<String>,
+        remove: (String) -> Unit
+    ) {
+        var deleted: String? = null
+        val (ids, _) = walk(path, 100) { pages, readSoFar ->
+            if (pages == 1) {
+                deleted = inserted.first { it in readSoFar }
+                    .also(remove)
+            }
+        }
+        val unread = inserted.filter { it != deleted && it !in ids }
+        assertEquals(emptyList<String>(), unread, "$path: rows still stored that the walk never read")
+    }
+
+    /**
      * Follows `rel="next"` from [path]'s first page to its last, returning every row's id and the total the pages named.
      * Each link is resolved against the page that named it, as RFC 3986 and a browser resolve one; `java.net.URI.resolve`
      * follows RFC 2396 instead, which drops the last path segment for a query-only reference. [afterEachPage] runs once a page has
@@ -130,8 +151,7 @@ internal class ListPagingIT {
             assertTrue(rows.isArray && rows.size() <= size, "page $next held ${rows.size()} rows")
             rows.forEach { row -> ids += row["id"].asText() }
             total = page.headers().firstValue("X-Total-Count").orElseThrow().toLong()
-            val target = page.headers().firstValue("Link").orElse("").split(", ")
-                .firstOrNull { it.endsWith("rel=\"next\"") }?.substringAfter('<')?.substringBefore('>')
+            val target = NEXT_LINK.find(page.headers().firstValue("Link").orElse(""))?.groupValues?.get(1)
             val asked = next
             next = target?.let { reference ->
                 assertTrue(reference.startsWith("?"), "a link that is not query-only: $reference")
@@ -162,17 +182,46 @@ internal class ListPagingIT {
         val inserted = (0 until 250).map { index ->
             storedId(mongoTemplate.insert(ModPack().apply { name = "paging-it-$index"; dateCreated = sameMoment }).id)
         }
-        var deleted: String? = null
 
-        val (ids, _) = walk("/api/v2/modpacks/all", 100) { pages, readSoFar ->
-            if (pages == 1) {
-                deleted = inserted.first { it in readSoFar }
-                mongoTemplate.remove(Query(Criteria.where("id").`is`(deleted)), ModPack::class.java)
-            }
+        assertDeletionDuringAWalkLeavesNoRowUnread("/api/v2/modpacks/all", inserted) { id ->
+            mongoTemplate.remove(Query(Criteria.where("id").`is`(id)), ModPack::class.java)
+        }
+    }
+
+    /** Every other list keeps the same promise: a row deleted from a page already read takes no unread row with it. */
+    @Test
+    fun aRowDeletedDuringAWalkOfAnyOtherListLeavesNoRowUnread() {
+        val serverPacks = (0 until 250).map {
+            storedId(
+                mongoTemplate.insert(
+                    ServerPack(0, null, null, null, null, SERVER_PACKS_OF).apply { dateCreated = sameMoment }
+                ).id
+            )
+        }
+        val runConfigurations = (0 until 250).map {
+            storedId(
+                mongoTemplate.insert(
+                    RunConfiguration(RUN_CONFIGS_FOR, "Forge", "47.2.0", mutableListOf(), mutableListOf(), mutableListOf())
+                ).id
+            )
+        }
+        val events = (0 until 250).map { index ->
+            storedId(
+                mongoTemplate.insert(
+                    QueueEvent().apply { modPackId = EVENTS_OF; message = "event $index"; timestamp = sameMoment }
+                ).id
+            )
         }
 
-        val unread = inserted.filter { it != deleted && it !in ids }
-        assertEquals(emptyList<String>(), unread, "rows still stored that the walk never read")
+        assertDeletionDuringAWalkLeavesNoRowUnread("/api/v2/serverpacks/all", serverPacks) { id ->
+            mongoTemplate.remove(Query(Criteria.where("id").`is`(id)), ServerPack::class.java)
+        }
+        assertDeletionDuringAWalkLeavesNoRowUnread("/api/v2/runconfigs/all", runConfigurations) { id ->
+            mongoTemplate.remove(Query(Criteria.where("id").`is`(id)), RunConfiguration::class.java)
+        }
+        assertDeletionDuringAWalkLeavesNoRowUnread("/api/v2/events/all", events) { id ->
+            mongoTemplate.remove(Query(Criteria.where("id").`is`(id)), QueueEvent::class.java)
+        }
     }
 
     @Test
@@ -249,6 +298,28 @@ internal class ListPagingIT {
         assertEquals(250, ids.toSet().size, "a row appeared twice or never")
     }
 
+    /** The event lists by server pack and by status page the same way as the list of all events. */
+    @Test
+    fun everyEventListIsWalkedTheSameWay() {
+        val events = (0 until 250).map { index ->
+            storedId(
+                mongoTemplate.insert(
+                    QueueEvent().apply {
+                        modPackId = EVENTS_OF
+                        serverPackId = EVENTS_OF_SERVER_PACK
+                        status = ModPackStatus.CHECKED
+                        message = "event $index"
+                        timestamp = sameMoment
+                    }
+                ).id
+            )
+        }
+
+        assertWalkedWhole("/api/v2/events/all", events)
+        assertWalkedWhole("/api/v2/events/serverpack/$EVENTS_OF_SERVER_PACK", events)
+        assertWalkedWhole("/api/v2/events/status/CHECKED", events)
+    }
+
     /**
      * A refused page is answered 400 as a `ProblemDetail` naming what is wrong, never a 500 and never a redirect: a page or
      * size out of range, malformed, or given twice, the second time with its name percent-encoded.
@@ -266,7 +337,11 @@ internal class ListPagingIT {
     }
 
     private companion object {
+        /** The `next` link's target, read as RFC 8288 writes a link rather than by splitting the header on commas. */
+        val NEXT_LINK = Regex("<([^>]*)>\\s*;\\s*rel=\"?next\"?")
+
         const val EVENTS_OF = "pagingitmodpack"
+        const val EVENTS_OF_SERVER_PACK = "pagingitserverpack"
         const val SERVER_PACKS_OF = "paging-it-modpack"
         const val RUN_CONFIGS_FOR = "paging-it"
     }
