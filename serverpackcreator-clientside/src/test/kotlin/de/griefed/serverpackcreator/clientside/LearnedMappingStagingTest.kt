@@ -93,11 +93,23 @@ internal class LearnedMappingStagingTest {
         files = listOf(fabricFile("Learner-1.0.0.jar", "1.0.0"))
     )
 
+    /** A search hit that merely resembles the id: its jar declares another one. */
+    private val decoy = ProjectFiles(
+        platform = "Modrinth", slug = "decoy-slug", projectUrl = "https://modrinth.com/mod/decoy-slug",
+        clientSide = DeclaredSupport.UNKNOWN, serverSide = DeclaredSupport.UNKNOWN,
+        files = listOf(fabricFile("Decoy-1.0.0.jar", "1.0.0"))
+    )
+
     private val descriptors = mapOf(
+        "Decoy-1.0.0.jar" to """"id":"decoy_lib","version":"1.0.0"""",
         "Teacher-1.0.0.jar" to """"id":"teacher","version":"1.0.0"""",
         "MysteryLib-9.0.0.jar" to """"id":"mysterylib_v9","version":"9.0.0"""",
         "Learner-1.0.0.jar" to """"id":"learner","version":"1.0.0","depends":{"mysterylib_v9":"*"}"""
     )
+
+    /** What a text search for an id offers, and every id it was asked about. Empty unless a test sets it. */
+    private var searchHits: List<String> = emptyList()
+    private val searchedFor = mutableListOf<String>()
 
     /** Answers by ref only — asking for the library by its mod id gets nothing, as a real platform would. */
     private val platform = object : ModPlatform {
@@ -107,8 +119,14 @@ internal class LearnedMappingStagingTest {
         override fun resolveDependency(nativeRef: String, minecraftVersion: String?): ProjectFiles? =
             when (nativeRef) {
                 "weird-slug" -> library
-                else -> null
+                "decoy-slug" -> decoy
+                else -> if (nativeRef.startsWith("decoy-")) decoy.copy(slug = nativeRef) else null
             }
+
+        override fun searchCandidates(modId: String, loader: String, minecraftVersion: String): List<String> {
+            searchedFor += modId
+            return searchHits
+        }
     }
 
     /** Every file the staging join asked for, so a probe that should not have happened is visible. */
@@ -235,6 +253,73 @@ internal class LearnedMappingStagingTest {
             listOf("Learner-1.0.0.jar"),
             stagedMods(workDir, "learner"),
             "mysterylib_v9 is in no table, matches no shape, and the platform does not answer to it"
+        )
+    }
+
+    /**
+     * **B37.** The id is linked by nobody, learned by nobody and in no table, so only a search can find it. The search
+     * offers a decoy first and the library second; each is downloaded and read, and only the jar declaring the id is
+     * staged. Both are learned, so neither costs a later candidate a download.
+     */
+    @Test
+    fun anIdNothingElseResolvesIsFoundBySearchingAndConfirmedByTheJar(@TempDir workDir: File) {
+        val learned = LearnedModIds()
+        searchHits = listOf("decoy-slug", "weird-slug")
+
+        verifier(workDir, learned).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(listOf("Learner-1.0.0.jar", "MysteryLib-9.0.0.jar"), stagedMods(workDir, "learner"))
+        Assertions.assertEquals(listOf("mysterylib_v9"), searchedFor)
+        Assertions.assertEquals("weird-slug", learned.refFor("mysterylib_v9", "Modrinth"))
+        Assertions.assertEquals("decoy-slug", learned.refFor("decoy_lib", "Modrinth"), "what a probe read is kept")
+    }
+
+    /** A hit whose jar declares another id is read and learned, and never staged: a name is not an id. */
+    @Test
+    fun aSearchHitWhoseJarDeclaresAnotherIdIsNotStaged(@TempDir workDir: File) {
+        val learned = LearnedModIds()
+        searchHits = listOf("decoy-slug")
+
+        verifier(workDir, learned).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(listOf("Learner-1.0.0.jar"), stagedMods(workDir, "learner"))
+        Assertions.assertTrue("Decoy-1.0.0.jar" in fetched, "the hit was downloaded to be read: $fetched")
+        Assertions.assertEquals("decoy-slug", learned.refFor("decoy_lib", "Modrinth"))
+    }
+
+    /** The cost rule again: an id that resolves is never searched for. */
+    @Test
+    fun nothingIsSearchedWhileTheIdStillResolves(@TempDir workDir: File) {
+        val learned = LearnedModIds()
+        learned.learn("Modrinth", "weird-slug", setOf("mysterylib_v9"))
+        searchHits = listOf("decoy-slug", "weird-slug")
+
+        verifier(workDir, learned).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(emptyList<String>(), searchedFor)
+    }
+
+    /** The candidate's own page is cheaper evidence than a search, so a linked project that answers ends it. */
+    @Test
+    fun theLinkedProjectsAreAskedBeforeAnySearch(@TempDir workDir: File) {
+        searchHits = listOf("decoy-slug", "weird-slug")
+
+        verifier(workDir, LearnedModIds()).prepareBootPack(learnerLinkingTheLibrary, "Fabric")
+
+        Assertions.assertEquals(listOf("Learner-1.0.0.jar", "MysteryLib-9.0.0.jar"), stagedMods(workDir, "learner"))
+        Assertions.assertEquals(emptyList<String>(), searchedFor)
+    }
+
+    /** Each probe is a download, so a search that offers many decoys costs a bounded number of them. */
+    @Test
+    fun aSearchCostsAtMostABoundedNumberOfDownloads(@TempDir workDir: File) {
+        searchHits = (1..10).map { "decoy-$it" }
+        fetched.clear()
+
+        verifier(workDir, LearnedModIds()).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(
+            BootVerifier.MAX_SEARCH_PROBES, fetched.count { it == "Decoy-1.0.0.jar" }, "probes: $fetched"
         )
     }
 }

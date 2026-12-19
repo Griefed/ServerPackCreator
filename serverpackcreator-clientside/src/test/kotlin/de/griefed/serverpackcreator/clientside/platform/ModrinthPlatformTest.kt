@@ -179,4 +179,33 @@ internal class ModrinthPlatformTest {
             FilenameStemDeriver.deriveStem(fabricFiles.map { it.fileName })
         )
     }
+
+    /**
+     * A search for an unknown mod id asks Modrinth's `/v2/search` for mods of that loader and Minecraft version, and
+     * offers the hits' slugs in the order Modrinth ranked them.
+     */
+    @Test
+    fun aSearchForAModIdAsksForModsOfThatLoaderAndVersionAndOffersTheirSlugs() {
+        val asked = mutableListOf<String>()
+        val searching = ModrinthPlatform(HttpFetcher { url, _ ->
+            asked += url
+            """{"hits":[{"slug":"first-hit","project_id":"AAAA"},{"slug":"second-hit","project_id":"BBBB"}]}"""
+        })
+
+        Assertions.assertEquals(
+            listOf("first-hit", "second-hit"), searching.searchCandidates("mysterylib_v9", "LegacyFabric", "1.12.2")
+        )
+        val url = java.net.URLDecoder.decode(asked.single(), Charsets.UTF_8)
+        Assertions.assertTrue(url.startsWith("https://api.modrinth.com/v2/search?"), url)
+        Assertions.assertTrue("query=mysterylib_v9" in url, url)
+        Assertions.assertTrue("""[["categories:legacy-fabric"],["versions:1.12.2"],["project_type:mod"]]""" in url, url)
+    }
+
+    /** A search that fails offers nothing, so the requirement stays unmapped instead of failing the staging. */
+    @Test
+    fun aFailedSearchOffersNothing() {
+        val failing = ModrinthPlatform(HttpFetcher { _, _ -> throw java.io.IOException("offline") })
+
+        Assertions.assertEquals(emptyList<String>(), failing.searchCandidates("mysterylib_v9", "Fabric", "1.20.1"))
+    }
 }

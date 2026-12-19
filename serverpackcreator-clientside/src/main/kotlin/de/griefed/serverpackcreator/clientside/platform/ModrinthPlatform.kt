@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.clientside.platform
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
+import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -86,6 +87,23 @@ class ModrinthPlatform(
         log.warn("Could not resolve Modrinth dependency '$nativeRef': ${ex.message}")
         null
     }
+
+    /**
+     * The slugs `/v2/search` ranks for [modId] among mods with [loader] builds for [minecraftVersion], or none when the
+     * search fails: an unanswered search leaves the requirement unmapped, which is what it was before asking.
+     */
+    override fun searchCandidates(modId: String, loader: String, minecraftVersion: String): List<String> = try {
+        val category = if (loader == "LegacyFabric") "legacy-fabric" else loader.lowercase()
+        val facets = """[["categories:$category"],["versions:$minecraftVersion"],["project_type:mod"]]"""
+        val query = "query=${encoded(modId)}&facets=${encoded(facets)}&limit=$SEARCH_LIMIT"
+        objectMapper.readTree(httpFetcher.get("$apiBase/search?$query", headers))
+            .path("hits").mapNotNull { it.textOrNull("slug") }
+    } catch (ex: Exception) {
+        log.warn("Could not search Modrinth for '$modId': ${ex.message}")
+        emptyList()
+    }
+
+    private fun encoded(value: String): String = URLEncoder.encode(value, Charsets.UTF_8)
 
     /**
      * The project's own slug for [nativeRef], falling back to the ref when the lookup fails.
@@ -232,5 +250,10 @@ class ModrinthPlatform(
             .substringAfter("modrinth.com/").split('/').filter { it.isNotBlank() }
         require(segments.size >= 2) { "Cannot extract a Modrinth project-slug from '$projectUrl'." }
         return segments[1]
+    }
+
+    private companion object {
+        /** Hits asked of one search; the caller downloads fewer than this. */
+        const val SEARCH_LIMIT = 10
     }
 }
