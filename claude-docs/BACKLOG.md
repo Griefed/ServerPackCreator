@@ -38,24 +38,13 @@ B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated 
 
 ## 2026-12-18 — from the analyze/audit loop on develop
 
-### B67 — `api-docs.yaml` declares neither the paging headers nor the paging 400s: deferred, it needs a dependency
+### B67 — `api-docs.yaml` declares neither the paging headers nor the paging 400s: resolved 2026-12-19
 
-**State:** the generated API description lists every list route's `after` and `size`, and not what `Paging` answers
-besides the rows: `X-Total-Count`, `Link`, and the 400 for a cursor, size or page out of range, malformed or given twice. A1-31
-in the pass-1 audit of 2026-12-14.
-
-**Why it waits:** springdoc generates `api-docs.yaml` and is `developmentOnly` in `serverpackcreator-app/build.gradle.kts`.
-Declaring a response header or a status takes `@ApiResponse(headers = ...)` from `io.swagger.core.v3:swagger-annotations`
-on the main classpath, which is a new dependency of the shipped jar. The brief this was found under allowed no new
-dependency or download, so it waits for Griefed to allow one.
-
-**To pick it up:**
-1. Add `swagger-annotations` to the catalog and as `compileOnly` to `-app`. The annotations are only read at
-   generation time, so `compileOnly` keeps the shipped jar unchanged; check that against springdoc's documentation first.
-2. Declare the two headers and the 400 once, as a shared annotation, and apply it to every list route. An
-   `OperationCustomizer` beside `Paging` would do the same, but it is springdoc's own class, so it would need springdoc
-   at compile time as well.
-3. Regenerate `api-docs.yaml` with the command beside springdoc in `serverpackcreator-app/build.gradle.kts`.
+**Decision (Griefed, 2026-12-19, "Yes, then regenerate"):** `io.swagger.core.v3:swagger-annotations` is a `compileOnly`
+dependency of `-app`, at the version springdoc resolves, and `PagedList`, beside `Paging`, declares `size`, `after`,
+`X-Total-Count`, `Link` and the 400 `ProblemDetail` once for the 19 list routes that carry it. The shipped jar is
+unchanged: `productionRuntimeClasspath` holds no swagger artifact, and the JVM skips an annotation whose class is absent.
+`api-docs.yaml` was regenerated with the isolated Preferences node; the default node's home stayed unset.
 
 ### B68 — the cleanup leaves a deleted modpack's server packs standing: Griefed's decision
 

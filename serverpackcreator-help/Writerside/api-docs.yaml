@@ -292,15 +292,16 @@ paths:
       - stats-controller
       operationId: serverPackDownloadsPaginated
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -308,13 +309,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/AmountPerDate"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/stats/downloads/serverpacks:
     get:
       tags:
@@ -340,15 +361,16 @@ paths:
         required: true
         schema:
           type: string
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -356,28 +378,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             '*/*':
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ServerPackDownload"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/stats/downloads/serverpacks/historypaginated:
     get:
       tags:
       - stats-controller
       operationId: serverPackDownloadHistoryPaginated
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -385,28 +428,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             '*/*':
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ServerPackDownload"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/stats/downloads/serverpacks/history:
     get:
       tags:
       - stats-controller
       operationId: serverPackDownloadHistory
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -414,28 +478,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             '*/*':
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ServerPackDownload"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/stats/downloads/modpackspaginated:
     get:
       tags:
       - stats-controller
       operationId: modPackDownloadsPaginated
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -443,13 +528,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/AmountPerDate"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/stats/downloads/modpacks:
     get:
       tags:
@@ -475,15 +580,16 @@ paths:
         required: true
         schema:
           type: string
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -491,28 +597,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             '*/*':
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ModPackDownload"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/stats/downloads/modpacks/historypaginated:
     get:
       tags:
       - stats-controller
       operationId: modPackDownloadHistoryPaginated
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -520,28 +647,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ModPackDownload"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/stats/downloads/modpacks/history:
     get:
       tags:
       - stats-controller
       operationId: modPackDownloadHistory
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -549,13 +697,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             '*/*':
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ModPackDownload"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/stats/disk:
     get:
       tags:
@@ -687,15 +855,16 @@ paths:
       - server-pack-controller
       operationId: getAllServerPacksPaginated
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -703,28 +872,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ServerPack"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/serverpacks/all:
     get:
       tags:
       - server-pack-controller
       operationId: getAllServerPacks
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -732,13 +922,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ServerPack"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/runconfigs/{id}:
     get:
       tags:
@@ -763,15 +973,16 @@ paths:
       - run-configuration-controller
       operationId: getAllRunConfigurationsPaginated
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -779,28 +990,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/RunConfiguration"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/runconfigs/all:
     get:
       tags:
       - run-configuration-controller
       operationId: getAllRUnConfigurations
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -808,13 +1040,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/RunConfiguration"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/modpacks/{id}:
     get:
       tags:
@@ -911,15 +1163,16 @@ paths:
       - mod-pack-controller
       operationId: getAllModPacksPaginated
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -927,28 +1180,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ModPack"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/modpacks/all:
     get:
       tags:
       - mod-pack-controller
       operationId: getAllModPacks
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -956,13 +1230,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ModPack"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/events/status/{status}:
     get:
       tags:
@@ -981,15 +1275,16 @@ paths:
           - GENERATING
           - GENERATED
           - ERROR
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -997,13 +1292,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/QueueEvent"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/events/serverpack/{id}:
     get:
       tags:
@@ -1015,15 +1330,16 @@ paths:
         required: true
         schema:
           type: string
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -1031,13 +1347,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/QueueEvent"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/events/modpack/{id}:
     get:
       tags:
@@ -1049,15 +1385,16 @@ paths:
         required: true
         schema:
           type: string
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -1065,28 +1402,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/QueueEvent"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/events/allpaginated:
     get:
       tags:
       - event-controller
       operationId: getAllEventsPaginated
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -1094,28 +1452,49 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/QueueEvent"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v2/events/all:
     get:
       tags:
       - event-controller
       operationId: getEvents
       parameters:
-      - name: page
+      - name: after
         in: query
+        description: "The opaque cursor the previous answer's `rel=\"next\"` link\
+          \ named; absent for the first window, at most once."
         required: false
         schema:
-          type: integer
-          format: int32
-          default: 0
+          type: string
       - name: size
         in: query
+        description: "Rows in the window, 1 to 100, 100 when absent; at most once."
         required: false
         schema:
           type: integer
@@ -1123,13 +1502,33 @@ paths:
           default: 100
       responses:
         "200":
-          description: OK
+          description: "One window of the list, newest first."
+          headers:
+            X-Total-Count:
+              description: The number of rows in the whole list.
+              style: simple
+              schema:
+                type: integer
+                format: int64
+            Link:
+              description: "RFC 8288 query-only links: `rel=\"first\"`, and `rel=\"\
+                next\"` while rows remain."
+              style: simple
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/QueueEvent"
+        "400":
+          description: "A size out of range or malformed, a cursor this list did not\
+            \ name, a `page`, or a parameter given twice."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
 components:
   schemas:
     ZipResponse:
@@ -1259,6 +1658,25 @@ components:
       - modloaders
       - runConfigurations
       - serverPacks
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        properties:
+          type: object
+          additionalProperties: {}
     AmountPerDate:
       type: object
       properties:

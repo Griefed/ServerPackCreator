@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.serverpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
+import de.griefed.serverpackcreator.app.web.PagedList
 import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import jakarta.servlet.http.HttpServletRequest
@@ -127,6 +128,7 @@ class ServerPackController @Autowired constructor(
     }
 
     /** One page of the server packs, newest first; [Paging] explains the parameters, the 400s and the headers. */
+    @PagedList
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
     fun getAllServerPacks(
@@ -137,6 +139,7 @@ class ServerPackController @Autowired constructor(
         Paging.answer(serverPackService.getServerPackPage(Paging.request(request, after, size, ServerPackService.ORDER)), request)
 
     /** The pages of [getAllServerPacks], under the name the paginated route always had. */
+    @PagedList
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllServerPacksPaginated(

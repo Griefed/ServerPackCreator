@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.app.web.serverpack.runconfiguration
 
+import de.griefed.serverpackcreator.app.web.PagedList
 import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import jakarta.servlet.http.HttpServletRequest
@@ -46,6 +47,7 @@ class RunConfigurationController @Autowired constructor(
      * One page of the stored run configurations, newest first; [Paging] explains the parameters, the 400s and the headers.
      * (The typo in the name is part of the shipped API surface.)
      */
+    @PagedList
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
     fun getAllRUnConfigurations(
@@ -56,6 +58,7 @@ class RunConfigurationController @Autowired constructor(
         Paging.answer(runConfigurationService.loadPage(Paging.request(request, after, size, RunConfigurationService.ORDER)), request)
 
     /** The pages of [getAllRUnConfigurations], under the name the other collections' paginated routes have. */
+    @PagedList
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllRunConfigurationsPaginated(

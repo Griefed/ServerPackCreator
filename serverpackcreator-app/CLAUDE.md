@@ -136,7 +136,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   still order. Each route's filter and order is a `@CompoundIndex` on its entity, which `DeclaredIndexCreator` creates at
   startup: `ListOrderIndexTest` holds the declarations to the orders, and `ListIndexIT` profiles the query `Paging.read`
   sends after a cursor and asks for an index scan with no sort stage. A new list route declares its index the same way,
-  takes the same parameters and answers through `Paging.answer`; its service offers a windowed method only, through `Paging.read`. Counts per day (`/stats/downloads/*`, `/stats/creation/*`)
+  takes the same parameters, answers through `Paging.answer` and carries `@PagedList`, which declares the parameters, headers
+  and 400 to springdoc; its service offers a windowed method only, through `Paging.read`. Counts per day (`/stats/downloads/*`, `/stats/creation/*`)
   still load their whole collection, which only counting in MongoDB would bound. Their `...paginated` twins page by
   downloads: the total counts downloads, and a day that straddles two pages appears on both, each with part of its
   count. They count through `AmountPerDate.perDay`, by ISO date in the JVM's default zone, which `TZ` or
