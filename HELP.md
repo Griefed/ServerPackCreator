@@ -1112,7 +1112,8 @@ age-based cleanup of any of them and promises no retention period. Keeping them 
 Only three things remove any of it:
 - the nightly database cleanup, which deletes a modpack whose archive is gone, or whose build failed while it holds no
   server pack, and a server pack whose archive is gone. A modpack with server packs survives a failed regeneration, which
-  anyone may request;
+  anyone may request. The server packs of a modpack it deletes stay, listed and downloadable, because someone may still
+  be using one;
 - the nightly file cleanup, which deletes files no record names;
 - the optional reset (below), which wipes everything.
 

@@ -10,7 +10,7 @@ When an item lands, delete it here and record it in `REFACTOR-LOG.md`.
 > repoints someone else's citation at the wrong item. `git log -S'B<n> —' -- claude-docs/BACKLOG.md` recovers
 > what any past ID meant, and is also how to find the highest one rather than trusting a number written here.
 
-Add the next item under a dated section, starting at **B64**.
+Add the next item under a dated section, starting at **B70**.
 
 > **FOUR IDS WERE REUSED, and they have been repaired — 2026-10-24.** The 2026-10-20 section issued B49, B50
 > and B51, all three of which the 2026-10-16 and 2026-10-17 sections already held, and B38 named two unrelated
@@ -36,158 +36,7 @@ see `REFACTOR-LOG.md`. **B39 and B40 are issued and gone** — the Qodana work, 
 2026-09-21; B40 deliberately *not* by the baseline it proposed, see `REFACTOR-LOG.md`. (That pass closed a
 B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated item under the same number.)
 
-## 2026-12-18 — from the analyze/audit loop on develop
-
-### B67 — `api-docs.yaml` declares neither the paging headers nor the paging 400s: resolved 2026-12-19
-
-**Decision (Griefed, 2026-12-19, "Yes, then regenerate"):** `io.swagger.core.v3:swagger-annotations` is a `compileOnly`
-dependency of `-app`, at the version springdoc resolves, and `PagedList`, beside `Paging`, declares `size`, `after`,
-`X-Total-Count`, `Link` and the 400 `ProblemDetail` once for the 19 list routes that carry it. The shipped jar is
-unchanged: `productionRuntimeClasspath` holds no swagger artifact, and the JVM skips an annotation whose class is absent.
-`api-docs.yaml` was regenerated with the isolated Preferences node; the default node's home stayed unset.
-
-### B68 — the cleanup leaves a deleted modpack's server packs standing: Griefed's decision
-
-**State:** when a modpack's archive is gone, `DatabaseCleanupSchedule` deletes the modpack through
-`ModPackService.deleteModpack`, which removes the row and the archive and nothing else. The modpack's server packs stay,
-listed by `/api/v2/serverpacks/all` and downloadable, with no modpack naming them. A2-28 in the pass-2 audit.
-
-**Why it is a decision:** a generation that loses its modpack, or is cancelled before it links its pack, deletes the
-pack, because that pack was never visible (`fix(web): a server pack whose modpack was deleted while it was generated is
-deleted too`, `fix(web): a generation cancelled before it links its server pack deletes the pack`). The packs here
-were linked and downloadable, and someone may still be using one, so deleting them would be a new retention rule,
-exactly what B42c-1 keeps with the operator.
-
-**To pick it up:** decide whether the cleanup should delete them too. If yes, iterate `modpack.serverPacks` before
-`deleteModpack` and call `ServerPackService.deleteServerPack(id)` for each, with a pin in `DatabaseCleanupScheduleTest`
-and a behaviour row.
-
-### B69 — the page walk misses a row deleted from the pages it has read: resolved 2026-12-19, every list route pages by key
-
-**Decision (Griefed, 2026-12-19, "close everything for 10.0.0"):** the list routes page by key before 10.0.0 ships, so
-the change costs no second breaking release. Every route takes `size` and `after`, the cursor its previous answer's
-`next` link named, and refuses `page` with a 400; `Paging.read` asks for the rows past the cursor's keys. The SPA's
-`everyPage` follows `rel="next"`. The same change made the links query-only, which closes A1-29: behind a proxy that
-strips a path prefix, `Link` no longer names a path the client never asked.
-
-- It reverses D4 ("a page past the last links `prev` to the last page"): there are no page numbers, so no page past
-  the last, and no `prev` or `last` link either.
-- Spring Data's keyset scrolling was tried first and rejected: it forces the id ascending, against every order and its
-  index. `serverpackcreator-app/CLAUDE.md` names the evidence.
-- Pinned in `ListPagingIT` (`aRowDeletedFromAPageAlreadyReadLeavesNoRowUnread`, red under offset paging, and every
-  walk's order), `ListIndexIT` (the profiled keyset query, red under Spring's scrolling), `PagingTest` and
-  `test/utils/pages.test.ts`.
-
 ## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
-
-### B64 — a clamd reply cut off before its NUL: resolved 2026-12-14, logged by its length; Griefed's three calls applied
-
-**Decision:** a reply cut off before its NUL is still read by its text, so the outcome is whatever `ScanOutcome.of` makes
-of that text, as before: `stream: OK` is clean, a `FOUND` line a threat (not scannable for `Heuristics.*`), clamd's
-size-limit `ERROR` not scannable, and anything else Unavailable, which follows the fail-open setting. What changed is
-what reaches the log. `ClamdClient.scan` returns a `ClamdReply` whose `complete` says whether the NUL arrived; a cut-off
-reply is logged once as a WARN naming the exchange, clamd's address and the byte count; and an unexpected cut-off reply
-becomes Unavailable named by its length (`a reply cut off after N bytes, before its NUL`), so `UploadScreening`'s WARN no
-longer quotes it. No log message carries a cut-off reply's bytes. Reading the cut as a protocol error (an `IOException`)
-was rejected: it would also have turned a cut-off `stream: OK` or `FOUND` line into Unavailable, which changes the verdict.
-
-**Evidence:**
-- The cut is detected in one place, `ClamdClient.readReply`, when the stream ends after at least one byte and before the
-  NUL. Before this change nothing told it apart from a complete reply.
-- The bytes are capped at 4096 (`MAX_REPLY_BYTES`; a longer reply is an `IOException` whose message carries none of them)
-  and decoded as US-ASCII, so CR, LF and ESC pass through. They come from whatever answers on the configured port.
-  clamd's `INSTREAM` replies name a signature or an error, not the stream's content, so an uploader does not choose them.
-- Where they went: `ScanOutcome.of` put an unexpected reply verbatim into `Unavailable.reason`
-  (`unexpected reply: '<text>'`), and `UploadScreening` logs that reason at WARN in both the fail-open and the fail-closed
-  branch. `ScanRefusal.unavailable()` takes no reason, so the reason reaches the log and never the client. The first
-  version of this change missed that path: its own WARN carried no bytes while the screening's next line quoted them.
-
-**Implemented:** `improv(web): a clamd reply cut off before its NUL is logged, by its length only`.
-- An `UploadScreeningTest` case drove `FakeClamd` through the real `ClamdClient`, `UploadScanner` and `UploadScreening`,
-  fail-closed (503 `SCANNER_UNAVAILABLE`) and fail-open (stored), and captured every message of both loggers. It was
-  observed red with the screening's WARN quoting `unexpected reply: 'stream: Win.Test.EICAR_HDB-1 FOU'`. Since B64-1 its
-  cases are `aVerdictCutOffBeforeItsEndIsRefusedWhetherOrNotFailOpenIsOn` and
-  `aCutOffReplyThatIsNoVerdictFollowsTheFailOpenSetting`.
-- `ClamdClientTest.aReplyCutOffBeforeItsNulIsReportedWithoutItsContent`, observed red with no warning at all, and
-  `aCompleteReplyIsNotReported`.
-- `ScanOutcomeTest` pins that a cut-off reply that reads as a recognised answer decides as it would complete, and that a
-  complete unexpected reply keeps clamd's words. Since B64-1 the cases are:
-  - `aCutOffReplyHoldingAWholeVerdictDecidesAsItWouldComplete`;
-  - `aVerdictCutOffBeforeItsEndIsIncompleteAndAnyOtherCutOffReplyIsNoAnswer`;
-  - `aCompleteUnexpectedReplyKeepsItsWordsAndItsLength`.
-
-**Decided by Griefed, 2026-12-14:**
-- **B64-1, a verdict cut off before it ended, is refused even under fail-open.** A cut-off reply that had begun a verdict
-  about the stream (`stream:`) and holds neither the clean verdict nor a whole `FOUND` or `ERROR` line is
-  `ScanOutcome.IncompleteVerdict`, which `UploadScreening` refuses as `SCANNER_UNAVAILABLE` whatever `clamav.fail-open`
-  says, because it may have been naming a threat. The screening's refusal is the existing one, a 503 with
-  `Retry-After: 60`; the upload is scanned in the background, so a client sees the upload's 202 and then, on polling,
-  `state` `REFUSED` with `rejection` `SCANNER_UNAVAILABLE` and `retryAfterSeconds` 60. Whole verdicts, a cut-off `stream: OK`, a
-  cut-off whole error line and a cut-off reply that is no verdict about the stream decide as before.
-  `fix(web): a clamd verdict cut off before its end is refused, even under fail-open`.
-  - `UploadScreeningTest.aVerdictCutOffBeforeItsEndIsRefusedWhetherOrNotFailOpenIsOn` was observed red with "the upload
-    was admitted" under fail-open.
-  - `aCutOffReplyThatIsNoVerdictFollowsTheFailOpenSetting`, `aCutOffCleanVerdictIsClean` and
-    `completeVerdictsDecideAsTheyAlwaysHave` pin what stays.
-  - `ScanOutcomeTest` pins the classification.
-- **A size-limit answer cut off by a reset is still not scannable.** This is a call made while applying B64-1, not one
-  of Griefed's three, so it is its own commit:
-  `fix(web): a size-limit answer cut off by a reset still refuses the upload as not scannable`.
-  - The case: clamd answers a stream past `StreamMaxLength` with `INSTREAM size limit exceeded. ERROR` and closes, and a
-    reset can cut that answer off. Cut off, it read as no answer, so fail-closed refused it as scanner trouble, and
-    fail-open would store an unscanned file of over 2 GB.
-  - Now: cut off after at least `INSTREAM size`, it can only be that answer, so it is `NotScannable` (422
-    `NOT_SCANNABLE`, no ban) whatever the fail-open setting. A shorter fragment stays no answer.
-  - `ScanOutcomeTest.aSizeLimitAnswerCutOffIsStillNotScannable` and
-    `UploadScreeningTest.aSizeLimitAnswerCutOffIsRefusedAsNotScannableWhetherOrNotFailOpenIsOn` were observed red (no
-    answer, 503).
-- **B64-2, a cut-off `stream: OK` stays clean.** The clean verdict is all there is to it, and requiring the NUL would not
-  stop a forged answer, which would carry a NUL too. Pinned by `aCutOffCleanVerdictIsClean`.
-- **B64-3, a complete unexpected reply is logged escaped and capped:**
-  `improv(web): an unexpected clamd reply is logged escaped and capped, with its length`.
-  - `ScanOutcome.of` puts it into the reason quoted and made safe: printable ASCII as it is, a backslash doubled, CR, LF
-    and tab as `\r`, `\n` and `\t`, and every other character as `\uXXXX`.
-  - It is cut between two escapes at 256 characters, the figure the decision write-up proposed (no audit names one), and
-    is always followed by its length in bytes: `unexpected reply: 'stream: Can't allocate memory ERROR' (35 bytes)`.
-  - `ScanOutcomeTest` pins the escaping, the cap, the cut between escapes, the length and a normal clamd reply, all
-    observed red against the raw text first. `UploadScreeningTest.anUnexpectedReplyCannotForgeALogLine` pins that a
-    forged line reaches the log as one escaped line.
-  - A recognised reply is logged too, a threat's signature or a heuristic's name, and the size limit's words, so those
-    are escaped and cut the same way, without the quotes and the length; clamd's own names and words come through
-    unchanged. `aRecognisedReplyIsEscapedForTheLogToo` and `aRecognisedReplyCannotForgeALogLine` were observed red with a
-    raw escape character in a signature.
-
-- **Since the pass-1 audit (2026-12-18), fail-open stores no reply that may be a verdict.**
-  `fix(web): fail-open no longer stores an upload whose clamd reply may be a verdict`.
-  - A1-6, B64-1's intent: a reply cut off within the letters of `stream:` (`stre`) is an `IncompleteVerdict` too. An
-    empty cut-off reply, or any other, stays no answer.
-  - A1-7, Griefed's call D2: a whole reply that begins `stream:` and is neither `stream: OK`, a whole `FOUND` line nor an
-    `ERROR` line is `ScanOutcome.UnrecognisedVerdict`, refused whatever `clamav.fail-open` says. clamd adds no newline
-    or space to a reply, so only something between it and SPC can produce one, `stream: Eicar FOUND\n` say. It is
-    logged with its words escaped, as a complete reply is. Since pass 2's A2-7, a reply ending in ` ERROR` that also
-    says ` FOUND` is such a reply too.
-  - `ScanOutcomeTest` and `UploadScreeningTest` pin both, observed red first ("the upload was admitted" under fail-open).
-
-### B65 — an error while reporting a stored upload: resolved 2026-12-14, caught and reported
-
-**Finding:** the pin found a defect, not only a gap. `SubmitModPackForm.followUpload` handles a poll with
-`.then(ok, fail)`, so an exception thrown while reporting an ended upload (`uploadStored`, or `uploadRefused`) did not
-reach the refusal path, but it reached nothing else either: it was an unhandled rejection, nothing told the user, and
-when it came before `resetForm()` the form kept waiting at 100 % for an upload that had long ended.
-
-**Decision:** catch it around the report, free the form first (progress cleared, allowance asked again, as every other
-end of an upload does), then tell the user that the upload has ended but its result could not be shown, naming the
-error and pointing at the modpack list, without calling the upload failed, since the server stored it. The form is freed
-before that notification so that it is freed even when no notification can be shown at all; the console then says so.
-
-**Implemented:** `fix(frontend): a stored upload whose report fails is still reported, and the form is freed`.
-`SubmitModPackForm.test.ts`'s "reports a stored upload whose own report fails, and frees the form instead of waiting on
-it" makes the success notification throw once, standing in for any error in that report, and was observed red with
-"the failed report was not told to the user: expected [] to deeply equal [StringContaining]" and an unhandled rejection;
-it also asserts that the ended upload is not polled again. "frees the form when no notification can be shown at all"
-makes every notification throw, and was observed red with the form still waiting and an unhandled rejection: the first
-version of the fix notified before freeing the form, which only survived a notification that failed once. The refusal,
-404, unknown-status and unmount tests pass unchanged.
 
 ### B66 — size `max-concurrent-scans` from a production-like host: measurement built 2026-12-14; Griefed chose to leave the default unmeasured
 
@@ -256,40 +105,6 @@ fixture, under `caffeinate`). The machine was Docker Desktop with 1 CPU and 1.9 
   `max-concurrent-scans` against clamd's `MaxThreads`) wait with it.
 
 ## 2026-12-05 — from the dependency update (`claude-deps`)
-
-### B59 — TypeScript 7 in both npm projects, blocked on the type-checking toolchain
-
-**What:** move `serverpackcreator-web-frontend` and `serverpackcreator-homepage` from TypeScript 6.0.3, the newest
-release their toolchain accepts, to 7.x.
-
-**Why it waited:** measured against 7.0.2 on 2026-12-05, in both projects:
-- typescript-eslint peers on `typescript >=4.8.4 <6.1.0` (8.74.0, and the 8.74.1 canary). With 7.0.2 in the tree
-  npm refuses every later install with `ERESOLVE` unless forced, and the forced tree fails `npm run lint` with
-  "typescript-eslint does not support TS 7.0.".
-- vue-tsc 3.4.0 loads `typescript/lib/tsc`, and 7.0's package exports only `.` and `./unstable/*`, so
-  `npm run type-check` dies with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
-- `quasar build` runs both through vite-plugin-checker (`vueTsc`, `eslint`), so it fails on both.
-
-Vitest passes on 7.0.2, since nothing it runs needs the compiler API. Microsoft's dual install (6.0 under the
-`typescript` name for tools, 7 under an alias for `tsc`) buys nothing here: neither build runs `tsc` itself.
-
-**Unblocks when** all three exist:
-1. **TypeScript 7.1 stable**, the release that ships the new API (`typescript/sync`, `typescript/async`,
-   `typescript/fs`, `typescript/ast`) and content mappers. `7.1.1-rc` was on npm on 2026-12-04.
-2. **A typescript-eslint release whose `typescript` peer range admits 7.1**
-   (`npm view typescript-eslint peerDependencies.typescript`).
-3. **Vue type-checking on 7.1** that vite-plugin-checker can drive, because its `vueTsc` checker is the build's
-   gate: a vue-tsc built on 7.1's API, or `tsc` with Vue's content mapper (`@vue/content-mapper`, see
-   https://github.com/vuejs/language-tools/pull/6170; content mappers need `--runExternalCode`).
-
-**Renovate will not raise it again by itself.** Its 7.x PR (https://git.griefed.de/Griefed/ServerPackCreator/pulls/788)
-was closed unmerged on 2026-11-29, and Renovate treats a closed PR's title, `… typescript to v7`, as "do not
-propose this major". Re-create it from the Dependency Dashboard
-(https://git.griefed.de/Griefed/ServerPackCreator/issues/709), or bump by hand.
-
-**How to verify:** the gates the 6.0.3 move passed. In each project run `npm run type-check`, `npm run lint`,
-Vitest and `quasar build`. Then plant a type error in a `.ts` file, one in a `.vue` script block, and a lint
-error, and check that each fails `quasar build`. A checker that silently checks nothing passes the first four.
 
 ### B60 — the i18n4k plugin will fail the build on Gradle 10: deferred until the first 10.0 RC, Griefed's option c
 
@@ -372,26 +187,6 @@ as a failed build.
      moving the wrapper to 10.x in its own commit.
 - **Do not** keep both the plugin and the convention: two generators would write the same `Translations` object.
 
-## 2026-11-11 — from making every clientside-mod request boot (`claude-clientside-always-boot`)
-
-### B58 — a project whose every Minecraft line is dropped gets an empty report: resolved 2026-12-19
-
-`BootCandidateSelector.selectGrindTargets` returns every selected line it could not boot as a `SkippedLine` with its
-reason, `ClientsideReport.skippedLines` carries them, `ClientsideReportRenderer` lists them under the table (and says
-when no file names a Minecraft version at all), and the grinder daemon's `Done` line names them. The entry's
-"stable release" condition was stale: the release channel is a preference, never a reason to drop a line.
-
-## 2026-10-21 — from the seven-round audit
-
-### B52 — `start.fish` swallows every stop request: resolved 2026-12-19
-
-`default_template.fish` gained `stopServer --on-signal TERM`, which records the request and forwards it, and a
-`runJavaCommand` that runs the server in the background, polls whether it has exited, and takes its exit status from
-fish's `--on-process-exit` event, leaving with 143 after a stop. The shape answers the open question of the table this
-entry carried: the event delivers the child's real status, including for a child that exits before the handler is
-registered. Executed against fish 4.9.3 locally and 4.8.1 in Alpine. `start.bat` and `start.ps1` stay out of scope,
-since Windows delivers no SIGTERM.
-
 ## 2026-10-20 — from the documentation-policy pass
 
 Three dormant GUI features were kept alive as commented-out code — 21 blocks, 270 lines across three
@@ -399,32 +194,6 @@ files — which the root `CLAUDE.md` has always forbidden and which the new docu
 again. The code is **deleted**; what it was and how to revive it is recorded here, per *the history is
 not lost, it moves to where it is looked up*. Recover any of it with
 `git log -S'<symbol>' -- <path>` on the commit that removed it.
-
-### B54 — the install4j in-app updater in `UpdateDialogs`
-
-`serverpackcreator-app/.../gui/window/UpdateDialogs.kt` carried **10 commented blocks, 200 lines**:
-three `i4J*` state flags and six private functions — `checkForUpdateI4J`, `isI4JUpdatable`,
-`checkForUpdateWithApi`, `downloadAndUpdate`, `setProgressText`, `executeUpdate` — plus the three live
-call sites that would have branched on them (the dialog's button label, the `0 ->` action, and the
-`checkForUpdate` entry point). What ships instead is the one surviving branch:
-`webUtilities.openLinkInBrowser(update.get().url().toURI())`.
-
-It launched install4j's *Standalone update downloader* (`ApplicationLauncher.launchApplication("442", …)`)
-and its updater application (`"380"`), read `sys.updatesUrl` through `Variables.getCompilerVariable`, and
-gated itself on `Files.getFileStore(installationDir).isReadOnly` plus `Util.isWindows()/isMacOS()/isLinux()
-&& !isArchive()`.
-
-**Why it waited:** it only ever works for users who installed from install4j **media**, which is one of
-four distribution shapes this project ships — the AppImages, the Windows app-image and the plain jar
-cannot use it, and the AppImage is explicitly excluded by that `!Util.isArchive()` check. Reviving it
-means deciding what the other three do, and the fallback it would replace (open the release page in a
-browser) already works for all four.
-
-**To pick it up cold:** `media` needs install4j installed locally and is not part of the dev loop, so
-there is no way to rehearse this without a licensed build — which is also why the code sat commented
-rather than behind a feature flag. The two application ids above are the install4j *Installer → Screens
-& Actions* ids, found with the IDE's "Show IDs" toggle; they are the only part not re-derivable from
-install4j's own documentation.
 
 ### B56 — the Java-executable path setting in `GlobalSettings`
 
@@ -474,32 +243,7 @@ pre-2012 glibc, not the mainstream. Three things argue against doing it now:
 or a wish to drop the artifact's size — not the glibc number on its own, which is already as low as a
 prebuilt Temurin goes.
 
-## 2026-09-25 — from the server-test plugin branch
-
-> Both defects this branch found were **fixed** on it, so they are not listed here. The residue the
-> logging fix deliberately left behind, B43, landed for 10.0.0. **B44 was then fixed too**, on the same branch, and is
-> kept below as a closed entry rather than deleted — the reason the fix went wider than the entry
-> proposed is worth more than the entry was.
-
-### B44 — `ApiPlugins.addTabExtensionTabs` calls `getTab` outside its own try-block — **ISSUED AND GONE**
-
-Closed 2026-09-25 on the same branch that filed it, at Griefed's request. The fix went wider than the
-entry proposed: `name`, `title`, `icon` and `tooltip` are third-party code on that path too, and were
-outside the guard alongside `getTab`. The whole registration is now inside it, the body lives in an
-**internal** `addTabExtensionTab` so the containment could be pinned without a fixture jar, and the
-failure message reads the extension's `name` through a guard of its own — building it eagerly is what
-put a `name` call outside the try in the first place. See `TabExtensionFailureContainmentTest` and the
-row in `API-BEHAVIOUR-CHANGES.md`.
-
 ## 2026-09-23 — from the modpack upload/check/storage pass
-
-### B41 — the extracted modpacks share a parent, and `checkManifests` read it: resolved 2026-12-19
-
-Not only latent: a test planting `mmc-pack.json` in the modpacks directory showed a manifest-less archive taking its
-Minecraft version and modloader from it. `ModpackManifestParser.parentIsInstanceFolder` now answers whether a
-directory's parent can be a launcher instance (any directory but one directly inside the modpacks directory, into
-which every archive is extracted), the default `checkManifests` and `manifestCandidates` ask it, and overloads take the
-answer explicitly. MultiMC/Prism detection for a directory a user points at is unchanged.
 
 ### B42 — the web API's public surface is unauthenticated by policy, not by oversight
 
@@ -817,5 +561,3 @@ beyond the one-goal commit that introduced the sanitiser.
 on its own in CI), at which point the workaround stops carrying its weight. Note the foojay asymmetry is the
 first thing to re-solve: an included build evaluates its settings standalone, so the resolver needs a version
 there, which is exactly what fails today under the root build.
-
-## 2026-10-17 — from merging the open renovate PRs
