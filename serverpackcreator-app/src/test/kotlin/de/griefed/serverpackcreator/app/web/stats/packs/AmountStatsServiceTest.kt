@@ -19,17 +19,20 @@
  */
 package de.griefed.serverpackcreator.app.web.stats.packs
 
-import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
-import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackRepository
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.bson.Document
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import org.springframework.data.mongodb.core.MongoOperations
+import org.springframework.data.mongodb.core.aggregation.Aggregation
+import org.springframework.data.mongodb.core.aggregation.AggregationResults
+import org.springframework.data.mongodb.core.aggregation.TypedAggregation
 
 /**
  * Tests for [AmountStatsService], which serves the public `/api/v2/stats` endpoint.
@@ -44,44 +47,42 @@ import org.junit.jupiter.api.Test
  * where lookup counts were left unpinned as an implementation detail: for this service the shape *is*
  * the defect being fixed.
  */
+/**
+ * Tests for [AmountStatsService], serving the public `/api/v2/stats/packs` endpoint: the totals come from `count()`, the
+ * tallies from one aggregation, and no repository loads a collection. AmountStatsIT holds the tallies to a real MongoDB.
+ */
 internal class AmountStatsServiceTest {
 
     private val serverPackRepository = mockk<ServerPackRepository>()
     private val modpackRepository = mockk<ModPackRepository>()
     private val runConfigurationRepository = mockk<RunConfigurationRepository>()
+    private val mongoOperations = mockk<MongoOperations>()
     private val amountStatsService =
-        AmountStatsService(serverPackRepository, modpackRepository, runConfigurationRepository)
+        AmountStatsService(serverPackRepository, modpackRepository, runConfigurationRepository, mongoOperations)
 
-    /** A server pack carrying the given run-configuration, which is all the tallies read. */
-    private fun serverPack(minecraftVersion: String, modloader: String, modloaderVersion: String): ServerPack {
-        val runConfiguration = RunConfiguration(
-            minecraftVersion, modloader, modloaderVersion, mutableListOf(), mutableListOf(), mutableListOf()
-        )
-        return ServerPack(0, runConfiguration, null, "pack", null, "modpack1")
-    }
-
-    /**
-     * Pins that the tallies are correct **and** cost one collection scan plus three counts.
-     *
-     * `findAll()` was called on the server packs twice — once for the tally, once purely for `.size` —
-     * and on the modpacks and run-configurations once each, again only for `.size`.
-     */
-    @Test
-    fun statsAreTalliedFromOneScanAndThreeCounts() {
-        val packs = listOf(
-            serverPack("1.20.1", "Forge", "47.2.0"),
-            serverPack("1.20.1", "Forge", "47.2.0"),
-            serverPack("1.20.1", "NeoForge", "47.1.0"),
-            serverPack("1.21.1", "Fabric", "0.16.0")
-        )
-        every { serverPackRepository.findAll() } returns packs
-        every { serverPackRepository.count() } returns packs.size.toLong()
+    private fun answering(tallies: Document?) {
+        every { mongoOperations.getCollectionName(RunConfiguration::class.java) } returns "runConfiguration"
+        every { mongoOperations.aggregate(any<TypedAggregation<*>>(), Document::class.java) } returns
+            AggregationResults(listOfNotNull(tallies), Document())
+        every { serverPackRepository.count() } returns 4L
         every { modpackRepository.count() } returns 7L
         every { runConfigurationRepository.count() } returns 3L
-        // Stubbed but expected unused: without these the guard would fail with a missing-answer
-        // exception rather than naming the redundant scan it is actually guarding against.
-        every { modpackRepository.findAll() } returns emptyList()
-        every { runConfigurationRepository.findAll() } returns emptyList()
+    }
+
+    private fun counted(vararg entries: Pair<String, Int>) =
+        entries.map { (value, count) -> Document("_id", value).append("count", count) }
+
+    /** The totals are counts and the tallies are the aggregation's facets, and nothing loads a collection. */
+    @Test
+    fun theTotalsAreCountedAndTheTalliesAggregated() {
+        answering(
+            Document(AmountStatsService.MINECRAFT_VERSIONS, counted("1.20.1" to 3, "1.21.1" to 1))
+                .append(AmountStatsService.MODLOADERS, counted("Forge" to 2, "NeoForge" to 1, "Fabric" to 1))
+                .append(
+                    AmountStatsService.MODLOADER_VERSIONS,
+                    counted("Forge-47.2.0" to 2, "NeoForge-47.1.0" to 1, "Fabric-0.16.0" to 1)
+                )
+        )
 
         val stats = amountStatsService.stats
 
@@ -91,61 +92,46 @@ internal class AmountStatsServiceTest {
         Assertions.assertEquals(mapOf("1.20.1" to 3, "1.21.1" to 1), stats.minecraftVersions)
         Assertions.assertEquals(mapOf("Forge" to 2, "NeoForge" to 1, "Fabric" to 1), stats.modloaders)
         Assertions.assertEquals(
-            mapOf("Forge-47.2.0" to 2, "NeoForge-47.1.0" to 1, "Fabric-0.16.0" to 1),
-            stats.modloaderVersions
+            mapOf("Forge-47.2.0" to 2, "NeoForge-47.1.0" to 1, "Fabric-0.16.0" to 1), stats.modloaderVersions
         )
-
-        verify(exactly = 1) { serverPackRepository.findAll() }
-        verify(exactly = 1) { serverPackRepository.count() }
-        verify(exactly = 1) { modpackRepository.count() }
-        verify(exactly = 1) { runConfigurationRepository.count() }
+        verify(exactly = 0) { serverPackRepository.findAll() }
         verify(exactly = 0) { modpackRepository.findAll() }
         verify(exactly = 0) { runConfigurationRepository.findAll() }
     }
 
-    /**
-     * Pins that an empty database yields empty tallies and zeroes rather than failing — the counts must
-     * come from the repository, not from the (absent) scanned entries.
-     */
+    /** An empty collection yields no facet document at all, and the tallies are then empty rather than a failure. */
     @Test
-    fun anEmptyDatabaseYieldsEmptyStats() {
-        every { serverPackRepository.findAll() } returns emptyList()
-        every { serverPackRepository.count() } returns 0L
-        every { modpackRepository.count() } returns 0L
-        every { runConfigurationRepository.count() } returns 0L
-        every { modpackRepository.findAll() } returns emptyList()
-        every { runConfigurationRepository.findAll() } returns emptyList()
+    fun noTalliesMakeEmptyMaps() {
+        answering(null)
 
         val stats = amountStatsService.stats
 
-        Assertions.assertEquals(0, stats.modPacks)
-        Assertions.assertEquals(0, stats.serverPacks)
-        Assertions.assertEquals(0, stats.runConfigurations)
         Assertions.assertTrue(stats.minecraftVersions.isEmpty())
         Assertions.assertTrue(stats.modloaders.isEmpty())
         Assertions.assertTrue(stats.modloaderVersions.isEmpty())
     }
 
-    /**
-     * A server pack whose run-configuration reference no longer resolves still counts as a server pack, but
-     * has nothing to tally by; it must not fail the public stats endpoint.
-     */
+    /** The pipeline joins by the reference's `$id`, drops what does not resolve, and counts the three facets. */
     @Test
-    fun aServerPackWithoutARunConfigurationIsLeftOutOfTheTallies() {
-        val unresolved = ServerPack(0, null, null, "pack", null, "modpack1")
-        every { serverPackRepository.findAll() } returns listOf(unresolved, serverPack("1.21.1", "Fabric", "0.16.0"))
-        every { serverPackRepository.count() } returns 2L
-        every { modpackRepository.count() } returns 1L
-        every { runConfigurationRepository.count() } returns 1L
+    fun thePipelineJoinsByTheReferencesIdAndCountsEachFacet() {
+        val stages = AmountStatsService.tallies("runConfiguration").toPipeline(Aggregation.DEFAULT_CONTEXT)
 
-        val stats = amountStatsService.stats
-
-        Assertions.assertEquals(2, stats.serverPacks)
-        Assertions.assertEquals(mapOf("1.21.1" to 1), stats.minecraftVersions)
-        Assertions.assertEquals(mapOf("Fabric" to 1), stats.modloaders)
+        Assertions.assertEquals(
+            listOf("\$match", "\$addFields", "\$lookup", "\$unwind", "\$facet"),
+            stages.map { it.keys.single() }
+        )
+        Assertions.assertEquals(
+            Document("from", "runConfiguration").append("localField", "runConfigurationId")
+                .append("foreignField", "_id").append("as", "runConfig"),
+            stages[2]["\$lookup"]
+        )
+        Assertions.assertEquals(
+            setOf(
+                AmountStatsService.MINECRAFT_VERSIONS,
+                AmountStatsService.MODLOADERS,
+                AmountStatsService.MODLOADER_VERSIONS
+            ),
+            (stages[4]["\$facet"] as Document).keys
+        )
     }
-
-    /** A modpack, only needed to prove the modpack count is not derived from a scan. */
-    @Suppress("unused")
-    private fun modPack() = ModPack()
 }

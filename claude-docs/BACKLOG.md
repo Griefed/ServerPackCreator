@@ -369,12 +369,14 @@ too, never deprecated and never cut silently.
   links are those of the downloads they count.
 - **Order:** each list has a fixed order ending on the document's id (`ModPackService.ORDER` and its siblings), so rows
   with equal dates cannot fall on both sides of a page boundary.
-- **No unbounded read from a route:** the services' unpaged list methods that only routes used are deleted.
-  `getModpacks()` and `getServerPacks()` remain for the per-day creation counts.
-- **Still reading whole collections, and why:** `/stats/downloads/modpacks`, `/stats/downloads/serverpacks` and
-  `/stats/creation/*` count per day. Their answers are a row per day, but they load every download or pack to count
-  them. Paging their output would falsify the counts without bounding the read; bounding it means counting in MongoDB
-  (`$group`), which is a change of its own and is not made here.
+- **No unbounded read from a route:** the services' unpaged list methods that only routes used are deleted, and with
+  the statistics counted in MongoDB `getModpacks()` and `getServerPacks()` went too.
+- **The statistics count in MongoDB (Griefed's call, 2026-12-19):** `/stats/downloads/modpacks`,
+  `/stats/downloads/serverpacks` and `/stats/creation/*` group by day in one aggregation (`DailyCounts`), and
+  `/stats/packs` tallies the server packs by their run configuration in another (`AmountStatsService.tallies`); both
+  answer exactly as before. `perf(web): count the per-day statistics in MongoDB instead of loading every document` and
+  `perf(web): tally the pack statistics in MongoDB instead of loading every server pack`; `DailyCountsIT` and
+  `AmountStatsIT` hold each to the JVM's count over the same collection.
 - **The SPA,** which read three `/all` routes whole, walks their pages through `utils/pages.everyPage`, 100 rows a
   request. The tables and the upload form's selectors therefore show, sort and search everything as before. Server-side
   pagination for the tables is documented in the frontend `CLAUDE.md` rather than built: it would confine sorting and
