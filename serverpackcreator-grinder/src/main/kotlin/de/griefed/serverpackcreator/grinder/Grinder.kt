@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.grinder
 
+import de.griefed.serverpackcreator.clientside.verdict.ClientsideReport
 import de.griefed.serverpackcreator.grinder.report.VerdictStore
 import de.griefed.serverpackcreator.grinder.source.RequeueStore
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
@@ -70,7 +71,7 @@ class Grinder(
      * what turns the suspicion into evidence: grind the dependency alone and see whether it crashes.
      * Failure here is logged and dropped, because a queueing problem must not cost the verdicts just earned.
      */
-    private fun queueBlamedDependencies(report: de.griefed.serverpackcreator.clientside.verdict.ClientsideReport, candidate: GrindCandidate) {
+    private fun queueBlamedDependencies(report: ClientsideReport, candidate: GrindCandidate) {
         // Not `store`: this class already has one, of a different type, and shadowing it here made the two
         // reads three lines apart look like the same collaborator.
         val queue = requeue ?: return
@@ -177,16 +178,31 @@ class Grinder(
         // Report the boot result alongside the verdict: a verdict reached *without* a boot is a much weaker
         // claim than one that booted, and only the log can tell them apart afterwards.
         log.info(
-            "Done ${candidate.platform}/${candidate.slug} → " +
-                report.perTarget
-                    .joinToString(", ") {
-                        "${it.minecraftLine ?: "?"}/${it.loader}=${it.verdict}(boot:${it.bootResult ?: "none"})"
-                    }
-                    .ifEmpty { "no verdicts" } +
+            "Done ${candidate.platform}/${candidate.slug} → ${outcomeOf(report)}" +
                 " after ${Duration.between(startedAt, clock()).seconds}s"
         )
         status?.endCandidate(GrindOutcome.VERIFIED)
         return GrindOutcome.VERIFIED
+    }
+
+    companion object {
+        /**
+         * What one grind of a project came to, for its log line: each row's verdict and boot, then each line that was
+         * not ground and why. A project with no row records no verdict, so this line is the only trace of the reason.
+         */
+        internal fun outcomeOf(report: ClientsideReport): String {
+            val rows = report.perTarget
+                .joinToString(", ") {
+                    "${it.minecraftLine ?: "?"}/${it.loader}=${it.verdict}(boot:${it.bootResult ?: "none"})"
+                }
+                .ifEmpty { "no verdicts" }
+            if (report.skippedLines.isEmpty()) {
+                return rows
+            }
+            return rows + report.skippedLines.joinToString("; ", prefix = " (not ground: ", postfix = ")") {
+                "${it.minecraftLine}: ${it.reason}"
+            }
+        }
     }
 }
 

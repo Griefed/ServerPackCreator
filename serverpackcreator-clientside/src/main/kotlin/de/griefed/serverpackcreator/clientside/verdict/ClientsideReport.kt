@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.clientside.verdict
 
 import de.griefed.serverpackcreator.clientside.platform.DeclaredSupport
+import de.griefed.serverpackcreator.clientside.platform.SkippedLine
 import de.griefed.serverpackcreator.clientside.ClientsideReportRenderer
 /**
  * Result of the jar metadata scan for one loader, including the case where it was deliberately put
@@ -171,5 +172,7 @@ data class ClientsideReport(
     /** Per-loader verdicts. */
     val perTarget: List<GrindTargetVerdict>,
     /** Every published file-name, so the maintainer can sanity-check the stems. */
-    val fileNames: List<String>
+    val fileNames: List<String>,
+    /** Each version-line selected for grinding that no loader could boot, with the reason. */
+    val skippedLines: List<SkippedLine> = emptyList()
 )

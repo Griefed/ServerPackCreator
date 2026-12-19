@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.grinder
 
 import de.griefed.serverpackcreator.clientside.platform.DeclaredSupport
+import de.griefed.serverpackcreator.clientside.platform.SkippedLine
 import de.griefed.serverpackcreator.clientside.verdict.JarScan
 import de.griefed.serverpackcreator.clientside.verdict.Verdict
 import de.griefed.serverpackcreator.grinder.report.VerdictField
@@ -432,5 +433,25 @@ internal class GrinderTest {
     fun poolRejectsANonPositiveWorkerCount() {
         val grinder = Grinder({ clientsideReport("x", emptyList()) }, InMemoryVerdictStore())
         assertThrows<IllegalArgumentException> { GrindPool(grinder, workerCount = 0) }
+    }
+
+    /**
+     * A project with no row says in its log line which lines were skipped and why: it records no verdict, so the
+     * line is the only trace of why the daemon grinds it again every sweep.
+     */
+    @Test
+    fun theDoneLineNamesEveryLineThatWasNotGround() {
+        val report = clientsideReport("plugin", emptyList()).copy(
+            skippedLines = listOf(SkippedLine("1.21", "published only for Paper, which no grind boots"))
+        )
+
+        Assertions.assertEquals(
+            "no verdicts (not ground: 1.21: published only for Paper, which no grind boots)",
+            Grinder.outcomeOf(report)
+        )
+        Assertions.assertEquals(
+            "1.20/NeoForge=CONFIRMED(boot:none)",
+            Grinder.outcomeOf(clientsideReport("mod", listOf(targetVerdict("NeoForge", "mod-", Verdict.CONFIRMED))))
+        )
     }
 }

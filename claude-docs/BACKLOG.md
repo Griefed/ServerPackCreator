@@ -374,15 +374,12 @@ as a failed build.
 
 ## 2026-11-11 — from making every clientside-mod request boot (`claude-clientside-always-boot`)
 
-### B58 — a project whose every Minecraft line is dropped gets an empty report with no reason
+### B58 — a project whose every Minecraft line is dropped gets an empty report: resolved 2026-12-19
 
-**What:** `BootCandidateSelector.pickGrindTargets` silently drops a line with no file that is a stable
-release, under a loader in `LOADER_PRIORITY`, with a loader build for that Minecraft. If every line drops, the
-report is an empty table and "_None could be derived_", and nothing says why.
-
-**Why it waited:** the renderer cannot say why — the report model records no dropped lines — so the fix is in
-the engine (record each dropped line and its reason, and render them), which is wider than the workflow work
-it was found during. Unmeasured how often it happens.
+`BootCandidateSelector.selectGrindTargets` returns every selected line it could not boot as a `SkippedLine` with its
+reason, `ClientsideReport.skippedLines` carries them, `ClientsideReportRenderer` lists them under the table (and says
+when no file names a Minecraft version at all), and the grinder daemon's `Done` line names them. The entry's
+"stable release" condition was stale: the release channel is a preference, never a reason to drop a line.
 
 ## 2026-10-21 — from the seven-round audit
 
