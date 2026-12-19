@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.api.config
 
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.utilities.common.Utilities
+import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -38,7 +39,14 @@ import java.io.File
  */
 internal class ManifestCandidatesTest {
 
-    private val parser = ModpackManifestParser(mockk<ApiProperties>(relaxed = true), mockk<Utilities>(relaxed = true))
+    private val properties = mockk<ApiProperties>(relaxed = true)
+
+    init {
+        // A relaxed mock's modpacksDirectory only differs from a test's parent by accident; pin it explicitly.
+        every { properties.modpacksDirectory } returns File("/a/directory/no/test/uses")
+    }
+
+    private val parser = ModpackManifestParser(properties, mockk<Utilities>(relaxed = true))
 
     /**
      * Pins the exact set and order of candidates. Order is meaningful: `checkManifests` takes the first
@@ -114,10 +122,42 @@ internal class ManifestCandidatesTest {
     fun anExtractionIntoTheModpacksDirectoryOffersOnlyItsOwnManifests() {
         val modpacks = File("/spc/home/modpacks").absoluteFile
         val properties = mockk<ApiProperties>(relaxed = true)
-        io.mockk.every { properties.modpacksDirectory } returns modpacks
+        every { properties.modpacksDirectory } returns modpacks
         val extracting = ModpackManifestParser(properties, mockk<Utilities>(relaxed = true))
 
         Assertions.assertEquals(4, extracting.manifestCandidates(File(modpacks, "upload").absolutePath).size)
         Assertions.assertEquals(7, extracting.manifestCandidates(File(modpacks, "Instance/.minecraft").absolutePath).size)
+    }
+
+    /**
+     * A relative destination's parent candidates are absolute, as [ModpackManifestParser.parentIsInstanceFolder] reads
+     * the parent, so the candidates and the check that decides whether to offer them name the same directory.
+     */
+    @Test
+    fun aRelativeDestinationsParentCandidatesAreAbsolute() {
+        val candidates = parser.manifestCandidates("pack", parentIsInstanceFolder = true)
+        val parent = File("pack").absoluteFile.parentFile
+        Assertions.assertEquals(
+            listOf(
+                File(parent, "instance.json"),
+                File(parent, "mmc-pack.json"),
+                File(parent, "instance.cfg")
+            ),
+            candidates.takeLast(3)
+        )
+    }
+
+    /** A destination with no parent at all — the filesystem root — offers only its own four candidates. */
+    @Test
+    fun aDestinationWithoutAParentHasOnlyItsOwnCandidates() {
+        Assertions.assertEquals(
+            listOf(
+                File("/minecraftinstance.json"),
+                File("/manifest.json"),
+                File("/modrinth.index.json"),
+                File("/instance.json")
+            ),
+            parser.manifestCandidates("/", parentIsInstanceFolder = true)
+        )
     }
 }

@@ -75,7 +75,7 @@ class ModpackManifestParser(
         if (!parentIsInstanceFolder) {
             return own
         }
-        val parent = File(destination).parentFile
+        val parent = File(destination).absoluteFile.parentFile ?: return own
         return own + listOf(File(parent, "instance.json"), File(parent, "mmc-pack.json"), File(parent, "instance.cfg"))
     }
 
@@ -116,17 +116,16 @@ class ModpackManifestParser(
     ): String? {
         var packName: String? = null
         val candidates = manifestCandidates(destination, parentIsInstanceFolder)
-        val parent = File(destination).parentFile
-        val curseMinecraftInstance = File(destination, "minecraftinstance.json")
-        val curseManifest = File(destination, "manifest.json")
-        val modrinthIndex = File(destination, "modrinth.index.json")
-        val atLauncherInstance = File(destination, "instance.json")
-        val gdLauncherInstance = File(parent, "instance.json")
-        val mmcPrismPack = File(parent, "mmc-pack.json")
-        val mmcPrismInstance = File(parent, "instance.cfg")
-        fun File.isPresentCandidate() = this in candidates && exists()
+        val parent = File(destination).absoluteFile.parentFile
+        val curseMinecraftInstance = presentCandidate(candidates, File(destination), "minecraftinstance.json")
+        val curseManifest = presentCandidate(candidates, File(destination), "manifest.json")
+        val modrinthIndex = presentCandidate(candidates, File(destination), "modrinth.index.json")
+        val atLauncherInstance = presentCandidate(candidates, File(destination), "instance.json")
+        val gdLauncherInstance = presentCandidate(candidates, parent, "instance.json")
+        val mmcPrismPack = presentCandidate(candidates, parent, "mmc-pack.json")
+        val mmcPrismInstance = presentCandidate(candidates, parent, "instance.cfg")
         when {
-            curseMinecraftInstance.isPresentCandidate() -> {
+            curseMinecraftInstance != null -> {
                 // Check minecraftinstance.json usually created by Overwolf's CurseForge launcher.
                 // Check misc/curseforge/minecraftinstance.json in the repo
                 try {
@@ -142,7 +141,7 @@ class ModpackManifestParser(
                 }
             }
 
-            curseManifest.isPresentCandidate() && isServerPackManifest(curseManifest) -> {
+            curseManifest != null && isServerPackManifest(curseManifest) -> {
                 // A server pack ServerPackCreator generated, uploaded or selected as a modpack.
                 try {
                     updateConfigModelFromServerPackManifest(packConfig, curseManifest)
@@ -152,7 +151,7 @@ class ModpackManifestParser(
                 }
             }
 
-            curseManifest.isPresentCandidate() && isCurseManifest(curseManifest) -> {
+            curseManifest != null && isCurseManifest(curseManifest) -> {
                 // Check manifest.json usually created by Overwolf's CurseForge launcher.
                 // Check misc/curseforge/manifest.json in the repo
                 try {
@@ -164,7 +163,7 @@ class ModpackManifestParser(
                 }
             }
 
-            modrinthIndex.isPresentCandidate() -> {
+            modrinthIndex != null -> {
                 // Check modrinth.index.json, carried by a .mrpack and kept by launchers that install one.
                 try {
                     updateConfigModelFromModrinthManifest(packConfig, modrinthIndex)
@@ -175,11 +174,11 @@ class ModpackManifestParser(
                 }
             }
 
-            atLauncherInstance.isPresentCandidate() -> {
+            atLauncherInstance != null -> {
                 // Check instance.json usually created by ATLauncher
                 // Check misc/atlauncher/instance.json in the repo
                 try {
-                    updateConfigModelFromATLauncherInstance(packConfig, File(destination, "instance.json"))
+                    updateConfigModelFromATLauncherInstance(packConfig, atLauncherInstance)
                     packName = updatePackName(packConfig, "launcher", "name")
                 } catch (ex: IOException) {
                     log.error("Error parsing config.json from ZIP-file.", ex)
@@ -188,7 +187,7 @@ class ModpackManifestParser(
             }
 
 
-            gdLauncherInstance.isPresentCandidate() -> {
+            gdLauncherInstance != null -> {
                 // Check the instance.json usually created by new versions of GDLauncher, in the parent folder.
                 try {
                     updateConfigModelFromGDInstanceJson(packConfig, gdLauncherInstance)
@@ -199,7 +198,7 @@ class ModpackManifestParser(
                 }
             }
 
-            mmcPrismPack.isPresentCandidate() -> {
+            mmcPrismPack != null -> {
                 // Check mmc-pack.json usually created by MultiMC or Prism Launcher
                 try {
                     updateConfigModelFromMMCPack(packConfig, mmcPrismPack)
@@ -208,7 +207,7 @@ class ModpackManifestParser(
                     configCheck.modpackErrors.add(Translations.configuration_log_error_zip_mmcpack.toString())
                 }
                 try {
-                    if (mmcPrismInstance.isPresentCandidate()) {
+                    if (mmcPrismInstance != null) {
                         packName = updateDestinationFromInstanceCfg(mmcPrismInstance)
                         packConfig.name = packName
                     }
@@ -219,6 +218,13 @@ class ModpackManifestParser(
         }
         return packName
     }
+
+    /**
+     * The candidate in [candidates] named [name] in [directory], or `null` when the list does not offer it, when
+     * [directory] is none — a destination without a parent has no parent candidates — or when the file is absent.
+     */
+    private fun presentCandidate(candidates: List<File>, directory: File?, name: String): File? =
+        directory?.let { dir -> candidates.firstOrNull { it == File(dir, name) && it.exists() } }
 
     /**
      * **`manifest.json`**
