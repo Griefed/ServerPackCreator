@@ -157,8 +157,9 @@ object BootCandidateSelector {
      * The targets to grind for a project publishing [files]: one per Minecraft version-line [linePolicy]
      * selects, each under the first loader of [LOADER_PRIORITY] that line has a bootable build for.
      *
-     * A line no loader can boot is dropped rather than reported — there is nothing to run, so a verdict about
-     * it would be a verdict about our own selection. Newest line first, which is [linePolicy]'s ordering.
+     * A line no loader can boot yields no target — there is nothing to run, so a verdict about it would be a verdict
+     * about our own selection; [selectGrindTargets] names it and why. Newest line first, which is [linePolicy]'s
+     * ordering.
      *
      * **Two passes over the priority order, and the second is what keeps a stated loader winning.** An
      * untagged file (CurseForge published no modloader facet before Minecraft 1.13) matches every loader, so
