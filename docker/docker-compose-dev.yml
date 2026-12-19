@@ -152,11 +152,11 @@ services:
       # Extra JVM options, empty unless given. To attach IntelliJ to the application inside the image:
       #   SPC_JVM_OPTIONS='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005' \
       #     docker compose -f docker/docker-compose-dev.yml --profile app up --build
-      # then a "Remote JVM Debug" configuration on 127.0.0.1:5005.
+      # then a "Remote JVM Debug" configuration on 127.0.0.1:5005. SPC_DEBUG_PORT moves the host's side of it.
       SPC_JVM_OPTIONS: ${SPC_JVM_OPTIONS:-}
     ports:
       - "127.0.0.1:8080:8080"
-      - "127.0.0.1:5005:5005"
+      - "127.0.0.1:${SPC_DEBUG_PORT:-5005}:5005"
     volumes:
       - modpacks:/app/serverpackcreator/modpacks
       - server-packs:/app/serverpackcreator/server-packs
