@@ -1240,8 +1240,11 @@ internal class ScriptTemplateContentTest {
             P=${'$'}!
             n=0
             while ! grep -q CHILD-STDIN "${'$'}D/stopped.log" && [ ${'$'}n -lt 100 ]; do sleep 0.1; n=${'$'}((n + 1)); done
+            ( sleep 10; kill -KILL ${'$'}P 2>/dev/null ) &
+            W=${'$'}!
             kill -TERM ${'$'}P
             wait ${'$'}P; code=${'$'}?
+            kill ${'$'}W 2>/dev/null
             grep -q 'CHILD-STDIN:say hello' "${'$'}D/stopped.log" || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} console: ${'$'}(cat "${'$'}D/stopped.log")"
             grep -q CHILD-GOT-TERM "${'$'}D/stopped.log" || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} forward: ${'$'}(cat "${'$'}D/stopped.log")"
             [ "${'$'}code" = 143 ] || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} stop exit ${'$'}code"
