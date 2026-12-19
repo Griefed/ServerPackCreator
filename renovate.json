@@ -29,6 +29,11 @@
       "matchUpdateTypes": ["major"],
       "addLabels": ["major"],
       "commitMessageSuffix": "(major)"
+    },
+    {
+      "description": "springdoc generates api-docs.yaml from the swagger annotations the controllers carry (gradle/libs.versions.toml `swaggerAnnotations`), so the two move together.",
+      "matchPackageNames": ["org.springdoc:**", "io.swagger.core.v3:**"],
+      "groupName": "springdoc and swagger annotations"
     }
   ]
 }
