@@ -4532,12 +4532,14 @@ Four read-only reviewers; every finding below was checked against the code at `2
 
 ## HIGH
 
-- **C-1, confirmed (read; the `-api` reviewer reproduced it with fish 4.9.3): a stop request that arrives before the
-  server starts is lost, in `start.fish` and `start.sh` alike.** `stopServer` forwards only while `SERVER_PID` is set;
-  earlier (Java download, an installer, the variables) it records nothing in bash and only `STOP_REQUESTED` in fish,
-  and `runJavaCommand` then starts the server anyway, which runs until the stop window kills it unsaved. Fix both
-  templates: refuse to launch once a stop was asked, and forward one that lands between the launch and `SERVER_PID`.
-  The stop case of `theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus` also lacks the watchdog its
+- **C-1, confirmed (read; the `-api` reviewer reproduced it with fish 4.9.3): in `start.fish`, a stop request that
+  arrives before the server starts is not acted on.** `stopServer` forwards only while `SERVER_PID` is set, so earlier
+  (Java download, an installer, the variables) it only records `STOP_REQUESTED`, and `runJavaCommand` then starts the
+  server anyway, which runs until the stop window kills it unsaved. `start.sh` does not share this: its `stopServer`
+  always ends with `exit 143`, so the script stops without starting the server. It has only the window between the
+  background launch and `SERVER_PID=$!`, where a stop exits without forwarding and leaves the server it just started
+  behind. (This entry first said both templates lose an early stop; reading bash's handler disproved that half.) The
+  stop case of `theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus` also lacks the watchdog its
   exit cases have.
 - **C-2, confirmed (read): the grinder grinds a project whose every Minecraft line was skipped again on every sweep.**
   Freshness is `VerdictStore.newestVerification`, and a report with an empty `perTarget` records nothing. Introduced as
