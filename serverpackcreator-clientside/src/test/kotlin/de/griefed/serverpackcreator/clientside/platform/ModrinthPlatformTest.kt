@@ -201,11 +201,11 @@ internal class ModrinthPlatformTest {
         Assertions.assertTrue("""[["categories:legacy-fabric"],["versions:1.12.2"],["project_type:mod"]]""" in url, url)
     }
 
-    /** A search that fails offers nothing, so the requirement stays unmapped instead of failing the staging. */
+    /** A search that fails is no answer at all, so a caller can tell it from a search that found nothing. */
     @Test
-    fun aFailedSearchOffersNothing() {
+    fun aFailedSearchIsNoAnswer() {
         val failing = ModrinthPlatform(HttpFetcher { _, _ -> throw java.io.IOException("offline") })
 
-        Assertions.assertEquals(emptyList<String>(), failing.searchCandidates("mysterylib_v9", "Fabric", "1.20.1"))
+        Assertions.assertNull(failing.searchCandidates("mysterylib_v9", "Fabric", "1.20.1"))
     }
 }

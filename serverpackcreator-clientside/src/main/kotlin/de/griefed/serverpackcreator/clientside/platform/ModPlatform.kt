@@ -105,10 +105,11 @@ interface ModPlatform {
      * Project refs a text search for [modId] offers among [loader] builds for [minecraftVersion], best match first.
      *
      * **A hit is a candidate, never an answer:** a search returns other people's mods whose names merely resemble the
-     * id, so a caller downloads each candidate and accepts it only when the jar itself declares [modId]. The default
-     * offers nothing, for a platform without a search worth asking.
+     * id, so a caller downloads each candidate and accepts it only when the jar itself declares [modId]. Null when the
+     * platform could not be asked, which includes the default, for a platform without a search worth asking; an empty
+     * list when it answered with nothing.
      */
-    fun searchCandidates(modId: String, loader: String, minecraftVersion: String): List<String> = emptyList()
+    fun searchCandidates(modId: String, loader: String, minecraftVersion: String): List<String>? = null
 }
 
 /**

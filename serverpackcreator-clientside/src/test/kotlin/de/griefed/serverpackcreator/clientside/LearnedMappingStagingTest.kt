@@ -109,7 +109,7 @@ internal class LearnedMappingStagingTest {
     )
 
     /** What a text search for an id offers, and every id it was asked about. Empty unless a test sets it. */
-    private var searchHits: List<String> = emptyList()
+    private var searchHits: List<String>? = emptyList()
     private val searchedFor = mutableListOf<String>()
 
     /** Answers by ref only — asking for the library by its mod id gets nothing, as a real platform would. */
@@ -124,7 +124,7 @@ internal class LearnedMappingStagingTest {
                 else -> if (nativeRef.startsWith("decoy-")) decoy.copy(slug = nativeRef) else null
             }
 
-        override fun searchCandidates(modId: String, loader: String, minecraftVersion: String): List<String> {
+        override fun searchCandidates(modId: String, loader: String, minecraftVersion: String): List<String>? {
             searchedFor += modId
             return searchHits
         }
@@ -383,5 +383,17 @@ internal class LearnedMappingStagingTest {
             learned.searchWasFruitless("Modrinth", "mysterylib_v9", "Fabric", "1.21.1"),
             "the memo key normalizes the id"
         )
+    }
+
+    /** A search that could not be made is no answer, so the next candidate asks again rather than inheriting a failure. */
+    @Test
+    fun aSearchThatCouldNotBeMadeIsAskedAgainForTheNextCandidate(@TempDir workDir: File) {
+        val learned = LearnedModIds()
+        searchHits = null
+
+        verifier(File(workDir, "first"), learned).prepareBootPack(learner, "Fabric")
+        verifier(File(workDir, "second"), learned).prepareBootPack(learner, "Fabric")
+
+        Assertions.assertEquals(listOf("mysterylib_v9", "mysterylib_v9"), searchedFor, "asked once per candidate")
     }
 }
