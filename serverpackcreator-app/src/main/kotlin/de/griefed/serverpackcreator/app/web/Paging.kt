@@ -62,6 +62,7 @@ object Paging {
     private const val SIZE = "size"
     private const val PAGE = "page"
     private val OWN_PARAMETERS = setOf(AFTER, SIZE, PAGE)
+    private val LINK_DELIMITERS = setOf(',', ';', '<', '>', '"')
 
     /**
      * The window of [size] rows in [sort]'s order that follows the cursor [after], or the first window when it is absent,
@@ -81,7 +82,7 @@ object Paging {
         if (size !in 1..MAX_SIZE) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be from 1 to $MAX_SIZE, was $size")
         }
-        val cursor = after ?: request.getParameter(AFTER)
+        val cursor = after
         val position = if (cursor == null) {
             ScrollPosition.keyset()
         } else {
@@ -158,8 +159,20 @@ object Paging {
     private fun link(request: HttpServletRequest, cursor: String?, size: Int, relation: String): String {
         val others = request.queryString.orEmpty().split('&')
             .filter { parameter -> parameter.isNotEmpty() && decodedName(parameter) !in OWN_PARAMETERS }
+            .map(::linkSafe)
         val own = listOfNotNull(cursor?.let { "$AFTER=${URLEncoder.encode(it, StandardCharsets.UTF_8)}" }, "$SIZE=$size")
         return "<?${(own + others).joinToString("&")}>; rel=\"$relation\""
+    }
+
+    /**
+     * [parameter] with each character that would end or split a Link header's URI reference percent-encoded: the
+     * delimiters `, ; < > "`, space and the other ASCII controls. What the client already encoded stays as it is.
+     */
+    private fun linkSafe(parameter: String): String = buildString {
+        for (character in parameter) {
+            val delimits = character.code <= 0x20 || character in LINK_DELIMITERS
+            append(if (delimits) "%%%02X".format(character.code) else character.toString())
+        }
     }
 
     /** [parameter]'s name as the container reads it, decoded, or as it stands when it does not decode. */

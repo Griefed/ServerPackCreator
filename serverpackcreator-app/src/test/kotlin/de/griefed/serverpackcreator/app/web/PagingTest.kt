@@ -52,10 +52,10 @@ class PagingTest {
         }
     }
 
+    /** The header's links by relation, read as RFC 8288 writes them rather than split on every comma. */
     private fun links(header: String?): Map<String, String> =
-        header.orEmpty().split(", ").filter { it.isNotBlank() }.associate { link ->
-            link.substringAfter("rel=\"").substringBefore('"') to link.substringAfter('<').substringBefore('>')
-        }
+        Regex("<([^>]*)>\\s*;\\s*rel=\"?([^\",;]*)\"?").findAll(header.orEmpty())
+            .associate { match -> match.groupValues[2] to match.groupValues[1] }
 
     private fun refusal(query: String, after: String? = null, size: Int = 100): ResponseStatusException =
         assertThrows<ResponseStatusException>(query) { Paging.request(request(query), after, size, order) }
@@ -170,6 +170,20 @@ class PagingTest {
         val next = links(Paging.answer(rows, request("%61fter=old&mark=x&%73ize=10&odd=%zz")).headers.getFirst("Link"))["next"]
 
         assertEquals("?after=${Paging.Cursor.encode(lastRow)}&size=10&mark=x&odd=%zz", next)
+    }
+
+    /** A parameter copied into a link cannot split the header or end the link, however raw the client sent it. */
+    @Test
+    fun aCopiedParameterCannotSplitTheLinkHeader() {
+        val rows = Rows(List(10) { it }, 35, Scroll(ScrollPosition.keyset(), 10, order), ScrollPosition.forward(lastRow))
+
+        val header = Paging.answer(rows, request("mark=a,b;c<d>\"e f&size=10")).headers.getFirst("Link").orEmpty()
+
+        assertEquals(
+            "?after=${Paging.Cursor.encode(lastRow)}&size=10&mark=a%2Cb%3Bc%3Cd%3E%22e%20f",
+            links(header)["next"]
+        )
+        assertEquals(2, links(header).size, header)
     }
 
     /**
