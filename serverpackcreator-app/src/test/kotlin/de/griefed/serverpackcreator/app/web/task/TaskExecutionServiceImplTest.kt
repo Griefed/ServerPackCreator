@@ -97,7 +97,8 @@ class TaskExecutionServiceImplTest {
         } answers { followingWasChecked.countDown() }
 
         val queue = TaskExecutionServiceImpl(
-            modpackService, serverPackService, configurationHandler, serverPackHandler, eventService
+            modpackService, serverPackService, configurationHandler, serverPackHandler, eventService,
+            GenerationQueueCapacity(50)
         )
         queue.submitTaskInQueue(TaskDetail(poisoned).apply { runConfiguration = mockk(relaxed = true) })
         queue.submitTaskInQueue(TaskDetail(following).apply { runConfiguration = mockk(relaxed = true) })
@@ -121,7 +122,8 @@ class TaskExecutionServiceImplTest {
         } answers { failureWasReported.countDown() }
 
         val queue = TaskExecutionServiceImpl(
-            modpackService, serverPackService, configurationHandler, serverPackHandler, eventService
+            modpackService, serverPackService, configurationHandler, serverPackHandler, eventService,
+            GenerationQueueCapacity(50)
         )
         queue.submitTaskInQueue(TaskDetail(poisoned).apply { runConfiguration = mockk(relaxed = true) })
 
@@ -133,8 +135,9 @@ class TaskExecutionServiceImplTest {
 
     // --- maintenance: pause, a bounded wait, cancellation, resume ---------------------------------------------------
 
-    private fun queue() = TaskExecutionServiceImpl(
-        modpackService, serverPackService, configurationHandler, serverPackHandler, eventService
+    private fun queue(capacity: Int = 50) = TaskExecutionServiceImpl(
+        modpackService, serverPackService, configurationHandler, serverPackHandler, eventService,
+        GenerationQueueCapacity(capacity)
     )
 
     private fun task(modpack: ModPack) = TaskDetail(modpack).apply { runConfiguration = mockk(relaxed = true) }
@@ -513,6 +516,92 @@ class TaskExecutionServiceImplTest {
         release.countDown()
     }
 
+    // --- capacity: builds queued or running, uploads' included, against which only a new request is refused ---------
+
+    @Test
+    fun aFullQueueRefusesANewBuildUntilOneEnds() {
+        every { modpackService.getModPackArchive(any()) } returns Optional.empty()
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val firstEnded = CountDownLatch(1)
+        every { eventService.submit("first", any(), ModPackStatus.ERROR, any(), any()) } answers { firstEnded.countDown() }
+        val release = CountDownLatch(1)
+        val queue = queue(capacity = 2)
+        occupyTheWorker(queue, release)
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("first", "rc")))
+        Assertions.assertTrue(queue.isFull(), "the running build and the waiting one do not fill a queue of two")
+        Assertions.assertEquals(QueueAdmission.FULL, queue.admit(request("second", "rc")))
+        Assertions.assertEquals(1, queue.getQueueSize(), "the refused build was queued")
+        verify(exactly = 0) { eventService.submit("second", any(), any(), any(), any()) }
+
+        release.countDown()
+        Assertions.assertTrue(firstEnded.await(5, TimeUnit.SECONDS), "the first build never ran")
+        Assertions.assertTrue(queue.awaitIdle(Duration.ofSeconds(5)))
+        Assertions.assertFalse(queue.isFull(), "the ended builds still fill the queue")
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("second", "rc")))
+    }
+
+    /**
+     * A waiting build that was cancelled, as a running build's next step is when maintenance cancels it, is dropped when
+     * the worker takes it, never run, and gives its place back. At a capacity of one, only that place can admit the next
+     * request once the running build has ended.
+     */
+    @Test
+    fun aCancelledBuildDroppedFromTheQueueGivesItsPlaceBack() {
+        every { modpackService.getModPackArchive(any()) } returns Optional.empty()
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue(capacity = 1)
+        occupyTheWorker(queue, release)
+        val cancelled = request("cancelled", "rc")
+        queue.submitTaskInQueue(cancelled)
+        cancelled.cancelled = true
+
+        release.countDown()
+        val until = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (queue.getQueueSize() > 0 || queue.isFull()) {
+            Assertions.assertTrue(System.nanoTime() < until, "the dropped build still holds its place")
+            Thread.sleep(20)
+        }
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("next", "rc")))
+        // By identity: ModPack's equality ignores the id, so every modpack of this test equals every other.
+        verify(exactly = 0) { modpackService.getModPackArchive(match { modpack -> modpack === cancelled.modpack }) }
+    }
+
+    /** An upload's build is never refused for a full queue, and fills it like any other. */
+    @Test
+    fun anUploadsBuildIsQueuedWhateverTheQueueHoldsAndCountsTowardsIt() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue(capacity = 1)
+        occupyTheWorker(queue, release)
+        Assertions.assertTrue(queue.isFull())
+
+        queue.submitTaskInQueue(request("uploaded", "rc"))
+
+        Assertions.assertEquals(1, queue.getQueueSize(), "an upload's build was refused for a full queue")
+        Assertions.assertEquals(QueueAdmission.FULL, queue.admit(request("requested", "rc")))
+        release.countDown()
+    }
+
+    /** A request for a build already in flight is told so, full queue or not. */
+    @Test
+    fun aDuplicateIsNamedAsSuchWhenTheQueueIsFull() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue(capacity = 2)
+        occupyTheWorker(queue, release)
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")))
+
+        Assertions.assertEquals(QueueAdmission.ALREADY_QUEUED, queue.admit(request("pack", "rc")))
+        release.countDown()
+    }
+
     // --- a build that was generated meanwhile ------------------------------------------------------------------------
 
     /**
@@ -539,6 +628,24 @@ class TaskExecutionServiceImplTest {
         Assertions.assertEquals(0, queue.getQueueSize(), "a built build was queued")
         verify(exactly = 0) { eventService.submit("pack", any(), any(), "Submitted task to queue.", any()) }
         Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the built answer held its place")
+        release.countDown()
+    }
+
+    /** A built check that fails, a database out of reach say, fails the admission and gives its place back. */
+    @Test
+    fun aFailingBuiltCheckGivesItsPlaceBack() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue(capacity = 2)
+        occupyTheWorker(queue, release)
+
+        Assertions.assertThrows(IllegalStateException::class.java) {
+            queue.admit(request("pack", "rc")) { throw IllegalStateException("the database did not answer") }
+        }
+
+        Assertions.assertFalse(queue.isFull(), "the failed admission kept its place")
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the failed admission still holds its build")
         release.countDown()
     }
 }

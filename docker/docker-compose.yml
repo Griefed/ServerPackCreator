@@ -16,6 +16,9 @@ services:
       SPC_SCHEDULE_RESET: 0 0 0 * * * #CRON expression, in TZ above; used only while SPC_RESET_ENABLED is true
       SPC_UPLOAD_IP_RESTRICTION_ENABLED: true # Limits uploads per client address. Behind a reverse proxy, see HELP.md, "Limiting Uploads", first
       SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT: 5 # Uploads one address may make in any trailing hour
+      SPC_GENERATION_IP_RESTRICTION_ENABLED: true # Limits generation requests per client address, counted like uploads. See HELP.md, "Limiting Generations"
+      SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT: 10 # Generations one address may request in any trailing hour
+      SPC_GENERATION_QUEUE_CAPACITY: 50 # Builds queued or running at once; a request for one more is refused
       SPC_SECURITY_CLAMAV_ENABLED: false # true scans every upload with the clamav service below, run with --profile clamav
       SPC_SECURITY_CLAMAV_HOST: clamav
       SPC_SECURITY_CLAMAV_PORT: 3310

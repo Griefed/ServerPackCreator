@@ -27,7 +27,9 @@ import jakarta.servlet.RequestDispatcher
 import de.griefed.serverpackcreator.app.web.index.DeclaredIndexCreator
 import de.griefed.serverpackcreator.app.web.index.IndexStore
 import de.griefed.serverpackcreator.app.web.crosssite.CrossSiteWriteFilter
+import de.griefed.serverpackcreator.app.web.generation.GenerationLimitFilter
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
+import de.griefed.serverpackcreator.app.web.task.GenerationQueueCapacity
 import de.griefed.serverpackcreator.app.web.scan.UploadScanner
 import de.griefed.serverpackcreator.app.web.scan.UploadScreening
 import de.griefed.serverpackcreator.app.web.upload.UploadBans
@@ -254,6 +256,27 @@ internal class WebServiceContextTest {
                 .filter { it.filter !is MaintenanceFilter },
             "a filter sits between the maintenance filter and the upload limit"
         )
+    }
+
+    /**
+     * The generation limit's filter is in the servlet chain for every path, right behind the upload limit, so a request
+     * refused across sites, for maintenance or by the upload limit spends none of its budget. Its budget and the queue's
+     * capacity are the ones the settings give.
+     */
+    @Test
+    fun theGenerationLimitFilterIsRegisteredForEveryPathRightBehindTheUploadLimit() {
+        val registrations = context.getBeansOfType(FilterRegistrationBean::class.java).values
+        val limit = registrations.filter { it.filter is GenerationLimitFilter }
+        Assertions.assertEquals(1, limit.size, "GenerationLimitFilter registrations: $limit")
+        Assertions.assertEquals(listOf("/*"), limit.single().urlPatterns.toList())
+        Assertions.assertEquals(UploadLimitFilter.ORDER + 1, limit.single().order)
+        Assertions.assertEquals(
+            emptyList<Any>(),
+            registrations.filter { it.order == limit.single().order && it !in limit },
+            "a filter shares the generation limit's place"
+        )
+        Assertions.assertEquals(1000, (limit.single().filter as GenerationLimitFilter).limiter.hourlyLimit)
+        Assertions.assertEquals(50, context.getBean(GenerationQueueCapacity::class.java).builds)
     }
 
     /**

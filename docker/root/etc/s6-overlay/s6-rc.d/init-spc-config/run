@@ -57,6 +57,21 @@ if [[ -n ${SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT} ]];then
   echo "de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=${SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT}" >> ${OVERRIDES}
 fi
 
+if [[ -n ${SPC_GENERATION_IP_RESTRICTION_ENABLED} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled..."
+  echo "de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled=${SPC_GENERATION_IP_RESTRICTION_ENABLED}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit..."
+  echo "de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit=${SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_GENERATION_QUEUE_CAPACITY} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.generation-queue.capacity..."
+  echo "de.griefed.serverpackcreator.spring.generation-queue.capacity=${SPC_GENERATION_QUEUE_CAPACITY}" >> ${OVERRIDES}
+fi
+
 if [[ -n ${SPC_SECURITY_CLAMAV_ENABLED} ]];then
   echo "Overriding de.griefed.serverpackcreator.spring.security.clamav.enabled..."
   echo "de.griefed.serverpackcreator.spring.security.clamav.enabled=${SPC_SECURITY_CLAMAV_ENABLED}" >> ${OVERRIDES}

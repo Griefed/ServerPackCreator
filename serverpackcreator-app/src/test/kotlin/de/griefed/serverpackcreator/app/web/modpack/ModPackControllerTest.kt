@@ -3,6 +3,7 @@ package de.griefed.serverpackcreator.app.web.modpack
 import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.assignEntityId
+import de.griefed.serverpackcreator.app.web.generation.GenerationLimitRefusal
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
 import de.griefed.serverpackcreator.app.web.pageOf
@@ -266,6 +267,18 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.modPackId").value("modpack1"))
             .andExpect(MockMvcResultMatchers.jsonPath("$.runConfigId").value("runconfig2"))
             .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(ModPackController.ALREADY_QUEUED_MESSAGE))
+    }
+
+    /** A full queue is answered exactly as the generation limit's filter answers it before the controller is reached. */
+    @Test
+    fun aFullQueueIsRefusedAsTheFilterRefusesIt() {
+        requestGeneration(QueueAdmission.FULL)
+            .andExpect(MockMvcResultMatchers.status().isServiceUnavailable)
+            .andExpect(MockMvcResultMatchers.header().string("Retry-After", "60"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(false))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.rejection").value("QUEUE_FULL"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.retryAfterSeconds").value(60))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(GenerationLimitRefusal.QUEUE_FULL_MESSAGE))
     }
 
     /**

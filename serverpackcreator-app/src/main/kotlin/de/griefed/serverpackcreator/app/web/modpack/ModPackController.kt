@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web.modpack
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
 import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.generation.GenerationLimitRefusal
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
 import de.griefed.serverpackcreator.app.web.scan.UploadIntake
@@ -159,8 +160,8 @@ class ModPackController @Autowired constructor(
 
     /**
      * Queue a server-pack generation for an already-uploaded modpack with a given run configuration. Refused with 503
-     * while maintenance runs, and with 409 while the same modpack with the same run configuration is queued or being
-     * generated.
+     * while maintenance runs or the queue is full, and with 409 while the same modpack with the same run configuration
+     * is queued or being generated. The generation limit's filter has already refused a request over its budget.
      */
     @PostMapping("/generate", produces = ["application/json"])
     @ResponseBody
@@ -243,6 +244,11 @@ class ModPackController @Autowired constructor(
             QueueAdmission.PAUSED -> MaintenanceRefusal.entity()
 
             QueueAdmission.ALREADY_BUILT -> alreadyExists(modPackID, runConfiguration.id, builtMeanwhile?.id)
+
+            QueueAdmission.FULL -> ResponseEntity.status(GenerationLimitRefusal.UNAVAILABLE_STATUS)
+                .header(HttpHeaders.RETRY_AFTER, GenerationLimitRefusal.RETRY_AFTER_SECONDS.toString())
+                .header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+                .body(GenerationLimitRefusal.queueFull())
         }
     }
 

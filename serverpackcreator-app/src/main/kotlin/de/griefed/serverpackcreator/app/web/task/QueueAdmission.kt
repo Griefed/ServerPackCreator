@@ -31,5 +31,8 @@ enum class QueueAdmission {
     ALREADY_BUILT,
 
     /** Maintenance holds the queue, so nothing was queued. */
-    PAUSED
+    PAUSED,
+
+    /** As many builds as the queue holds are queued or running, so nothing was queued. */
+    FULL
 }

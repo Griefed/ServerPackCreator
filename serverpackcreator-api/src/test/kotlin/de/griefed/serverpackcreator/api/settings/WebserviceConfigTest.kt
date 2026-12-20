@@ -324,6 +324,83 @@ internal class WebserviceConfigTest {
     }
 
     /**
+     * Pins the generation limit's three settings: on at ten requests per hour per address, with a queue holding fifty
+     * builds, when absent; and read and written through the property-store under the keys Spring resolves.
+     */
+    @Test
+    fun theGenerationLimitIsOnAtTenPerHourAndTheQueueHoldsFiftyUntilConfigured() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        Assertions.assertTrue(webserviceConfig.generationLimitEnabled)
+        Assertions.assertEquals(10, webserviceConfig.generationLimitHourly)
+        Assertions.assertEquals(50, webserviceConfig.generationQueueCapacity)
+
+        webserviceConfig.generationLimitEnabled = false
+        webserviceConfig.generationLimitHourly = 20
+        webserviceConfig.generationQueueCapacity = 80
+
+        Assertions.assertFalse(webserviceConfig.generationLimitEnabled)
+        Assertions.assertEquals(20, webserviceConfig.generationLimitHourly)
+        Assertions.assertEquals(80, webserviceConfig.generationQueueCapacity)
+        Assertions.assertEquals(
+            "false",
+            store.properties.getProperty("de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled")
+        )
+        Assertions.assertEquals(
+            "20",
+            store.properties.getProperty("de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit")
+        )
+        Assertions.assertEquals(
+            "80",
+            store.properties.getProperty("de.griefed.serverpackcreator.spring.generation-queue.capacity")
+        )
+        Assertions.assertTrue(warnings.isEmpty(), "valid values were reported: ${warnings.map { it.message.formattedMessage }}")
+    }
+
+    /** Only `false` switches the generation limit off, as it does the upload limit's. */
+    @Test
+    fun onlyFalseSwitchesTheGenerationLimitOff() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        store.define(WebserviceConfig.GENERATION_LIMIT_ENABLED_KEY, " FALSE ")
+        Assertions.assertFalse(webserviceConfig.generationLimitEnabled)
+        Assertions.assertTrue(warnings.isEmpty(), "a valid value was reported: ${warnings.map { it.message.formattedMessage }}")
+
+        for (value in listOf("ture", "no", "0", "off")) {
+            warnings.clear()
+            store.define(WebserviceConfig.GENERATION_LIMIT_ENABLED_KEY, value)
+            Assertions.assertTrue(webserviceConfig.generationLimitEnabled, "'$value' switched the generation limit off")
+            assertOneWarningNaming(WebserviceConfig.GENERATION_LIMIT_ENABLED_KEY, value)
+        }
+    }
+
+    /**
+     * A generation number that is not a whole number of at least one falls back to its shipped value and is reported;
+     * a valid one is used as it is.
+     */
+    @Test
+    fun aGenerationNumberThatIsNotAWholeNumberOfAtLeastOneFallsBackAndIsReported() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        val numbers = listOf(
+            Triple(WebserviceConfig.GENERATION_LIMIT_HOURLY_KEY, 10) { webserviceConfig.generationLimitHourly },
+            Triple(WebserviceConfig.GENERATION_QUEUE_CAPACITY_KEY, 50) { webserviceConfig.generationQueueCapacity }
+        )
+        for ((key, shipped, read) in numbers) {
+            for (value in listOf("0", "-3", "abc", "5.5", "99999999999")) {
+                warnings.clear()
+                store.define(key, value)
+                Assertions.assertEquals(shipped, read(), "$key '$value'")
+                assertOneWarningNaming(key, value)
+            }
+            warnings.clear()
+            store.define(key, " 7 ")
+            Assertions.assertEquals(7, read(), key)
+            Assertions.assertTrue(warnings.isEmpty(), "a valid $key was reported")
+        }
+    }
+
+    /**
      * Pins the virus scan's settings: off, against clamd on localhost:3310, fifteen minutes per scan, refusing uploads
      * while clamd is down, ten scans at once and a ban on a threat, until configured; and each read and written
      * through the property-store under the keys Spring resolves.

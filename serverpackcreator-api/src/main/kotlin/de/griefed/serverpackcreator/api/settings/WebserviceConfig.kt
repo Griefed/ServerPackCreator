@@ -25,7 +25,8 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 /**
  * Settings-group for the web-service side of ServerPackCreator: the MongoDB database-URI with legacy-value
  * migration and scheme-normalization, the cron-schedules of the webservice's cleanup-, refresh- and reset-jobs, and
- * the per-address upload limit, the virus scan of uploads and the lists of addresses never banned or always refused.
+ * the per-address limits on uploads and on generation requests, the generation queue's capacity, the virus scan of
+ * uploads and the lists of addresses never banned or always refused.
  * ApiProperties remains the facade through which consumers access these values.
  */
 class WebserviceConfig(private val store: PropertyStore) {
@@ -101,6 +102,18 @@ class WebserviceConfig(private val store: PropertyStore) {
          */
         const val UPLOAD_LIMIT_HOURLY_KEY = "de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit"
 
+        /**
+         * Property-key switching the webservice's per-address limit on generation requests off. Only `false` does; see
+         * [generationLimitEnabled].
+         */
+        const val GENERATION_LIMIT_ENABLED_KEY = "de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled"
+
+        /** Property-key holding how many generations one client address may request in any trailing hour. */
+        const val GENERATION_LIMIT_HOURLY_KEY = "de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit"
+
+        /** Property-key holding how many builds the generation queue holds, queued or running. */
+        const val GENERATION_QUEUE_CAPACITY_KEY = "de.griefed.serverpackcreator.spring.generation-queue.capacity"
+
         /** Property-key switching the ClamAV scan of every upload on. */
         const val SCAN_ENABLED_KEY = "de.griefed.serverpackcreator.spring.security.clamav.enabled"
 
@@ -169,6 +182,15 @@ class WebserviceConfig(private val store: PropertyStore) {
      * Fallback number of uploads one client address may make in any trailing hour.
      */
     val fallbackUploadLimitHourly = 5
+
+    /** Fallback for whether the webservice limits generation requests per client address: on. */
+    val fallbackGenerationLimitEnabled = true
+
+    /** Fallback number of generations one client address may request in any trailing hour. */
+    val fallbackGenerationLimitHourly = 10
+
+    /** Fallback number of builds the generation queue holds, queued or running. */
+    val fallbackGenerationQueueCapacity = 50
 
     /** Fallback for whether uploads are scanned: off. */
     val fallbackScanEnabled = false
@@ -312,6 +334,45 @@ class WebserviceConfig(private val store: PropertyStore) {
         )
         set(value) {
             store.setInt(UPLOAD_LIMIT_HOURLY_KEY, value)
+        }
+
+    /**
+     * Whether the webservice limits generation requests per client address, stored under
+     * [GENERATION_LIMIT_ENABLED_KEY]. Only `false` switches it off, as for [uploadLimitEnabled].
+     */
+    var generationLimitEnabled: Boolean
+        get() = exactBoolean(
+            GENERATION_LIMIT_ENABLED_KEY, fallbackGenerationLimitEnabled, "Generation requests stay limited."
+        )
+        set(value) {
+            store.setBool(GENERATION_LIMIT_ENABLED_KEY, value)
+        }
+
+    /**
+     * How many generations one client address may request in any trailing hour, stored under
+     * [GENERATION_LIMIT_HOURLY_KEY]. A value that is not a whole number of at least 1 falls back to
+     * [fallbackGenerationLimitHourly] and is logged.
+     */
+    var generationLimitHourly: Int
+        get() = wholeNumber(
+            GENERATION_LIMIT_HOURLY_KEY, fallbackGenerationLimitHourly, 1..Int.MAX_VALUE,
+            "Allowing $fallbackGenerationLimitHourly generation requests per hour."
+        )
+        set(value) {
+            store.setInt(GENERATION_LIMIT_HOURLY_KEY, value)
+        }
+
+    /**
+     * How many builds the generation queue holds, queued or running, stored under [GENERATION_QUEUE_CAPACITY_KEY]. A
+     * value that is not a whole number of at least 1 falls back to [fallbackGenerationQueueCapacity] and is logged.
+     */
+    var generationQueueCapacity: Int
+        get() = wholeNumber(
+            GENERATION_QUEUE_CAPACITY_KEY, fallbackGenerationQueueCapacity, 1..Int.MAX_VALUE,
+            "Holding $fallbackGenerationQueueCapacity builds in the generation queue."
+        )
+        set(value) {
+            store.setInt(GENERATION_QUEUE_CAPACITY_KEY, value)
         }
 
     /** Whether every upload is scanned by ClamAV before it is stored, stored under [SCAN_ENABLED_KEY]. */

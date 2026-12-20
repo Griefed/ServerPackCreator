@@ -637,6 +637,9 @@ You may edit the following properties inside the `serverpackcreator.properties` 
 | `de.griefed.serverpackcreator.spring.security.ip-blacklist`            | Comma-separated addresses and CIDR ranges that may never upload, empty by default.                                                  |
 | `de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled`    | Whether uploads are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Uploads*.              |
 | `de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit` | How many uploads one address may make in any hour, `5` by default.                                                                 |
+| `de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled` | Whether generation requests are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Generations*. |
+| `de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit` | How many generations one address may request in any hour, `10` by default.                                                     |
+| `de.griefed.serverpackcreator.spring.generation-queue.capacity`        | How many generations may be queued or running at once, `50` by default.                                                              |
 | `spring.servlet.multipart.max-file-size`                               | In combination with the property below, this sets the maximum upload size of modpacks.                                               |
 | `spring.servlet.multipart.max-request-size`                            | See above.                                                                                                                           |
 | `de.griefed.serverpackcreator.configuration.directories.mustinclude`   | Directories which must be included in a server pack, if they are present in a modpack.                                               |
@@ -763,6 +766,9 @@ You may edit the following container-properties if you wish to change some parts
 | `SPC_SECURITY_IP_BLACKLIST`                   | Comma-separated addresses and CIDR ranges that may never upload, empty by default.                                                  |
 | `SPC_UPLOAD_IP_RESTRICTION_ENABLED`           | Whether uploads are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Uploads*.              |
 | `SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT`      | How many uploads one address may make in any hour, `5` by default.                                                                   |
+| `SPC_GENERATION_IP_RESTRICTION_ENABLED`       | Whether generation requests are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Generations*. |
+| `SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT`  | How many generations one address may request in any hour, `10` by default.                                                           |
+| `SPC_GENERATION_QUEUE_CAPACITY`               | How many generations may be queued or running at once, `50` by default.                                                              |
 | `SPC_MAX_UPLOAD_SIZE`                         | This sets the maximum upload size of modpacks.                                                                                       |
 | `SPC_CONFIGURATION_DIRECTORIES_MUSTINCLUDE`   | Directories which must be included in a server pack, if they are present in a modpack.                                               |
 | `SPC_CONFIGURATION_DIRECTORIES_SHOULDEXCLUDE` | Directories which should be excluded from a server pack.                                                                             |

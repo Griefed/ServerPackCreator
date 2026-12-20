@@ -101,6 +101,7 @@ class ResetServiceTest {
         override fun admit(taskDetail: TaskDetail, isBuilt: (TaskDetail) -> Boolean): QueueAdmission =
             error("a reset never submits")
         override fun getQueueSize(): Int = 0
+        override fun isFull(): Boolean = false
         override fun getQueueDetails(): List<TaskDetail> = emptyList()
     }
 

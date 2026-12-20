@@ -184,10 +184,10 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   `/generate` calls, refuses it while it is in flight, from its admission until its last step ends, and the controller
   answers that with `409`. In flight is an identity set under the same lock: a `TaskDetail`'s `equals` covers fields its
   steps fill in, so an equality set or `blockingQueue.contains` loses the entry and refuses that build for good. Every
-  way out of the queue must release the task: its last step's end, a drop at `take()`, a pause's drain, and a failed or
-  paused admission. The controller's "already exists" check reads the modpack before `admit`, so `admit` asks again
-  (`isBuilt`, a fresh read) once the build's place is reserved. A build that left the queue in between has left its pack
-  by then, and the answer is the same 400.
+  way out of the queue must release the task: its last step's end, a drop at `take()`, a pause's drain, a failed or
+  paused admission, and an admission whose `isBuilt` check finds the pack or fails. The controller's "already exists"
+  check reads the modpack before `admit`, so `admit` asks again (`isBuilt`, a fresh read) once the build's place is
+  reserved. A build that left the queue in between has left its pack by then, and the answer is the same 400.
 - **`ResetTimer` must compute the next reset exactly as the scheduler does.** On Spring 7 `@Scheduled` builds a
   zone-less `CronTrigger`, which takes its zone from the clock it is asked with, and the scheduler's clock is
   `Clock.systemDefaultZone()`. A trigger with an explicit zone disagrees on the days the clocks change.
@@ -229,6 +229,22 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
 - **An unreachable database refuses the upload with 503** rather than admitting it unchecked. The collection is on the
   reset's `KEEP` list. `GET /api/v2/modpacks/upload/allowance` is read-only, feeds the upload page, and is where the
   scanner's ban state and the blacklist are added.
+
+## The generation limit (`web/generation`)
+
+- **`GenerationLimitFilter` sits at `UploadLimitFilter.ORDER + 1`**, so a request refused across sites, for maintenance
+  or by the upload limit spends none of its budget. It decides on the normalised path, the method and the remote address
+  only, writes through `EarlyRefusal`, and refuses a full queue (`QueueOccupancy.isFull`) *before* it counts the request.
+  The controller asks again, atomically, through `TaskExecutionServiceImpl.admit`, and both answer `503` `QUEUE_FULL` with
+  `Retry-After: 60`. `GenerationLimitFilterTest` holds the order, both budgets apart, and the cross-site refusal spending
+  nothing.
+- **The capacity counts builds in flight, the running one included, and only `admit` refuses for it.** An upload's
+  build goes through `submitTaskInQueue`, is never refused for a full queue, and counts.
+- **The generation limiter and its store are deliberately not beans.** `GenerationLimitConfiguration` builds them inside
+  the filter's registration, because a second `HourlyLimiter` or `AdmissionStore` bean would make every by-type
+  injection of the upload limit's ambiguous. `GenerationQueueCapacity` is the bean the queue takes its capacity from.
+- **`GenerationAdmission` is on the reset's `KEEP` list** for the upload limit's reason: a reset must not hand out a fresh
+  hour. The test properties carry `generation-ip-restriction.hourly-limit=1000`, high rather than off.
 
 ## The virus scan (`web/scan`) and bans
 
