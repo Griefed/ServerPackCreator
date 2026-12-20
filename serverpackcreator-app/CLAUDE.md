@@ -401,6 +401,16 @@ Keep the return type.
   `findAndModify` (which hands back the pack to record), votes through `updateFirst`. Saving a whole document read
   earlier loses concurrent counts, and since neither entity has `@Version`, re-inserts a pack a reset deleted in
   between. `CountingIT` casts a hundred concurrent votes and downloads against a real MongoDB.
+- **After its creation a modpack is written field by field, never saved whole.** The generation queue holds a copy read
+  when the build was requested, and the cleanup one read a moment earlier. So `ModPackService.recordProgress` and
+  `removeServerPack` update only their fields, with `updateFirst`, which never inserts:
+  - `recordProgress` does a `$set` of the status, a `$set` of the project fields only when a check found a project, and an
+    `$addToSet` of a generated server pack;
+  - `removeServerPack` does a `$pull`.
+
+  The status stays the last build's. A whole-document save of such a copy dropped another build's
+  server pack and the downloads counted meanwhile, and brought back a modpack the nightly cleanup had deleted. `ModPackFieldUpdatesIT`
+  pins all three against a real MongoDB; there is no `saveModpack` to reach for.
 - **Nothing may wrap the response stream.** There is no `ShallowEtagHeaderFilter` (it buffers the whole
   body in memory to hash it), no `server.compression.*`, and no `WebMvcConfigurer` anywhere in the module.
   Adding any of the three silently undoes the streaming the test above thinks it is guarding — the body

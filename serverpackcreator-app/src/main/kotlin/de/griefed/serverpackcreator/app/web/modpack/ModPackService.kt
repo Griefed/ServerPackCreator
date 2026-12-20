@@ -153,12 +153,27 @@ class ModPackService @Autowired constructor(
     }
 
     /**
-     * Save the provided modpack to the database. If the provided modpack already exists, it is updated.
-     *
-     * @author Griefed
+     * Write what a generation step found out about [modpack]: its status, the project it turned out to be once a check
+     * found one, and [serverPack] once one was generated. Field by field rather than the whole document, so what was
+     * written since [modpack] was read is kept: a download counted, another build's server pack, the project another
+     * build's check found. A modpack deleted meanwhile stays deleted.
      */
-    fun saveModpack(modpack: ModPack): ModPack {
-        return modpackRepository.save(modpack)
+    fun recordProgress(modpack: ModPack, serverPack: ServerPack? = null) {
+        val update = Update().set("status", modpack.status)
+        if (modpack.projectID.isNotEmpty() && modpack.versionID.isNotEmpty()) {
+            update.set("projectID", modpack.projectID).set("versionID", modpack.versionID).set("source", modpack.source)
+        }
+        serverPack?.let { generated -> update.addToSet("serverPacks", generated) }
+        mongoOperations.updateFirst(Query.query(Criteria.where("id").`is`(modpack.id)), update, ModPack::class.java)
+    }
+
+    /** Take [serverPack] off [modpack]'s server packs, field by field as [recordProgress] writes. */
+    fun removeServerPack(modpack: ModPack, serverPack: ServerPack) {
+        mongoOperations.updateFirst(
+            Query.query(Criteria.where("id").`is`(modpack.id)),
+            Update().pull("serverPacks", serverPack),
+            ModPack::class.java
+        )
     }
 
     /**
