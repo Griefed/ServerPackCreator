@@ -276,13 +276,11 @@ class TaskExecutionServiceImpl @Autowired constructor(
 
     /**
      * Write [taskDetail]'s progress to its modpack, and the server pack it generated once there is one, unless it was
-     * cancelled. Field by field, because the task's copy of the modpack was read when it was requested.
+     * cancelled. Field by field, because the task's copy of the modpack was read when it was requested. Answers whether
+     * the write was made: not for a cancelled task, which writes nothing, nor for a modpack deleted meanwhile.
      */
-    private fun save(taskDetail: TaskDetail) {
-        if (!taskDetail.cancelled) {
-            modpackService.recordProgress(taskDetail.modpack, taskDetail.serverPack)
-        }
-    }
+    private fun save(taskDetail: TaskDetail): Boolean =
+        !taskDetail.cancelled && modpackService.recordProgress(taskDetail.modpack, taskDetail.serverPack)
 
     private fun processTask(taskDetail: TaskDetail) {
         log.info("Running on Thread ${Thread.currentThread().name}")
@@ -380,7 +378,18 @@ class TaskExecutionServiceImpl @Autowired constructor(
             taskDetail.modpack.status = ModPackStatus.ERROR
             record(taskDetail, taskDetail.modpack.status, "Error generating ServerPack. Contact your admin for details.")
         }
-        save(taskDetail)
+        if (!save(taskDetail)) {
+            // Nothing names the server pack this build stored, since its link to the modpack was never written.
+            val orphan = taskDetail.serverPack?.id
+            orphan?.let { pack -> serverPackService.deleteServerPack(pack) }
+            val deleted = if (orphan != null) " Its server pack was deleted." else ""
+            if (taskDetail.cancelled) {
+                log.info("The generation of modpack ${taskDetail.modpack.id} was cancelled before it named its server pack.$deleted")
+            } else {
+                log.warn("Modpack ${taskDetail.modpack.id} was deleted while it was generated, so its build ends here.$deleted")
+            }
+            return
+        }
         submitTaskInQueue(taskDetail)
         log.info("Server Pack generated.")
     }

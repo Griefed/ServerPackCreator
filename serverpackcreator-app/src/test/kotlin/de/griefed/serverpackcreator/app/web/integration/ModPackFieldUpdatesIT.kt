@@ -31,6 +31,7 @@ import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -177,15 +178,19 @@ internal class ModPackFieldUpdatesIT {
         )
     }
 
-    /** Neither write brings back a modpack deleted since its copy was read, by the nightly cleanup say. */
+    /**
+     * Neither write brings back a modpack deleted since its copy was read, by the nightly cleanup say, and the progress
+     * write answers that it found nothing to write to.
+     */
     @Test
     fun aModpackDeletedMeanwhileStaysDeleted() {
         val id = storedModPack()
         val copy = read(id)
         val pack = storedServerPack("pack.zip", id)
+        assertTrue(modPackService.recordProgress(read(id).apply { status = ModPackStatus.CHECKING }), "a stored modpack was not found")
         modPackRepository.deleteById(id)
 
-        modPackService.recordProgress(copy.apply { status = ModPackStatus.ERROR })
+        assertFalse(modPackService.recordProgress(copy.apply { status = ModPackStatus.ERROR }), "a deleted modpack was found")
         modPackService.removeServerPack(copy, pack)
 
         assertTrue(modPackRepository.findById(id).isEmpty, "a deleted modpack was written again")
