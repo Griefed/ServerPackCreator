@@ -764,12 +764,28 @@ class ConfigurationHandler(
         manifestParser.checkManifests(destination, packConfig, configCheck)
 
     /**
+     * [checkManifests], reading the parent's launcher-instance manifests only when [parentIsInstanceFolder] says the
+     * parent is an instance; see [ModpackManifestParser.manifestCandidates]. The shorter overload decides that through
+     * [ModpackManifestParser.parentIsInstanceFolder].
+     */
+    fun checkManifests(
+        destination: String,
+        packConfig: PackConfig,
+        configCheck: ConfigCheck,
+        parentIsInstanceFolder: Boolean
+    ): String? = manifestParser.checkManifests(destination, packConfig, configCheck, parentIsInstanceFolder)
+
+    /**
      * Every launcher-manifest [checkManifests] looks for in [destination], existing or not. Reads
      * [ModpackManifestParser.manifestCandidates] rather than holding its own copy, so the published
      * facade and the list actually consulted cannot drift apart.
      */
     fun manifestCandidates(destination: String): List<File> =
         manifestParser.manifestCandidates(destination)
+
+    /** [manifestCandidates] for a [destination] whose parent may not be a launcher instance. */
+    fun manifestCandidates(destination: String, parentIsInstanceFolder: Boolean): List<File> =
+        manifestParser.manifestCandidates(destination, parentIsInstanceFolder)
 
     /**
      * Prints all passed fields to the console and serverpackcreator.log. Used to show the user the
