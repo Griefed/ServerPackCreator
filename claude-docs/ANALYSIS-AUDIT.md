@@ -4610,3 +4610,27 @@ Four read-only reviewers; every finding below was checked against the code at `2
   the reports) or a separate last-attempted time that only the freshness check reads.
 - C-13: document `SPC_JVM_OPTIONS` as one line or read the whole value; wire the two Docker tests into CI or drop the
   claim.
+
+# 2026-12-20 — resolution of the clean-slate analysis (C-1 to C-18)
+
+Every finding is fixed; subjects, since the fold rewrites hashes. Each behaviour fix was pinned red first, and its message
+quotes the mutation.
+
+| Finding | Fixed by |
+|---|---|
+| C-1 | `fix(api): the fish start script ends on a stop that comes before the server starts`, with `fix(api): the bash start script forwards a stop that lands while the server is being launched` and the fish stop case's watchdog; `docs: the analysis's stop-race finding names start.fish alone; bash leaves only the launch window` corrects the finding's wording |
+| C-2 | `fix(grinder): a project whose every Minecraft line was skipped is remembered, not ground again every sweep` (the marker verdict, Griefed's call) |
+| C-3 | `fix(clientside): a search that could not be made is not remembered as one that found nothing`, and `…whose hit could not be read is not remembered as fruitless` for the same shape on the read side |
+| C-4 | `fix(clientside): a search that found nothing is remembered for the version it searched, not the whole line` |
+| C-5 | `fix(frontend): the page walk finds the next link when a link holds a comma` |
+| C-6 | `test(web): pin the query Paging.read sends without a database`, and `test(web): walk every event list and delete during a walk of every list` |
+| C-7 | `test(api): the shared-directory manifest guard asserts what it reads and is shown able to fail`, after `fix(api): a modpack at a filesystem root offers no parent manifests…` |
+| C-8 | `fix(clientside): the Modrinth search sends its facets as JSON data and asks nothing for a blank id` |
+| C-9 | `fix(clientside): a skipped line's reason is one printable line, whatever the platform published` |
+| C-10 | `fix(web): a parameter a list's Link header copies cannot split the header or end the link` |
+| C-11, C-12, C-15 | `docs: correct what the clean-slate audit found the documents saying wrongly` |
+| C-13 | `ci: the docker job runs the s6 scripts' tests, which said CI ran them and nothing did` (Griefed's call), and the one-line value documented in `svc-spc/run` by the docs commit above |
+| C-14 | `fix(gui): a blank stored font family reads as the default, and saving is shown to reach the GUI` |
+| C-16 | `fix(dev): SPC_DEBUG_PORT moves the debugger's port on the host, so a second stack does not collide on 5005` |
+| C-17 | `chore(ci): Renovate updates springdoc and the swagger annotations together` |
+| C-18 | `style(api): the Chinese translations lose the blank lines the Java-path keys left behind` |

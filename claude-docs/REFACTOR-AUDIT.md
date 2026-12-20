@@ -9135,3 +9135,17 @@ folded into one commit per goal.
 - Pin-first evidence is quoted in every behaviour commit's message (`feat(docker): SPC_JVM_OPTIONS…` names its red and
   its glob mutation; `fix(docker): the image builds again…` names its two red tests of ten).
 - No commit body carries a bare `#<hex>` or `owner/repo#<n>`.
+
+# 2026-12-20 — resolution of the clean-slate convention findings
+
+- **HIGH, the ten removed `Translations` members:** recorded as breaking in `API-BEHAVIOUR-CHANGES.md` (Griefed's call,
+  2026-12-19) by `docs: correct what the clean-slate audit found the documents saying wrongly`. i18n4k cannot mark a
+  generated member `@Deprecated`, so no facade was possible.
+- **MEDIUM, the four repairs beside their features and the paging repair:** applied at the fold, one commit per goal,
+  with the breaking paging commit's subject and its behaviour-change row reworded together.
+- **MEDIUM, the deleted backlog heading:** moot. B37 and B48 have both closed, B48 by `chore: build-logic is an included
+  build, and the root check runs its tests`, and the empty date headings left behind were removed with B42's move to
+  `REFACTOR-LOG.md`.
+- **LOW, the docstring line:** rewrapped by the docs commit above. **LOW, the four messages** (the `dev` scope on
+  `docker/Dockerfile`, the nginx `-t` claim, the API suite's missing count, the API description's missing gate run):
+  corrected at the fold, where those messages are rewritten anyway.
