@@ -150,7 +150,8 @@ Should you at any point want to revisit said guide, simply hit *About -> Step-By
 * Using the JAR-file release requires Java 25.
 * Working internet connection recommended.
 
-The installers, the AppImages and the Docker image ship their own Java.
+The installers, the AppImages and the Docker image ship their own Java. The x86_64 AppImage also carries its own C
+library, so it runs on musl (Alpine) and non-FHS (NixOS) systems too; the aarch64 AppImage needs glibc 2.17 or newer.
 
 **ATTENTION:** I **can** not and **will** not guarantee that ServerPackCreator will work flawlessly with any other Java
 version other than version 25. Things may break at **random**, at **any** place, if a **different** Java version is used.

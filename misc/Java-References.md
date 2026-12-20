@@ -81,7 +81,7 @@ They may lead the target (Java 25 runs older class files), so they move first in
 |---|---|---|
 | Docker runtime stage | [`docker/Dockerfile`](../docker/Dockerfile) `openjdk-<n>-jdk-headless` | An apt package of the pinned `ghcr.io/linuxserver/baseimage-ubuntu:noble`. `openjdk-25-jdk-headless` resolves there from noble-updates and noble-security, **universe** (measured 2026-12-05 with `apt-cache policy` and `apt-get install --dry-run` in that digest, linux/amd64). Repeat that check whenever the base digest moves |
 | install4j bundled JRE | [`spc.install4j`](../spc.install4j) `<jreBundles jdkProviderId="Adoptium" release="<n>/jdk-…">`; the per-media `<jreBundle>` elements inherit it | Adoptium publishes JDK 25 for every media set the file defines, but not windows/aarch64 should one be added |
-| AppImage JDK | [`misc/build-appimage.sh`](build-appimage.sh) `JDK_VERSION` and the pinned `JDK_RELEASE` | `JDK_MAX_GLIBC` beside them is the portability floor per architecture; re-measure it with every `JDK_RELEASE` ([`misc/AppImage-Portability.md`](AppImage-Portability.md) has the method and the table). The CI cache key derives from both variables (`artifacts-reusable.yml`), so it needs no edit |
+| AppImage JDK | [`misc/build-appimage.sh`](build-appimage.sh) `JDK_VERSION` and the pinned `JDK_RELEASE` | `JDK_MAX_GLIBC` beside them is aarch64's portability floor (x86_64 bundles its own glibc); re-measure it with every `JDK_RELEASE` ([`misc/AppImage-Portability.md`](AppImage-Portability.md) has the method and the table). The CI cache key derives from both variables (`artifacts-reusable.yml`), so it needs no edit |
 | Grinder host | [`install-grinder.sh`](../serverpackcreator-grinder/deploy/install-grinder.sh) (the apt and Temurin hints), [`spc-grinder.service`](../serverpackcreator-grinder/deploy/spc-grinder.service) (`JAVA_HOME` example) | The grinder service runs SPC's own JVM. `openjdk-25-jdk` exists on Ubuntu 22.04+ and Debian 13+; Debian 12 has no OpenJDK 21 or 25 package and takes `temurin-<n>-jdk` from Adoptium (measured 2026-12-05) |
 | Documented run command | [`README.md`](../README.md) `docker run … eclipse-temurin:<n>-jre` | |
 | IDE run configuration | [`.run/Debug Fat Jar.run.xml`](../.run/Debug%20Fat%20Jar.run.xml) `ALTERNATIVE_JRE_PATH` | Names a JDK by the name IntelliJ gives it. `.idea/misc.xml` is untracked, so each developer's own |
@@ -145,7 +145,7 @@ change to every server pack SPC produces.
 
 1. **Check what the build cannot.** The Qodana linter supports the target; the noble archive (section C)
    and the grinder host distributions carry the package; Adoptium publishes the JDK for every media set.
-2. **C** — the runtimes, which may lead the target. Re-measure the AppImage glibc floors.
+2. **C** — the runtimes, which may lead the target. Re-measure the aarch64 AppImage's glibc floor.
 3. **A + B in one commit** — the catalog, `updateDaemonJvm`, the image builder (tag and digest), the
    Renovate bound, the CI JDKs, Qodana and the installers' minimum. The image build fails on a builder
    that disagrees with `java`, and `JavaReferencesTest` fails on any of them, so none can trail.
