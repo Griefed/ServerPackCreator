@@ -21,11 +21,12 @@ package de.griefed.serverpackcreator.app.web.serverpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
+import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
-import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
@@ -41,7 +42,7 @@ import org.springframework.web.bind.annotation.*
  */
 @Suppress("unused")
 @RestController
-@CrossOrigin(origins = ["*"])
+@CrossOrigin(origins = ["*"], exposedHeaders = [Paging.TOTAL_COUNT_HEADER, Paging.LINK_HEADER])
 @RequestMapping("/api/v2/serverpacks")
 class ServerPackController @Autowired constructor(
     private val serverPackService: ServerPackService,
@@ -125,34 +126,24 @@ class ServerPackController @Autowired constructor(
         return downloadServerPack(serverPackId, range, method)
     }
 
-    /**
-     * Retrieve a list of all available server packs.
-     *
-     * @author Griefed
-     */
+    /** One page of the server packs, newest first; [Paging] explains the parameters, the 400s and the headers. */
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
-    fun getAllServerPacks(): ResponseEntity<List<ServerPack>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            serverPackService.getServerPacks()
-        )
-    }
+    fun getAllServerPacks(
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ServerPack>> =
+        Paging.answer(serverPackService.getServerPackPage(Paging.request(request, after, size, ServerPackService.ORDER)), request)
 
-    /** One page of server packs, newest first. */
+    /** The pages of [getAllServerPacks], under the name the paginated route always had. */
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllServerPacksPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "100") size: Int
-    ): ResponseEntity<List<ServerPack>> {
-        val serverPacks = mutableListOf<ServerPack>()
-        val sizedPage = PageRequest.of(page, size)
-        val pageServerPacks = serverPackService.getServerPacks(sizedPage)
-        serverPacks.addAll(pageServerPacks.content)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            serverPacks
-        )
-    }
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ServerPack>> = getAllServerPacks(after, size, request)
 
     /** One server pack by id. */
     @GetMapping("/{id:[0-9a-zA-Z]+}", produces = ["application/json"])

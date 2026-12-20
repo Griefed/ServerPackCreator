@@ -77,6 +77,15 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   would otherwise wait for good, then says the upload has ended but its result could not be shown: `upload.unreported`
   for a stored upload, and `upload.unreportedRefused` for a refused one, which stored nothing and so is not sent to the
   modpack list. When not even that notification can be shown, the console says so.
+- **The list routes answer 100 rows at a time, and the SPA walks them by link.** `utils/pages.everyPage` asks for the
+  first window, then follows each answer's `rel="next"` link, whose query (`?after=…&size=100`) it asks of the same
+  path, until an answer has none. The server pages by key, so a row added or deleted during a walk moves no other row.
+  An answer with no `Link` header that holds fewer rows than its `X-Total-Count` means a proxy stripped the links, and
+  the walk fails rather than show part of a list; so does a next link that is not query-only, or one already followed,
+  which would loop. The modpack and history tables and the upload form's two selectors load through it, so they hold
+  every row and sort and search across all of them. Server-side pagination (`QTable`'s `@request` with `rowsNumber`
+  from `X-Total-Count`) is the next step for large instances, but it confines sorting and the search box to one window
+  unless the API learns server-side sort and search.
 - **Neither does the upload allowance.** `upload-allowance-store` asks the allowance route when the upload form opens,
   after every upload and after every failure but a 429, whose `retryAfterSeconds` it takes from the body;
   `UploadAllowanceNotice` asks again only once `availableAt` has come. A failure to ask offers the upload, because the

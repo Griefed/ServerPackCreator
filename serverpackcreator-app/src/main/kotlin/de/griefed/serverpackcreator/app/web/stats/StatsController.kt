@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.app.web.stats
 
+import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
 import de.griefed.serverpackcreator.app.web.stats.creation.AmountPerDate
@@ -28,8 +29,8 @@ import de.griefed.serverpackcreator.app.web.stats.disk.DiskStatsService
 import de.griefed.serverpackcreator.app.web.stats.downloads.DownloadStatsService
 import de.griefed.serverpackcreator.app.web.stats.packs.AmountStatsData
 import de.griefed.serverpackcreator.app.web.stats.packs.AmountStatsService
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.util.MimeTypeUtils
@@ -41,7 +42,7 @@ import org.springframework.web.bind.annotation.*
  */
 @Suppress("unused")
 @RestController
-@CrossOrigin(origins = ["*"])
+@CrossOrigin(origins = ["*"], exposedHeaders = [Paging.TOTAL_COUNT_HEADER, Paging.LINK_HEADER])
 @RequestMapping("/api/v2/stats")
 class StatsController @Autowired constructor(
     private val downloadStatsService: DownloadStatsService,
@@ -59,18 +60,19 @@ class StatsController @Autowired constructor(
         )
     }
 
-    /** Modpack downloads per day, one page at a time — for a series long enough that the whole of it is a bad response. */
+    /**
+     * Modpack downloads counted per day within one page of the history, with the history's total and links, so a caller
+     * walks the history's pages.
+     */
     @GetMapping("/downloads/modpackspaginated", produces = ["application/json"])
     @ResponseBody
     fun modPackDownloadsPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "100") size: Int
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
     ): ResponseEntity<List<AmountPerDate>> {
-        val sizedPage = PageRequest.of(page, size)
-        val paged = downloadStatsService.modPackDownloads(sizedPage)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            paged
-        )
+        val downloads = downloadStatsService.modPackDownloadHistory(historyPage(request, after, size))
+        return Paging.answer(downloads, downloadStatsService.perDay(downloads.content.map { it.downloadedAt }), request)
     }
 
     /** Server-pack downloads per day, whole series. */
@@ -82,83 +84,80 @@ class StatsController @Autowired constructor(
         )
     }
 
-    /** Server-pack downloads per day, paginated like [modPackDownloadsPaginated]. */
+    /** Server-pack downloads per day within one page of the history, like [modPackDownloadsPaginated]. */
     @GetMapping("/downloads/serverpackspaginated", produces = ["application/json"])
     @ResponseBody
     fun serverPackDownloadsPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "100") size: Int
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
     ): ResponseEntity<List<AmountPerDate>> {
-        val sizedPage = PageRequest.of(page, size)
-        val paged = downloadStatsService.serverPackDownloads(sizedPage)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            paged
-        )
+        val downloads = downloadStatsService.serverPackDownloadHistory(historyPage(request, after, size))
+        return Paging.answer(downloads, downloadStatsService.perDay(downloads.content.map { it.downloadedAt }), request)
     }
 
-    /** Every individual modpack download, whole history. */
+    /** One page of every recorded modpack download, newest first; [Paging] explains the parameters and the headers. */
     @GetMapping("/downloads/modpacks/history")
     @ResponseBody
-    fun modPackDownloadHistory(): ResponseEntity<List<ModPackDownload>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            downloadStatsService.allModPackDownloadsHistory()
-        )
-    }
+    fun modPackDownloadHistory(
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ModPackDownload>> =
+        Paging.answer(downloadStatsService.modPackDownloadHistory(historyPage(request, after, size)), request)
 
-    /** Every individual modpack download, one page at a time. */
+    /** The pages of [modPackDownloadHistory], under the name the paginated route always had. */
     @GetMapping("/downloads/modpacks/historypaginated", produces = ["application/json"])
     @ResponseBody
     fun modPackDownloadHistoryPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "100") size: Int
-    ): ResponseEntity<List<ModPackDownload>> {
-        val sizedPage = PageRequest.of(page, size)
-        val paged = downloadStatsService.allModPackDownloadsHistory(sizedPage)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            paged.content
-        )
-    }
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ModPackDownload>> = modPackDownloadHistory(after, size, request)
 
-    /** Every individual server-pack download, whole history. */
+    /** One page of every recorded server-pack download, newest first. */
     @GetMapping("/downloads/serverpacks/history")
     @ResponseBody
-    fun serverPackDownloadHistory(): ResponseEntity<List<ServerPackDownload>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            downloadStatsService.allServerPackDownloadsHistory()
-        )
-    }
+    fun serverPackDownloadHistory(
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ServerPackDownload>> =
+        Paging.answer(downloadStatsService.serverPackDownloadHistory(historyPage(request, after, size)), request)
 
-    /** Every individual server-pack download, one page at a time. */
+    /** The pages of [serverPackDownloadHistory], under the name the paginated route always had. */
     @GetMapping("/downloads/serverpacks/historypaginated")
     @ResponseBody
     fun serverPackDownloadHistoryPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "100") size: Int
-    ): ResponseEntity<List<ServerPackDownload>> {
-        val sizedPage = PageRequest.of(page, size)
-        val paged = downloadStatsService.allServerPackDownloadsHistory(sizedPage)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            paged.content
-        )
-    }
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ServerPackDownload>> = serverPackDownloadHistory(after, size, request)
 
-    /** The download history of one modpack. */
+    /** One page of one modpack's recorded downloads. */
     @GetMapping("/downloads/modpacks/{modPackID}")
     @ResponseBody
-    fun allDownloadsForModPack(@PathVariable modPackID: String): ResponseEntity<List<ModPackDownload>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            downloadStatsService.downloadHistoryForModPack(modPackID)
-        )
-    }
+    fun allDownloadsForModPack(
+        @PathVariable modPackID: String,
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ModPackDownload>> =
+        Paging.answer(downloadStatsService.modPackDownloadHistory(modPackID, historyPage(request, after, size)), request)
 
-    /** The download history of one server pack. A separate route from the modpack one on purpose — the two paths must not collide. */
+    /** One page of one server pack's recorded downloads. A separate route from the modpack one on purpose — the two paths must not collide. */
     @GetMapping("/downloads/serverpacks/{serverPackID}")
     @ResponseBody
-    fun allDownloadsForServerPack(@PathVariable serverPackID: String): ResponseEntity<List<ServerPackDownload>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            downloadStatsService.downloadHistoryForServerPack(serverPackID)
-        )
-    }
+    fun allDownloadsForServerPack(
+        @PathVariable serverPackID: String,
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ServerPackDownload>> =
+        Paging.answer(downloadStatsService.serverPackDownloadHistory(serverPackID, historyPage(request, after, size)), request)
+
+    private fun historyPage(request: HttpServletRequest, after: String?, size: Int) =
+        Paging.request(request, after, size, DownloadStatsService.HISTORY_ORDER)
 
     /** Free, total and SPC-occupied space per relevant directory. */
     @GetMapping("/disk")

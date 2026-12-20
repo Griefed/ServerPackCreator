@@ -20,6 +20,8 @@
 package de.griefed.serverpackcreator.app.web.serverpack
 
 import org.springframework.data.annotation.PersistenceCreator
+import org.springframework.data.mongodb.core.index.CompoundIndex
+import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.mapping.DBRef
 import org.springframework.data.mongodb.core.mapping.Document
 import org.springframework.data.mongodb.core.mapping.FieldType
@@ -28,9 +30,15 @@ import java.util.*
 
 /**
  * One recorded server-pack download — a row per download rather than a counter, which is what makes the
- * download *history* possible. The counter on the pack itself is kept alongside for the cheap case.
+ * download *history* possible. The counter on the pack itself is kept alongside for the cheap case. The indexes serve
+ * the history in `DownloadStatsService.HISTORY_ORDER`, whole and per pack, which `ListOrderIndexTest` keeps them in step
+ * with.
  */
 @Document
+@CompoundIndexes(
+    CompoundIndex(name = "newestFirst", def = "{'downloadedAt': -1, '_id': -1}"),
+    CompoundIndex(name = "serverPackNewestFirst", def = "{'serverPack': 1, 'downloadedAt': -1, '_id': -1}")
+)
 class ServerPackDownload {
 
     /**

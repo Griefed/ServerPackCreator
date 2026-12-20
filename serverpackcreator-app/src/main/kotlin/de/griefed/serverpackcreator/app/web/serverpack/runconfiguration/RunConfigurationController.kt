@@ -19,7 +19,9 @@
  */
 package de.griefed.serverpackcreator.app.web.serverpack.runconfiguration
 
+import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
@@ -34,20 +36,33 @@ import org.springframework.web.bind.annotation.*
  */
 @Suppress("unused")
 @RestController
-@CrossOrigin(origins = ["*"])
+@CrossOrigin(origins = ["*"], exposedHeaders = [Paging.TOTAL_COUNT_HEADER, Paging.LINK_HEADER])
 @RequestMapping("/api/v2/runconfigs")
 class RunConfigurationController @Autowired constructor(
     private val runConfigurationService: RunConfigurationService
 ) {
 
-    /** Every stored run configuration. (The typo in the name is part of the shipped API surface.) */
+    /**
+     * One page of the stored run configurations, newest first; [Paging] explains the parameters, the 400s and the headers.
+     * (The typo in the name is part of the shipped API surface.)
+     */
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
-    fun getAllRUnConfigurations(): ResponseEntity<List<RunConfiguration>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            runConfigurationService.loadAll()
-        )
-    }
+    fun getAllRUnConfigurations(
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<RunConfiguration>> =
+        Paging.answer(runConfigurationService.loadPage(Paging.request(request, after, size, RunConfigurationService.ORDER)), request)
+
+    /** The pages of [getAllRUnConfigurations], under the name the other collections' paginated routes have. */
+    @GetMapping("/allpaginated", produces = ["application/json"])
+    @ResponseBody
+    fun getAllRunConfigurationsPaginated(
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<RunConfiguration>> = getAllRUnConfigurations(after, size, request)
 
     /** One run configuration by id. Named for the SPA's call site rather than for what it returns. */
     @GetMapping("/{id:[0-9a-zA-Z]+}", produces = ["application/json"])

@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.modpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
+import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
 import de.griefed.serverpackcreator.app.web.scan.UploadIntake
@@ -32,7 +33,6 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
-import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
@@ -47,7 +47,7 @@ import org.springframework.web.multipart.MultipartFile
  * generation run in the background, not here.
  */
 @RestController
-@CrossOrigin(origins = ["*"])
+@CrossOrigin(origins = ["*"], exposedHeaders = [Paging.TOTAL_COUNT_HEADER, Paging.LINK_HEADER])
 @RequestMapping("/api/v2/modpacks")
 @Suppress("unused")
 class ModPackController @Autowired constructor(
@@ -222,30 +222,24 @@ class ModPackController @Autowired constructor(
             )
     }
 
-    /** Every modpack, newest first. Unbounded — prefer the paginated route. */
+    /** One page of the modpacks, newest first; [Paging] explains the parameters, the 400s and the headers. */
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
-    fun getAllModPacks(): ResponseEntity<List<ModPack>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            modpackService.getModpacks()
-        )
-    }
+    fun getAllModPacks(
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ModPack>> =
+        Paging.answer(modpackService.getModpackPage(Paging.request(request, after, size, ModPackService.ORDER)), request)
 
-    /** One page of modpacks, newest first. */
+    /** The pages of [getAllModPacks], under the name the paginated route always had. */
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllModPacksPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "100") size: Int
-    ): ResponseEntity<List<ModPack>> {
-        val modpacks = mutableListOf<ModPack>()
-        val sizedPage = PageRequest.of(page, size)
-        val pageModpacks = modpackService.getModpacks(sizedPage)
-        modpacks.addAll(pageModpacks.content)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            modpacks
-        )
-    }
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ModPack>> = getAllModPacks(after, size, request)
 
     /** One modpack by id. */
     @GetMapping("/{id:[0-9a-zA-Z]+}", produces = ["application/json"])

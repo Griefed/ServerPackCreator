@@ -29,19 +29,20 @@ import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownloadReposit
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackRepository
 import de.griefed.serverpackcreator.app.web.stats.creation.AmountPerDate
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Page
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
+import org.springframework.data.mongodb.core.MongoOperations
+import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.stereotype.Service
 import java.text.DateFormat
 import java.util.*
 
 /**
- * Download statistics, read-only, in two shapes throughout: a whole series and a page of one. Every method
- * defaults to newest-first, because every caller is a dashboard.
- * 
- * The paginated overloads exist because the history grows without bound — one row per download — so returning
- * all of it is a response that gets worse forever.
+ * Download statistics, read-only: the downloads counted per day over the whole series, and the recorded downloads one
+ * page at a time in [HISTORY_ORDER], since the history grows by a row per download and only pages bound a read of it.
  */
 @Service
 class DownloadStatsService @Autowired constructor(
@@ -49,21 +50,13 @@ class DownloadStatsService @Autowired constructor(
     private val serverPackDownloadRepository: ServerPackDownloadRepository,
     private val modpackRepository: ModPackRepository,
     private val serverPackRepository: ServerPackRepository,
+    private val mongoOperations: MongoOperations,
 ) {
 
     /** Modpack downloads aggregated per day, whole series, newest day first. */
     fun modPackDownloads(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> {
         val dates = mutableListOf<Date>()
         for (download in modPackDownloadRepository.findAll(sort)) {
-            dates.add(download.downloadedAt)
-        }
-        return count(dates)
-    }
-
-    /** One page of [modPackDownloads]. */
-    fun modPackDownloads(sizedPage: PageRequest, sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> {
-        val dates = mutableListOf<Date>()
-        for (download in modPackDownloadRepository.findAll(sizedPage.withSort(sort))) {
             dates.add(download.downloadedAt)
         }
         return count(dates)
@@ -78,14 +71,8 @@ class DownloadStatsService @Autowired constructor(
         return count(dates)
     }
 
-    /** One page of [serverPackDownloads]. */
-    fun serverPackDownloads(sizedPage: PageRequest, sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<AmountPerDate> {
-        val dates = mutableListOf<Date>()
-        for (download in serverPackDownloadRepository.findAll(sizedPage.withSort(sort))) {
-            dates.add(download.downloadedAt)
-        }
-        return count(dates)
-    }
+    /** [dates] counted per day, in the order the days first appear. */
+    fun perDay(dates: List<Date>): List<AmountPerDate> = count(dates)
 
     private fun count(dates: List<Date>): List<AmountPerDate> {
         val creations = mutableListOf<AmountPerDate>()
@@ -107,53 +94,31 @@ class DownloadStatsService @Autowired constructor(
         return "${DateFormat.getInstance().format(date)}" //"${date.toLocaleString()}-${date.toLocalDate().monthValue}-${date.toLocalDate().dayOfMonth}"
     }
 
-    /** Every individual modpack download, newest first. Unbounded — prefer the paginated overload. */
-    fun allModPackDownloadsHistory(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<ModPackDownload> {
-        return modPackDownloadRepository.findAll(sort)
-    }
+    /** One window of every recorded modpack download. */
+    fun modPackDownloadHistory(scroll: Scroll): Rows<ModPackDownload> =
+        Paging.read(mongoOperations, ModPackDownload::class.java, null, scroll)
 
-    /** One page of [allModPackDownloadsHistory], as a `Page` so the caller learns the total. */
-    fun allModPackDownloadsHistory(sizedPage: PageRequest, sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): Page<ModPackDownload> {
-        return modPackDownloadRepository.findAll(sizedPage.withSort(sort))
-    }
+    /** One window of every recorded server-pack download. */
+    fun serverPackDownloadHistory(scroll: Scroll): Rows<ServerPackDownload> =
+        Paging.read(mongoOperations, ServerPackDownload::class.java, null, scroll)
 
-    /** Every individual server-pack download, newest first. Unbounded — prefer the paginated overload. */
-    fun allServerPackDownloadsHistory(sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): List<ServerPackDownload> {
-        return serverPackDownloadRepository.findAll(sort)
-    }
+    /** One window of one modpack's recorded downloads, empty when no modpack has [modPackID]. */
+    fun modPackDownloadHistory(modPackID: String, scroll: Scroll): Rows<ModPackDownload> =
+        modpackRepository.findById(modPackID)
+            .map { pack -> Paging.read(mongoOperations, ModPackDownload::class.java, Criteria.where("modPack").`is`(pack), scroll) }
+            .orElseGet { Rows(emptyList(), 0, scroll, null) }
 
-    /** One page of [allServerPackDownloadsHistory], as a `Page` so the caller learns the total. */
-    fun allServerPackDownloadsHistory(sizedPage: PageRequest, sort: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt")): Page<ServerPackDownload> {
-        return serverPackDownloadRepository.findAll(sizedPage.withSort(sort))
-    }
+    /** One window of one server pack's recorded downloads, empty when no server pack has [serverPackID]. */
+    fun serverPackDownloadHistory(serverPackID: String, scroll: Scroll): Rows<ServerPackDownload> =
+        serverPackRepository.findById(serverPackID)
+            .map { pack ->
+                Paging.read(mongoOperations, ServerPackDownload::class.java, Criteria.where("serverPack").`is`(pack), scroll)
+            }
+            .orElseGet { Rows(emptyList(), 0, scroll, null) }
 
-    /** One modpack's download history, by id. */
-    fun downloadHistoryForModPack(modPackID: String): List<ModPackDownload> {
-        val pack = modpackRepository.findById(modPackID)
-        return if (pack.isPresent) {
-            downloadHistoryForModPack(pack.get())
-        } else {
-            listOf()
-        }
-    }
-
-    /** One modpack's download history, when the caller already holds the entity. */
-    fun downloadHistoryForModPack(modPack: ModPack): List<ModPackDownload> {
-        return modPackDownloadRepository.findAllByModPack(modPack)
-    }
-
-    /** One server pack's download history, by id. */
-    fun downloadHistoryForServerPack(serverPackID: String): List<ServerPackDownload> {
-        val pack = serverPackRepository.findById(serverPackID)
-        return if (pack.isPresent) {
-            downloadHistoryForServerPack(pack.get())
-        } else {
-            listOf()
-        }
-    }
-
-    /** One server pack's download history, when the caller already holds the entity. */
-    fun downloadHistoryForServerPack(serverPack: ServerPack): List<ServerPackDownload> {
-        return serverPackDownloadRepository.findAllByServerPack(serverPack)
+    /** The order recorded downloads are listed in. */
+    companion object {
+        /** Newest first, ties broken by id so that neighbouring pages neither overlap nor skip a row. */
+        val HISTORY_ORDER: Sort = Sort.by(Sort.Direction.DESC, "downloadedAt").and(Sort.by(Sort.Direction.DESC, "id"))
     }
 }

@@ -41,7 +41,7 @@ internal class EventServiceTest {
 
     private val errorRepository: ErrorRepository = mockk()
     private val queueEventRepository: QueueEventRepository = mockk()
-    private val eventService = EventService(errorRepository, queueEventRepository)
+    private val eventService = EventService(errorRepository, queueEventRepository, mockk())
 
     /** Captures the event handed to the queue repository, which is the only observable result. */
     private fun submitCapturing(errors: List<String>?): QueueEvent {

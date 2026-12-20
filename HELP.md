@@ -1097,6 +1097,11 @@ That being said: You can delete a server pack by removing the corresponding file
 5. Delete the server pack from the `server-packs`-directory which has the previously noted ID as its name.
 6. Wait till the `de.griefed.serverpackcreator.spring.schedules.database.cleanup`-schedule runs. The server pack will be deleted from the database.
 
+Every list route reads its page through an index, so a page stays cheap to read as these records grow. ServerPackCreator
+creates its indexes once it has started, so the first start after an upgrade that adds one builds it over the records
+already there. MongoDB keeps serving meanwhile, and locks the collection only briefly, at the start and the end of the
+build; see MongoDB's [Index Builds on Populated Collections](https://www.mongodb.com/docs/manual/core/index-creation/).
+
 ## Resetting the Webservice
 
 A webservice open to everyone collects modpacks and server packs. With
@@ -1216,6 +1221,11 @@ While the handling is off, the first upload that arrives from a loopback or priv
 users may share one limit. The Docker compose files in this repository run without a proxy. Docker usually passes each
 client's own address through to the container, but its userland proxy and Docker Desktop connect from an internal
 address instead; that warning says when this happens.
+
+The list routes' `Link` headers are query-only references, such as `<?after=…&size=100>; rel="next"`, which a client
+resolves against the URL it asked, so they hold behind a proxy that strips a path prefix. A proxy must pass the `Link`
+header on: the web app follows it to read each list, and stops with an error, rather than show part of a list, when an
+answer holds fewer rows than its `X-Total-Count` and has no `Link` header.
 
 ### Privacy
 

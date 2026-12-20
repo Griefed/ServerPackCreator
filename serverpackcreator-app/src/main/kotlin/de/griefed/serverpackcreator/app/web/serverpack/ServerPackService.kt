@@ -19,11 +19,13 @@
  */
 package de.griefed.serverpackcreator.app.web.serverpack
 
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.storage.SavedFile
 import de.griefed.serverpackcreator.app.web.storage.StorageSystem
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.FindAndModifyOptions
@@ -103,14 +105,6 @@ class ServerPackService @Autowired constructor(
         return serverPackRepository.findAll(sort)
     }
 
-    /** One page of server packs, as a `Page` so the caller learns the total. */
-    fun getServerPacks(
-        sizedPage: PageRequest,
-        sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")
-    ): Page<ServerPack> {
-        return serverPackRepository.findAll(sizedPage.withSort(sort))
-    }
-
     /**
      * Save a server pack to the database.
      *
@@ -179,5 +173,15 @@ class ServerPackService @Autowired constructor(
     @Suppress("unused")
     fun getServerPackView(id: String): Optional<ServerPack> {
         return serverPackRepository.findById(id)
+    }
+
+    /** One window of the server packs, as [scroll] names it. */
+    fun getServerPackPage(scroll: Scroll): Rows<ServerPack> =
+        Paging.read(mongoOperations, ServerPack::class.java, null, scroll)
+
+    /** The order server packs are listed in. */
+    companion object {
+        /** Newest first, ties broken by id so that neighbouring pages neither overlap nor skip a row. */
+        val ORDER: Sort = Sort.by(Sort.Direction.DESC, "dateCreated").and(Sort.by(Sort.Direction.DESC, "id"))
     }
 }
