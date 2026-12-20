@@ -192,11 +192,6 @@ class ModPackService @Autowired constructor(
         return modpackRepository.findById(id)
     }
 
-    /** Every modpack, newest first by default. */
-    fun getModpacks(sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")): List<ModPack> {
-        return modpackRepository.findAll(sort)
-    }
-
     /** The modpack a server pack was generated from, by the server pack's id. */
     fun getByServerPack(id: String): Optional<ModPack> {
         val serverPack = serverPackRepository.findById(id)

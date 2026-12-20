@@ -99,11 +99,6 @@ class ServerPackService @Autowired constructor(
 
     private fun byId(id: String): Query = Query.query(Criteria.where("id").`is`(id))
 
-    /** Every server pack, newest first by default. */
-    fun getServerPacks(sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")): List<ServerPack> {
-        return serverPackRepository.findAll(sort)
-    }
-
     /**
      * Save a server pack to the database.
      *

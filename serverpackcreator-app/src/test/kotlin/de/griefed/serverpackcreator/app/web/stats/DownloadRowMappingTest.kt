@@ -26,20 +26,16 @@ import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
-import de.griefed.serverpackcreator.app.web.modpack.ModPackDownloadRepository
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
-import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownloadRepository
 import de.griefed.serverpackcreator.app.web.stats.downloads.DownloadStatsService
+import de.griefed.serverpackcreator.app.web.stats.creation.CreationStatsService
 import de.griefed.serverpackcreator.app.web.task.ErrorRepository
 import de.griefed.serverpackcreator.app.web.task.EventService
 import de.griefed.serverpackcreator.app.web.task.QueueEvent
 import de.griefed.serverpackcreator.app.web.task.QueueEventRepository
-import io.mockk.every
 import io.mockk.mockk
-import io.mockk.slot
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
-import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext
 
 /**
@@ -72,24 +68,18 @@ class DownloadRowMappingTest {
         }
     }
 
+    /** Each statistic counts by a field its document actually has: MongoDB counts nothing for an absent field, silently. */
     @Test
-    fun theDownloadStatsSortNamesAFieldTheDocumentActuallyHas() {
-        val modPackDownloadRepository: ModPackDownloadRepository = mockk()
-        val serverPackDownloadRepository: ServerPackDownloadRepository = mockk()
-        val sort = slot<Sort>()
-        every { modPackDownloadRepository.findAll(capture(sort)) } returns emptyList()
-        every { serverPackDownloadRepository.findAll(any<Sort>()) } returns emptyList()
-
-        DownloadStatsService(
-            modPackDownloadRepository, serverPackDownloadRepository, mockk(), mockk(), mockk()
-        ).modPackDownloads()
-
-        val sortedOn = sort.captured.map { it.property }.toList()
-        val persistent = entity(ModPackDownload::class.java).map { it.name }.toSet()
-        Assertions.assertTrue(
-            persistent.containsAll(sortedOn),
-            "sorted on $sortedOn, but ModPackDownload only has $persistent -- MongoDB does not reject this, it just does not order"
-        )
+    fun theStatisticsCountByAFieldTheDocumentActuallyHas() {
+        for ((type, field) in listOf(
+            ModPackDownload::class.java to DownloadStatsService.COUNTED_BY,
+            ServerPackDownload::class.java to DownloadStatsService.COUNTED_BY,
+            ModPack::class.java to CreationStatsService.COUNTED_BY,
+            ServerPack::class.java to CreationStatsService.COUNTED_BY
+        )) {
+            val persistent = entity(type).map { it.name }.toSet()
+            Assertions.assertTrue(field in persistent, "${type.simpleName} has no $field, only $persistent")
+        }
     }
 
     /**
