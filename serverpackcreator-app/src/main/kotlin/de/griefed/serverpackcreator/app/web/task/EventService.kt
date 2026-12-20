@@ -24,7 +24,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.Rows
 import de.griefed.serverpackcreator.app.web.Scroll
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.MongoOperations
 import org.springframework.data.mongodb.core.query.Criteria

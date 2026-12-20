@@ -23,9 +23,7 @@ import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
-import org.springframework.util.MimeTypeUtils
 import org.springframework.web.bind.annotation.*
 
 /** Read-only access to the queue's progress events — the stream the SPA polls while an upload is processed. */
