@@ -41,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.ResponseEntity
 import org.springframework.mock.web.MockMultipartFile
+import java.time.Duration
 import java.util.Collections
 
 /**
@@ -153,6 +154,148 @@ class UploadScreeningTest {
         val logged = warnings.map { it.message.formattedMessage }
         assertEquals(1, logged.size, "warnings: $logged")
         assertTrue(logged.single().contains("unscanned"), logged.single())
+    }
+
+    /** What the screening answers to clamd's [behaviour], end to end, with every message the client and it logged. */
+    private fun screenAgainst(
+        behaviour: FakeClamd.Behaviour,
+        failOpen: Boolean
+    ): Pair<ResponseEntity<ZipResponse>?, List<String>> {
+        val logged = Collections.synchronizedList(mutableListOf<String>())
+        val everything = object : AbstractAppender("screenAgainst", null, null, true, Property.EMPTY_ARRAY) {
+            override fun append(event: LogEvent) {
+                logged += event.message.formattedMessage
+            }
+        }
+        val loggers = listOf(ClamdClient::class.java, UploadScreening::class.java).map { LogManager.getLogger(it) as Logger }
+        everything.start()
+        loggers.forEach { it.addAppender(everything) }
+        try {
+            FakeClamd().use { clamd ->
+                clamd.behaviour = behaviour
+                val scanner = UploadScanner(true, ClamdClient("127.0.0.1", clamd.port, Duration.ofSeconds(5)), 1, Duration.ofSeconds(5))
+                val bans = UploadBans(true, banStore, clock, AddressLists.NONE)
+                return UploadScreening(scanner, bans, failOpen).screen(upload, client) to logged.toList()
+            }
+        } finally {
+            loggers.forEach { it.removeAppender(everything) }
+            everything.stop()
+        }
+    }
+
+    /**
+     * A verdict clamd began about the stream and could not finish may have been naming a threat, so the upload is refused
+     * as when clamd gives no answer, retryable, and fail-open does not store it. No log message carries the reply's bytes.
+     */
+    @Test
+    fun aVerdictCutOffBeforeItsEndIsRefusedWhetherOrNotFailOpenIsOn() {
+        val cutOff = "stream: Win.Test.EICAR_HDB-1 FOU"
+        for (failOpen in listOf(false, true)) {
+            val (answer, logged) = screenAgainst(FakeClamd.Behaviour.ReplyWithoutNul(cutOff), failOpen)
+
+            assertRefusal(answer, 503, "SCANNER_UNAVAILABLE")
+            assertEquals("60", checkNotNull(answer).headers.getFirst("Retry-After"), "fail-open $failOpen")
+            assertTrue(logged.none { it.contains(cutOff) || it.contains("EICAR") }, "the reply's bytes were logged: $logged")
+        }
+        assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
+    }
+
+    /** A size-limit answer cut off by a reset still refuses the upload as not scannable: fail-open never stores it. */
+    @Test
+    fun aSizeLimitAnswerCutOffIsRefusedAsNotScannableWhetherOrNotFailOpenIsOn() {
+        for (failOpen in listOf(false, true)) {
+            val (answer, _) = screenAgainst(FakeClamd.Behaviour.ReplyWithoutNul("INSTREAM size limit exc"), failOpen)
+            assertRefusal(answer, 422, "NOT_SCANNABLE")
+        }
+        assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
+    }
+
+    /** A cut-off reply that got no further than the start of `stream:` may have been a verdict too. */
+    @Test
+    fun aCutOffStartOfAVerdictIsRefusedWhetherOrNotFailOpenIsOn() {
+        for (failOpen in listOf(false, true)) {
+            val (answer, logged) = screenAgainst(FakeClamd.Behaviour.ReplyWithoutNul("stre"), failOpen)
+
+            assertRefusal(answer, 503, "SCANNER_UNAVAILABLE")
+            assertTrue(logged.none { it.contains("'stre") }, "the reply's bytes were logged: $logged")
+        }
+    }
+
+    /**
+     * A whole verdict in no shape clamd answers in may name a threat, so it is refused as when clamd gives no answer, and
+     * fail-open does not store it. Its words reach the log escaped, as clamd's own words do.
+     */
+    @Test
+    fun aVerdictInNoKnownShapeIsRefusedWhetherOrNotFailOpenIsOn() {
+        for (odd in listOf(
+            "stream: Win.Test.EICAR_HDB-1 FOUND\n",
+            "stream:  Win.Test.EICAR_HDB-1 FOUND",
+            "stream: Win.Test.EICAR_HDB-1 FOUND ",
+            "stream: Win.Test.EICAR_HDB-1 FOUND ERROR"
+        )) {
+            for (failOpen in listOf(false, true)) {
+                val (answer, logged) = screenAgainst(FakeClamd.Behaviour.Reply(odd), failOpen)
+
+                assertRefusal(answer, 503, "SCANNER_UNAVAILABLE")
+                assertTrue(logged.none { line -> line.any { it == '\r' || it == '\n' } }, "a raw line break was logged: $logged")
+            }
+        }
+        assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
+    }
+
+    /** A cut-off reply that is no verdict about the stream is clamd giving no answer, and follows the fail-open setting. */
+    @Test
+    fun aCutOffReplyThatIsNoVerdictFollowsTheFailOpenSetting() {
+        val noVerdict = FakeClamd.Behaviour.ReplyWithoutNul("HTTP/1.1 400 Bad Request")
+
+        assertRefusal(screenAgainst(noVerdict, failOpen = false).first, 503, "SCANNER_UNAVAILABLE")
+        assertNull(screenAgainst(noVerdict, failOpen = true).first, "fail-open stores an upload clamd gave no answer for")
+    }
+
+    /** The clean verdict is all there is to it, so a cut-off `stream: OK` stores the upload as a complete one does. */
+    @Test
+    fun aCutOffCleanVerdictIsClean() {
+        for (failOpen in listOf(false, true)) {
+            assertNull(screenAgainst(FakeClamd.Behaviour.ReplyWithoutNul("stream: OK"), failOpen).first, "fail-open $failOpen")
+        }
+    }
+
+    /** An unexpected reply reaches the log escaped, so whatever answered on clamd's port cannot forge a log line. */
+    @Test
+    fun anUnexpectedReplyCannotForgeALogLine() {
+        val forged = "stream: x\r\n2026-12-14 INFO forged\u001b[2J ERROR"
+
+        val (answer, logged) = screenAgainst(FakeClamd.Behaviour.Reply(forged), failOpen = false)
+
+        assertRefusal(answer, 503, "SCANNER_UNAVAILABLE")
+        val warning = logged.single { it.startsWith("ClamAV gave no answer") }
+        assertTrue(warning.none { it == '\r' || it == '\n' || it == '\u001b' }, "a raw control character was logged: $warning")
+        assertTrue(warning.contains("x\\r\\n2026-12-14 INFO forged\\u001b[2J ERROR' (43 bytes)"), warning)
+    }
+
+    /** A recognised reply reaches the log escaped as well: neither a signature nor the size limit's words can forge a line. */
+    @Test
+    fun aRecognisedReplyCannotForgeALogLine() {
+        val threat = screenAgainst(FakeClamd.Behaviour.Reply("stream: Evil\u001b[2JName FOUND"), failOpen = false)
+        assertRefusal(threat.first, 422, "THREAT")
+        val limit = screenAgainst(FakeClamd.Behaviour.Reply("INSTREAM size limit exceeded.\r\n2026 forged ERROR"), failOpen = false)
+        assertRefusal(limit.first, 422, "NOT_SCANNABLE")
+
+        val logged = threat.second + limit.second
+        assertTrue(logged.none { line -> line.any { it == '\r' || it == '\n' || it == '\u001b' } }, "a raw control character was logged: $logged")
+        assertTrue(logged.any { it.contains("Evil\\u001b[2JName") }, "logged: $logged")
+        assertTrue(logged.any { it.contains("exceeded.\\r\\n2026 forged ERROR") }, "logged: $logged")
+    }
+
+    /** Complete verdicts end to end: a clean one stores the upload, a signature discards it and bans its address. */
+    @Test
+    fun completeVerdictsDecideAsTheyAlwaysHave() {
+        for (failOpen in listOf(false, true)) {
+            assertNull(screenAgainst(FakeClamd.Behaviour.Reply("stream: OK"), failOpen).first, "fail-open $failOpen")
+            val threat = screenAgainst(FakeClamd.Behaviour.Reply("stream: Win.Test.EICAR_HDB-1 FOUND"), failOpen).first
+            assertRefusal(threat, 422, "THREAT")
+        }
+        assertEquals(1, banStore.bans.size)
     }
 
     @Test

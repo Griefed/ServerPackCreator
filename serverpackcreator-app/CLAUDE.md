@@ -222,14 +222,30 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
     an upload to send again. One instance, like the upload limit. The route's id pattern `[0-9a-f-]+` is what keeps
     `upload/allowance` from being read as an id; `ModPackUploadRouteTest` pins both.
 - **`UploadScreening` decides from a scan whether an upload may be stored**, and its refusal is the upload's `answer`.
-- **Four outcomes, and a signature is the only threat.** `ScanOutcome.of` reads clamd's reply: a signature is `Threat`,
-  any `Heuristics.*` name or clamd's size-limit `ERROR` is `NotScannable`, anything else `Unavailable`. Only a threat
-  bans, and fail-open lets only `Unavailable` through. Never report a scanner that failed as a malicious file.
+- **Six outcomes, and a signature is the only threat.** `ScanOutcome.of` reads clamd's reply:
+  - a signature is `Threat`;
+  - any `Heuristics.*` name, or clamd's size-limit `ERROR` even cut off after `INSTREAM size`, is `NotScannable`;
+  - a reply that begins `stream:`, or is cut off within those letters, and is neither `stream: OK`, a whole `FOUND` line
+    nor an `ERROR` line may be naming a threat: cut off it is `IncompleteVerdict`, whole `UnrecognisedVerdict`. An
+    `ERROR` line that also says ` FOUND` counts as such a reply, since clamd's errors name no signature; only the size
+    limit's answer, read first, stays `NotScannable`;
+  - anything else is `Unavailable`.
+
+  Only a threat bans. Fail-open lets only `Unavailable` through, never either verdict that may have been naming a threat;
+  all three are refused as `SCANNER_UNAVAILABLE`. Never report a scanner that failed as a malicious file.
 - **`ClamdClient` is in-house `INSTREAM` over TCP, with no dependency.** It sends chunks of at most 64 KiB as it reads
   them (`aLargeStreamIsSentWhileItIsReadNeverHeldWhole` withholds the last chunk until clamd has the first). It checks
   for an early reply before every chunk, because clamd answers and closes once a stream exceeds `StreamMaxLength`, and
   a reset after that close can lose the answer. A deadline closes the socket after `timeout-seconds`, since
-  `SO_TIMEOUT` does not cover a write clamd stopped reading.
+  `SO_TIMEOUT` does not cover a write clamd stopped reading. A reply cut off before its NUL is read by its text, so it
+  decides as before, and comes back with `ClamdReply.complete` false: the client logs a WARN with its length. A cut-off
+  reply that reads as a recognised answer, a whole `FOUND` line or the size limit's words, decides as it would complete
+  and is logged the same way, escaped and capped. Any other cut-off reply is `IncompleteVerdict` when it began a verdict
+  and `Unavailable` otherwise, named by its length alone, so no log carries the bytes of a reply nothing recognised,
+  which are whatever answered on that port. A complete unexpected reply is clamd's own diagnostic:
+  it is logged escaped (control and non-ASCII characters as `\r`, `\n`, `\t`, `\uXXXX`), cut at 256 characters and
+  followed by its length in bytes, so it can neither forge a log line nor drive a terminal. A signature, a heuristic's
+  name and the size limit's words are escaped and cut the same way, since they reach the log too.
 - **LANDMINE — JUnit's `@Timeout` interrupts by default, and a blocked socket write ignores interrupts.** The client's
   two timeout tests carry `threadMode = SEPARATE_THREAD`; without it, a broken deadline hangs the run instead of failing.
 - **Bans are checked by `UploadLimitFilter` before the limiter**, so a banned upload uses no slot. One `UploadBan` per

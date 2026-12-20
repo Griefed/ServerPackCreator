@@ -28,8 +28,9 @@ import org.springframework.core.io.InputStreamSource
 
 /**
  * Decides, from a scan, whether an upload may be stored: a clean upload may, a threat is discarded and bans its
- * address unless the whitelist names it, an upload clamd could not scan in full is refused without a ban, and while
- * clamd gives no answer the upload is refused, or with [failOpen] stored unscanned.
+ * address unless the whitelist names it, an upload clamd could not scan in full is refused without a ban, and so is one
+ * whose verdict was cut off or came in no known shape. While clamd gives no answer the upload is refused, or with
+ * [failOpen] stored unscanned.
  */
 class UploadScreening(
     private val scanner: FileScanner,
@@ -58,6 +59,20 @@ class UploadScreening(
             is ScanOutcome.NotScannable -> {
                 log.warn("ClamAV could not scan an upload from $clientKey in full (${outcome.reason}). It was refused.")
                 ScanRefusal.notScannable()
+            }
+            is ScanOutcome.IncompleteVerdict -> {
+                log.warn(
+                    "ClamAV's verdict on an upload from $clientKey was cut off (${outcome.reason}). It was refused, " +
+                            "whatever the fail-open setting, because the verdict may have named a threat."
+                )
+                ScanRefusal.unavailable()
+            }
+            is ScanOutcome.UnrecognisedVerdict -> {
+                log.warn(
+                    "ClamAV's verdict on an upload from $clientKey could not be read (${outcome.reason}). It was refused, " +
+                            "whatever the fail-open setting, because the verdict may have named a threat."
+                )
+                ScanRefusal.unavailable()
             }
             is ScanOutcome.Unavailable -> if (failOpen) {
                 log.warn(

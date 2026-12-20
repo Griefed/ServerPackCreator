@@ -1251,7 +1251,7 @@ them.
 
 An upload is answered at once with `202`, its `uploadId` and a `Location` to follow its status at,
 `GET /api/v2/modpacks/upload/{uploadId}`. The scan runs afterwards, as described under
-[Scans take minutes](#scans-take-minutes), and the upload ends in one of four ways, which its status reports as its
+[Scans take minutes](#scans-take-minutes), and the upload ends in one of five ways, which its status reports as its
 `state` and its `answer`:
 
 | Outcome                                                                      | State and answer                                      | Ban                       |
@@ -1260,11 +1260,14 @@ An upload is answered at once with `202`, its `uploadId` and a `Location` to fol
 | A signature matched                                                          | `REFUSED`, discarded, `rejection` `THREAT`            | Yes, unless switched off  |
 | Not scannable in full: too large, too deep, encrypted, any `Heuristics.*` name | `REFUSED`, `rejection` `NOT_SCANNABLE`                | No                        |
 | clamd gave no answer: refused, timed out, anything else                      | `REFUSED`, `rejection` `SCANNER_UNAVAILABLE`          | No                        |
+| clamd's verdict was cut off, or came whole in no shape clamd answers in      | `REFUSED`, `rejection` `SCANNER_UNAVAILABLE`          | No                        |
 
-A threat's answer carries `bannedUntil` only when the address was banned, and never names the signature, which is
-logged with the address at WARN instead. An upload that clamd could not be asked about is never reported as malicious.
-With `fail-open` it is stored unscanned and a warning is logged. The scan runs after the cheap checks of the upload's
-form and before a run configuration or the archive is stored, so a refused upload leaves nothing behind.
+A threat's answer carries `bannedUntil` only when the address was banned, and never names the signature, which is logged
+with the address at WARN instead. An upload that clamd could not be asked about is never reported as malicious. With
+`fail-open` it is stored unscanned and a warning is logged, except when clamd had begun its verdict on the upload and
+the verdict was cut off, or arrived in no shape clamd answers in, a trailing newline or a doubled space say: that
+verdict may have named a threat, so the upload is refused even with `fail-open`. The scan runs after the cheap checks of
+the upload's form and before a run configuration or the archive is stored, so a refused upload leaves nothing behind.
 
 ### Bans
 

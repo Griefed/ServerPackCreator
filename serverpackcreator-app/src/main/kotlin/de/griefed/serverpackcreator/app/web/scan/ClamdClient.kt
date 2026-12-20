@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.app.web.scan
 
+import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -42,9 +43,10 @@ class ClamdClient(
     private val port: Int,
     private val timeout: Duration
 ) {
+    private val log by lazy { cachedLoggerOf(this.javaClass) }
 
-    /** clamd's reply to [input], without the NUL that ends it, for example `stream: OK`. */
-    fun scan(input: InputStream): String = exchange("zINSTREAM") { socket, output ->
+    /** clamd's reply to [input], for example `stream: OK`. */
+    fun scan(input: InputStream): ClamdReply = exchange("zINSTREAM") { socket, output ->
         val buffer = ByteArray(CHUNK_BYTES)
         var interrupted: IOException? = null
         while (true) {
@@ -104,17 +106,29 @@ class ClamdClient(
         }
     }
 
-    /** The reply up to its NUL; `null` when clamd closed without sending anything. */
-    private fun readReply(socket: Socket): String? {
+    /**
+     * The reply up to its NUL; `null` when clamd closed without sending anything. A reply cut off before its NUL is the
+     * text that arrived, incomplete, and reported as a warning with its length only: the bytes are whatever answered on
+     * that port.
+     */
+    private fun readReply(socket: Socket): ClamdReply? {
         val input = BufferedInputStream(socket.getInputStream())
         val reply = ByteArrayOutputStream()
         while (true) {
             val next = input.read()
             if (next < 0) {
-                return if (reply.size() == 0) null else reply.toString(Charsets.US_ASCII)
+                if (reply.size() == 0) {
+                    return null
+                }
+                log.warn(
+                    "clamd at $host:$port ended its INSTREAM reply after ${reply.size()} bytes without the NUL that " +
+                            "terminates it. Those bytes are read as the reply, so the scan's outcome follows from them as " +
+                            "from any other reply."
+                )
+                return ClamdReply(reply.toString(Charsets.US_ASCII), complete = false)
             }
             if (next == 0) {
-                return reply.toString(Charsets.US_ASCII)
+                return ClamdReply(reply.toString(Charsets.US_ASCII), complete = true)
             }
             reply.write(next)
             if (reply.size() > MAX_REPLY_BYTES) {
@@ -140,3 +154,11 @@ class ClamdClient(
         }.apply { removeOnCancelPolicy = true }
     }
 }
+
+/** clamd's reply to one exchange. */
+data class ClamdReply(
+    /** The reply up to its NUL, read as US-ASCII. */
+    val text: String,
+    /** Whether the NUL that ends the reply arrived, rather than the connection closing first. */
+    val complete: Boolean
+)
