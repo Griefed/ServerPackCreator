@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.app.web.stats
 
+import de.griefed.serverpackcreator.app.web.PagedList
 import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackDownload
@@ -65,6 +66,7 @@ class StatsController @Autowired constructor(
      * walks the history's pages. The total counts downloads, not days, and a day that straddles two pages appears on
      * both, each with its part of the count.
      */
+    @PagedList
     @GetMapping("/downloads/modpackspaginated", produces = ["application/json"])
     @ResponseBody
     fun modPackDownloadsPaginated(
@@ -86,6 +88,7 @@ class StatsController @Autowired constructor(
     }
 
     /** Server-pack downloads per day within one page of the history, like [modPackDownloadsPaginated]. */
+    @PagedList
     @GetMapping("/downloads/serverpackspaginated", produces = ["application/json"])
     @ResponseBody
     fun serverPackDownloadsPaginated(
@@ -98,6 +101,7 @@ class StatsController @Autowired constructor(
     }
 
     /** One page of every recorded modpack download, newest first; [Paging] explains the parameters and the headers. */
+    @PagedList
     @GetMapping("/downloads/modpacks/history")
     @ResponseBody
     fun modPackDownloadHistory(
@@ -108,6 +112,7 @@ class StatsController @Autowired constructor(
         Paging.answer(downloadStatsService.modPackDownloadHistory(historyPage(request, after, size)), request)
 
     /** The pages of [modPackDownloadHistory], under the name the paginated route always had. */
+    @PagedList
     @GetMapping("/downloads/modpacks/historypaginated", produces = ["application/json"])
     @ResponseBody
     fun modPackDownloadHistoryPaginated(
@@ -117,6 +122,7 @@ class StatsController @Autowired constructor(
     ): ResponseEntity<List<ModPackDownload>> = modPackDownloadHistory(after, size, request)
 
     /** One page of every recorded server-pack download, newest first. */
+    @PagedList
     @GetMapping("/downloads/serverpacks/history")
     @ResponseBody
     fun serverPackDownloadHistory(
@@ -127,6 +133,7 @@ class StatsController @Autowired constructor(
         Paging.answer(downloadStatsService.serverPackDownloadHistory(historyPage(request, after, size)), request)
 
     /** The pages of [serverPackDownloadHistory], under the name the paginated route always had. */
+    @PagedList
     @GetMapping("/downloads/serverpacks/historypaginated")
     @ResponseBody
     fun serverPackDownloadHistoryPaginated(
@@ -136,6 +143,7 @@ class StatsController @Autowired constructor(
     ): ResponseEntity<List<ServerPackDownload>> = serverPackDownloadHistory(after, size, request)
 
     /** One page of one modpack's recorded downloads. */
+    @PagedList
     @GetMapping("/downloads/modpacks/{modPackID}")
     @ResponseBody
     fun allDownloadsForModPack(
@@ -147,6 +155,7 @@ class StatsController @Autowired constructor(
         Paging.answer(downloadStatsService.modPackDownloadHistory(modPackID, historyPage(request, after, size)), request)
 
     /** One page of one server pack's recorded downloads. A separate route from the modpack one on purpose — the two paths must not collide. */
+    @PagedList
     @GetMapping("/downloads/serverpacks/{serverPackID}")
     @ResponseBody
     fun allDownloadsForServerPack(

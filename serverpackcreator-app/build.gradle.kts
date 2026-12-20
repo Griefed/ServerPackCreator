@@ -86,6 +86,9 @@ dependencies {
     // developmentOnly on purpose — swagger-ui has no business in the shipped jar. Note springdoc 2.x
     // targets Spring Boot 3 and cannot resolve against Boot 4.
     developmentOnly(libs.springdocOpenapiStarterWebmvcUi)
+    // The annotations `PagedList` declares the list routes' headers and 400s with. compileOnly keeps them out of the
+    // shipped jar: the JVM skips an annotation whose class is absent at runtime, and springdoc brings them when it runs.
+    compileOnly(libs.swaggerAnnotations)
 }
 
 springBoot {

@@ -86,6 +86,9 @@ springBoot = "4.2.0"
 # https://github.com/springdoc/springdoc-openapi — 3.x is the Spring Boot 4 line (its parent POM is
 # spring-boot-starter-parent 4.1.0). 2.x targets Boot 3 and will not resolve here.
 springdoc = "3.2.1"
+# The version springdoc above resolves (`dependencyInsight --dependency swagger-annotations --configuration
+# developmentOnly` in -app); move the two together, or -app compiles against annotations springdoc does not read.
+swaggerAnnotations = "3.0.0"
 springmockk = "5.0.1"
 
 # ---- build-time constraints ----
@@ -160,6 +163,8 @@ flapdoodleEmbedMongoSpring4x = { module = "de.flapdoodle.embed:de.flapdoodle.emb
 # developmentOnly in -app: it exists to regenerate serverpackcreator-help/Writerside/api-docs.yaml
 # from the live controllers, and must not ship swagger-ui in the production jar.
 springdocOpenapiStarterWebmvcUi = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+# compileOnly in -app: the list routes' paging headers and 400s are declared with it, and only springdoc reads them.
+swaggerAnnotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swaggerAnnotations" }
 
 # ---- build-time constraints ----
 freemarker = { module = "org.freemarker:freemarker", version.ref = "freemarker" }

@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.modpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
+import de.griefed.serverpackcreator.app.web.PagedList
 import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.generation.GenerationLimitRefusal
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
@@ -274,6 +275,7 @@ class ModPackController @Autowired constructor(
     }
 
     /** One page of the modpacks, newest first; [Paging] explains the parameters, the 400s and the headers. */
+    @PagedList
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
     fun getAllModPacks(
@@ -284,6 +286,7 @@ class ModPackController @Autowired constructor(
         Paging.answer(modpackService.getModpackPage(Paging.request(request, after, size, ModPackService.ORDER)), request)
 
     /** The pages of [getAllModPacks], under the name the paginated route always had. */
+    @PagedList
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllModPacksPaginated(
