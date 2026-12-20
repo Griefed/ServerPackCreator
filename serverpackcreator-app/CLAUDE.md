@@ -176,6 +176,9 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   always logged and the queue always resumed. Work still inside the gate when the drain runs out does not stop the
   reset; the summary is then a warning, because what that work stores afterwards stays until the next reset.
   `ResetServiceTest` pins a throwing file step, an unpausable queue and a gate that does not drain.
+- **The nightly cleanup deletes an `ERROR` modpack only while it holds no server pack (Griefed's call, 2026-12-18).** A
+  failed build writes `ERROR` onto the modpack all its builds share, and `/generate` is anonymous, so the old rule let one
+  bad request delete another person's upload. A missing archive still deletes. `DatabaseCleanupScheduleTest` holds both.
 - **Cancellation in the generation queue is cooperative, on purpose.** The worker runs plugin code, the servertest
   plugin boots a server, and the worker loop ends on an interrupt, so `cancelRunning()` only marks the task: it runs
   to its end, its writes (`record`, `save`, the next step's submission) are skipped, and it deletes what it built.

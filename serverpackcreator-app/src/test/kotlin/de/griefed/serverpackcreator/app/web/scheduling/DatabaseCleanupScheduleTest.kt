@@ -130,6 +130,32 @@ class DatabaseCleanupScheduleTest {
         verify(exactly = 1) { modpackService.deleteModpack("packId") }
     }
 
+    /**
+     * A modpack left in ERROR by a failed regeneration still holds the server packs earlier builds made, so the sweep
+     * keeps it. Anyone may request a regeneration, and a failing one would otherwise get the upload deleted overnight.
+     */
+    @Test
+    fun aModpackInErrorThatHoldsAServerPackIsKept() {
+        val generated = ServerPack(0, null, "packFile", "pack", null, "packId").apply { assignEntityId(this, "generated") }
+        val schedule = schedule(listOf(modPack("packId", "fileId", ModPackStatus.ERROR).apply { serverPacks.add(generated) }))
+        modpackRoot.resolve("fileId.zip").toFile().writeText("still here")
+
+        sweep(schedule)
+
+        verify(exactly = 0) { modpackService.deleteModpack(any()) }
+    }
+
+    /** Holding a server pack does not keep a modpack whose own archive is gone. */
+    @Test
+    fun aModpackWhoseArchiveIsGoneIsDeletedEvenWhenItHoldsAServerPack() {
+        val generated = ServerPack(0, null, "packFile", "pack", null, "packId").apply { assignEntityId(this, "generated") }
+        val schedule = schedule(listOf(modPack("packId", "fileId", ModPackStatus.ERROR).apply { serverPacks.add(generated) }))
+
+        sweep(schedule)
+
+        verify(exactly = 1) { modpackService.deleteModpack("packId") }
+    }
+
     @Test
     fun aModpackStillGeneratingIsKeptWhileItsArchiveExists() {
         // The queue re-submits a TaskDetail per stage; a pack mid-flight must survive the sweep.

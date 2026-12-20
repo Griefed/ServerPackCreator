@@ -66,7 +66,10 @@ class DatabaseCleanupSchedule @Autowired constructor(
             val fileID = modpack.fileID
             val archiveIsGone = fileID == null ||
                     modpackFiles.none { modpackFile -> modpackFile.name.contains(fileID, ignoreCase = true) }
-            if (modpack.status == ModPackStatus.ERROR || archiveIsGone) {
+            // A failed build marks its modpack ERROR, and anyone may request a regeneration, so one that fails must not
+            // condemn an upload whose earlier builds left server packs.
+            val failedWithNothingToShow = modpack.status == ModPackStatus.ERROR && modpack.serverPacks.isEmpty()
+            if (failedWithNothingToShow || archiveIsGone) {
                 modpackService.deleteModpack(modpack.id!!)
                 log.info("Deleted Modpack: ${modpack.id}-${modpack.name}")
             }
