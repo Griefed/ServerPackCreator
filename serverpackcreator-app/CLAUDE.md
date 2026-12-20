@@ -180,6 +180,14 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   to its end, its writes (`record`, `save`, the next step's submission) are skipped, and it deletes what it built.
   Admission is decided under one lock that the worker also takes after `take()`, so a task taken just before
   `pause()` is dropped rather than started unseen.
+- **A build, one modpack with one run configuration, is queued once.** `TaskExecutionServiceImpl.admit`, which only
+  `/generate` calls, refuses it while it is in flight, from its admission until its last step ends, and the controller
+  answers that with `409`. In flight is an identity set under the same lock: a `TaskDetail`'s `equals` covers fields its
+  steps fill in, so an equality set or `blockingQueue.contains` loses the entry and refuses that build for good. Every
+  way out of the queue must release the task: its last step's end, a drop at `take()`, a pause's drain, and a failed or
+  paused admission. The controller's "already exists" check reads the modpack before `admit`, so `admit` asks again
+  (`isBuilt`, a fresh read) once the build's place is reserved. A build that left the queue in between has left its pack
+  by then, and the answer is the same 400.
 - **`ResetTimer` must compute the next reset exactly as the scheduler does.** On Spring 7 `@Scheduled` builds a
   zone-less `CronTrigger`, which takes its zone from the clock it is asked with, and the scheduler's clock is
   `Clock.systemDefaultZone()`. A trigger with an explicit zone disagrees on the days the clocks change.

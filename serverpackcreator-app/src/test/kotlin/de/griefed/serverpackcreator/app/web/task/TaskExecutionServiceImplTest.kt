@@ -29,6 +29,7 @@ import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackService
+import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
@@ -40,6 +41,8 @@ import java.nio.file.Path
 import java.time.Duration
 import java.util.Optional
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
@@ -302,5 +305,240 @@ class TaskExecutionServiceImplTest {
     @Test
     fun cancellingWhileIdleReportsNothingToCancel() {
         Assertions.assertFalse(queue().cancelRunning())
+    }
+
+    // --- one build at a time: a modpack with the same run configuration is never queued twice ----------------------
+
+    /** A newly requested build of [modpackId] with [runConfigurationId], each request loading its own copy of both. */
+    private fun request(modpackId: String, runConfigurationId: String) = TaskDetail(queuedModPack(modpackId)).apply {
+        runConfiguration = RunConfiguration().apply { assignEntityId(this, runConfigurationId) }
+    }
+
+    /** Occupy the worker with a task of its own, blocked before it writes anything, until [release]. */
+    private fun occupyTheWorker(queue: TaskExecutionServiceImpl, release: CountDownLatch) {
+        val inside = CountDownLatch(1)
+        val blocker = queuedModPack("blockerPack")
+        blockBeforeAnyWrite(blocker, inside, release)
+        queue.submitTaskInQueue(task(blocker))
+        Assertions.assertTrue(inside.await(5, TimeUnit.SECONDS), "the worker never took the blocking task")
+    }
+
+    @Test
+    fun aBuildWaitingInTheQueueIsNotQueuedAgain() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue()
+        occupyTheWorker(queue, release)
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")))
+        Assertions.assertEquals(QueueAdmission.ALREADY_QUEUED, queue.admit(request("pack", "rc")))
+
+        Assertions.assertEquals(1, queue.getQueueSize(), "the same build waits twice")
+        verify(exactly = 1) { eventService.submit("pack", any(), any(), "Submitted task to queue.", any()) }
+        release.countDown()
+    }
+
+    @Test
+    fun aBuildBeingGeneratedIsNotQueuedAgain() {
+        val inside = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val first = request("pack", "rc")
+        blockInsideAPassingCheck(first.modpack, inside, release)
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val queue = queue()
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(first))
+        Assertions.assertTrue(inside.await(5, TimeUnit.SECONDS), "the build never started")
+
+        Assertions.assertEquals(QueueAdmission.ALREADY_QUEUED, queue.admit(request("pack", "rc")))
+        Assertions.assertEquals(0, queue.getQueueSize(), "the running build was queued a second time")
+        release.countDown()
+    }
+
+    /** Only the same modpack with the same run configuration is the same build. */
+    @Test
+    fun anotherConfigurationOrAnotherModpackIsAnotherBuild() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue()
+        occupyTheWorker(queue, release)
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc1")))
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc2")))
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("otherPack", "rc1")))
+
+        Assertions.assertEquals(3, queue.getQueueSize())
+        release.countDown()
+    }
+
+    /**
+     * Once a build has run every step to its end, the same request is a new build. The steps fill in the task as they go,
+     * which changes what it equals, so this also holds the queue to telling builds apart by identity.
+     */
+    @Test
+    fun aBuildThatRanToItsEndMayBeRequestedAgain() {
+        val extracted = tempDir.resolve("extracted").createDirectories()
+        val archive = tempDir.resolve("pack.zip").toFile().apply { writeText("pack") }
+        every { modpackService.getModPackArchive(any()) } returns Optional.of(archive)
+        every { modpackService.getPackConfigForModpack(any(), any()) } answers {
+            PackConfig().apply { modpackDir = extracted.toString() }
+        }
+        every { configurationHandler.checkConfiguration(any<PackConfig>(), any(), any()) } returns ConfigCheck()
+        every { serverPackHandler.run(any()) } returns ServerPackGeneration(
+            tempDir.resolve("built").toFile(), listOf("the generation failed"), Optional.empty(), PackConfig(), emptyList()
+        )
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        val synced = CountDownLatch(1)
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        every { eventService.submit("pack", any(), ModPackStatus.ERROR, "Syncing ModPack to database.", any()) } answers {
+            synced.countDown()
+        }
+        val queue = queue()
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")))
+        Assertions.assertTrue(synced.await(10, TimeUnit.SECONDS), "the build never reached its last step")
+        Assertions.assertTrue(queue.awaitIdle(Duration.ofSeconds(5)), "the last step never ended")
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the ended build still counts")
+    }
+
+    /** However many identical requests arrive at once, one of them is queued. */
+    @Test
+    fun identicalRequestsArrivingTogetherQueueOneBuild() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue()
+        occupyTheWorker(queue, release)
+        val requests = 8
+        val together = CyclicBarrier(requests)
+        val callers = Executors.newFixedThreadPool(requests)
+
+        val answers = try {
+            (1..requests).map {
+                callers.submit<QueueAdmission> {
+                    together.await(5, TimeUnit.SECONDS)
+                    queue.admit(request("pack", "rc"))
+                }
+            }.map { it.get(10, TimeUnit.SECONDS) }
+        } finally {
+            callers.shutdownNow()
+        }
+
+        Assertions.assertEquals(1, answers.count { it == QueueAdmission.QUEUED }, "answers: $answers")
+        Assertions.assertEquals(requests - 1, answers.count { it == QueueAdmission.ALREADY_QUEUED }, "answers: $answers")
+        Assertions.assertEquals(1, queue.getQueueSize())
+        release.countDown()
+    }
+
+    /** A request arriving while maintenance holds the queue is not queued, and is told so rather than dropped silently. */
+    @Test
+    fun aRequestWhileTheQueueIsPausedIsAnsweredAsPaused() {
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val queue = queue()
+        queue.pause()
+
+        Assertions.assertEquals(QueueAdmission.PAUSED, queue.admit(request("pack", "rc")))
+
+        Assertions.assertEquals(0, queue.getQueueSize())
+        verify(exactly = 0) { eventService.submit("pack", any(), any(), any(), any()) }
+    }
+
+    /** A build a pause dropped no longer counts once the queue resumes. */
+    @Test
+    fun aBuildDroppedByAPauseMayBeRequestedAgainOnceResumed() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue()
+        occupyTheWorker(queue, release)
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")))
+
+        Assertions.assertEquals(1, queue.pause())
+        queue.resume()
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the dropped build still counts")
+        release.countDown()
+    }
+
+    /** A request that maintenance paused the queue under, while its event was written, is not queued and holds nothing. */
+    @Test
+    fun aRequestPausedWhileItsEventIsWrittenIsNotQueuedAndHoldsNothing() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue()
+        occupyTheWorker(queue, release)
+        val writing = CountDownLatch(1)
+        val paused = CountDownLatch(1)
+        every { eventService.submit("pack", any(), any(), "Submitted task to queue.", any()) } answers {
+            writing.countDown()
+            Assertions.assertTrue(paused.await(5, TimeUnit.SECONDS), "the queue was never paused")
+        } andThen Unit
+        val caller = Executors.newSingleThreadExecutor()
+
+        try {
+            val answer = caller.submit<QueueAdmission> { queue.admit(request("pack", "rc")) }
+            Assertions.assertTrue(writing.await(5, TimeUnit.SECONDS), "the request never wrote its event")
+            queue.pause()
+            paused.countDown()
+            Assertions.assertEquals(QueueAdmission.PAUSED, answer.get(5, TimeUnit.SECONDS))
+        } finally {
+            caller.shutdownNow()
+        }
+        queue.resume()
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the paused request held its place")
+        release.countDown()
+    }
+
+    /** A request whose event cannot be written is not queued, and does not hold its build's place. */
+    @Test
+    fun aRequestWhoseEventCannotBeWrittenIsNotQueuedAndHoldsNothing() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue()
+        occupyTheWorker(queue, release)
+        every { eventService.submit("pack", any(), any(), "Submitted task to queue.", any()) } throws
+                IllegalStateException("database unreachable") andThen Unit
+
+        Assertions.assertThrows(IllegalStateException::class.java) { queue.admit(request("pack", "rc")) }
+        Assertions.assertEquals(0, queue.getQueueSize())
+
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the failed request held its place")
+        release.countDown()
+    }
+
+    // --- a build that was generated meanwhile ------------------------------------------------------------------------
+
+    /**
+     * A request whose build was generated after the controller read its modpack is answered as built, and holds no
+     * place. The check runs once the place is reserved, so a build that leaves the queue between the read and the
+     * reservation has already left its pack, and an identical request arriving during the check is a duplicate.
+     */
+    @Test
+    fun aBuildGeneratedAfterTheRequestWasReadIsAnsweredAsBuiltOnceItsPlaceIsReserved() {
+        every { modpackService.saveModpack(any()) } returnsArgument 0
+        justRun { eventService.submit(any(), any(), any(), any(), any()) }
+        val release = CountDownLatch(1)
+        val queue = queue()
+        occupyTheWorker(queue, release)
+        var duringTheCheck: QueueAdmission? = null
+
+        val answer = queue.admit(request("pack", "rc")) {
+            duringTheCheck = queue.admit(request("pack", "rc"))
+            true
+        }
+
+        Assertions.assertEquals(QueueAdmission.ALREADY_BUILT, answer)
+        Assertions.assertEquals(QueueAdmission.ALREADY_QUEUED, duringTheCheck, "the check ran before the place was reserved")
+        Assertions.assertEquals(0, queue.getQueueSize(), "a built build was queued")
+        verify(exactly = 0) { eventService.submit("pack", any(), any(), "Submitted task to queue.", any()) }
+        Assertions.assertEquals(QueueAdmission.QUEUED, queue.admit(request("pack", "rc")), "the built answer held its place")
+        release.countDown()
     }
 }
