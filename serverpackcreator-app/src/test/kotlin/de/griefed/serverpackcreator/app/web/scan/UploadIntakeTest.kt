@@ -347,4 +347,28 @@ internal class UploadIntakeTest {
             executor.shutdownNow()
         }
     }
+
+    /** An upload the quarantine has no room for is refused with 503 before it lands, and nothing waits. */
+    @Test
+    fun anUploadTheQuarantineHasNoRoomForIsRefusedBeforeItLands() {
+        var landed = 0
+        var asked = -1L
+        val intake = UploadIntake(
+            { upload -> landed++; land(upload) },
+            UploadScreening({ ScanOutcome.Clean }, bans, false),
+            storing,
+            inline,
+            clock,
+            { size -> asked = size; false }
+        )
+
+        val answer = intake.accept(part, form, address)
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, answer.statusCode)
+        assertEquals(0, landed)
+        assertEquals(part.size, asked)
+        assertTrue(committed.isEmpty())
+        assertQuarantineEmpty()
+        assertEquals(UploadRejection.SCANNER_UNAVAILABLE, (answer.body as ZipResponse).rejection)
+    }
 }

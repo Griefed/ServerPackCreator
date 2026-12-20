@@ -102,6 +102,16 @@ if [[ -n ${SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS} ]];then
   echo "de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans=${SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS}" >> ${OVERRIDES}
 fi
 
+if [[ -n ${SPC_QUARANTINE_BUDGET_MB} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.quarantine.budget-mb..."
+  echo "de.griefed.serverpackcreator.spring.quarantine.budget-mb=${SPC_QUARANTINE_BUDGET_MB}" >> ${OVERRIDES}
+fi
+
+if [[ -n ${SPC_QUARANTINE_FREE_SPACE_FLOOR_MB} ]];then
+  echo "Overriding de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb..."
+  echo "de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb=${SPC_QUARANTINE_FREE_SPACE_FLOOR_MB}" >> ${OVERRIDES}
+fi
+
 if [[ -n ${SPC_SECURITY_BAN_UPLOADER_IP} ]];then
   echo "Overriding de.griefed.serverpackcreator.spring.security.ban-uploader-ip..."
   echo "de.griefed.serverpackcreator.spring.security.ban-uploader-ip=${SPC_SECURITY_BAN_UPLOADER_IP}" >> ${OVERRIDES}

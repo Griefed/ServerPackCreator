@@ -51,22 +51,31 @@ class UploadIntakeConfiguration {
         )
     }
 
-    /** The intake, quarantining uploads in [QUARANTINE_DIRECTORY] inside the home directory, emptied at startup. */
+    /**
+     * The intake, quarantining uploads in [QUARANTINE_DIRECTORY] inside the home directory, emptied at startup, within
+     * the quarantine's budget and free-space floor.
+     */
     @Bean
     fun uploadIntake(
         screening: UploadScreening,
         commit: UploadCommit,
         modpackService: ModPackService,
         apiProperties: ApiProperties,
-        uploadScanExecutor: ThreadPoolExecutor
+        uploadScanExecutor: ThreadPoolExecutor,
+        environment: Environment
     ): UploadIntake {
         val quarantine = UploadQuarantine.prepare(File(apiProperties.homeDirectory, QUARANTINE_DIRECTORY).toPath())
+        val settings = webserviceConfigOf(
+            environment, WebserviceConfig.QUARANTINE_BUDGET_KEY, WebserviceConfig.QUARANTINE_FLOOR_KEY
+        )
+        val room = QuarantineRoom(quarantine, settings.quarantineBudgetMb * MIB, settings.quarantineFloorMb * MIB)
         return UploadIntake(
             { part -> modpackService.landUpload(part, quarantine).orElse(null) },
             screening,
             commit::commit,
             uploadScanExecutor,
-            Clock.systemUTC()
+            Clock.systemUTC(),
+            room::admits
         )
     }
 
@@ -77,5 +86,8 @@ class UploadIntakeConfiguration {
 
         /** The directory inside the home directory uploads wait in for their scan. */
         const val QUARANTINE_DIRECTORY = "quarantine"
+
+        /** Bytes in a MiB, the unit the quarantine's settings are given in. */
+        private const val MIB = 1024L * 1024L
     }
 }

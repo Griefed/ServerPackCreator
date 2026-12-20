@@ -23,7 +23,9 @@
   once on that core would take about 646 s.
 - **Disk on the webservice's side.** Every running and waiting upload keeps its quarantined file until its task ends:
   `max-concurrent-scans × 5 × max-file-size`, which at the defaults is 10 × 5 × 5000 MB = 250 GB. The hourly limit is
-  per address (per /64 for IPv6), so ten addresses reach that. An upload still arriving also holds its multipart
+  per address (per /64 for IPv6), so ten addresses reach that. `QuarantineRoom` refuses an upload that would push the
+  waiting files over `quarantine.budget-mb` (no budget by default) or leave less than `quarantine.free-space-floor-mb`
+  (5120 MiB) free, so the floor, not that product, bounds the disk. An upload still arriving also holds its multipart
   temporary file, refused or not, until its request ends.
 - **Disk on clamd's side.** The shipped `clamd.conf` leaves `TemporaryDirectory` unset, so clamd's temporary files go to
   `/tmp` inside its container. `INSTREAM` spools each stream there while it is scanned, about the stream's size per scan

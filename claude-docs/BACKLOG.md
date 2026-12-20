@@ -36,74 +36,6 @@ see `REFACTOR-LOG.md`. **B39 and B40 are issued and gone** — the Qodana work, 
 2026-09-21; B40 deliberately *not* by the baseline it proposed, see `REFACTOR-LOG.md`. (That pass closed a
 B38 as well; the B38 this file carried until 2026-10-24 was a second, unrelated item under the same number.)
 
-## 2026-12-13 — from the 10.0.0 batch's audit (M10-1 to M10-24)
-
-### B66 — size `max-concurrent-scans` from a production-like host: measurement built 2026-12-14; Griefed chose to leave the default unmeasured
-
-**State:** the measurement exists and has been checked against a fake clamd and, locally, against a real one. It has not
-yet run on a production-like host, so nothing is sized. `claude-docs/SCAN-CAPACITY.md` describes what runs, which host facts to record,
-the procedure and how to read the results.
-
-**Built:** `test(web): measure clamd's scan capacity on a host, through the webservice's own scanner`.
-- `ScanCapacityMeasurement`, run by `ClamdCapacityIT`, which is gated by `SPC_MEASURE_CLAMD`.
-- `ScanCapacityMeasurementTest` pins:
-  - that a level really has that many scans in flight (a barrier);
-  - that a failure ends the level and the fixture's climb, and each fixture climbs on its own;
-  - the webservice's scanner against `FakeClamd`;
-  - that a repeat far faster than the fixture's first scan reads as answered from clamd's cache;
-  - the summary's arithmetic.
-- Three mutations each turned a test red: one worker per level, no stop after a failure, no end to the climb.
-- End to end against a throwaway fake clamd, the gated runner made 24 scans over two fixtures and three levels, wrote
-  every output file, and recorded digests matching `shasum`.
-
-**Found on the way:**
-- The scanner's semaphore cannot bind. It is the pool's size, and the pool is its only caller, so overload means the
-  executor's full queue and a 503, never "all N scans are busy".
-- At the defaults the quarantine can hold 250 GB (10 workers × 5 uploads × 5000 MB), and ten addresses reach that under
-  the hourly limit. If the measured host's disk is smaller, the proposal is a byte budget for the quarantine.
-- On one core, two concurrent scans of the 214 MiB stand-in would pass `MaxScanTime` (2 × 323 s). So a concurrency above
-  the cores clamd has refuses clean packs as not scannable under load, which is why the criterion is p95 at or below half
-  of `MaxScanTime` rather than throughput.
-- Nothing checks `max-concurrent-scans` against clamd's `MaxThreads`, although clamd's `STATS` reports it; reading it at
-  startup and warning is a small, separate proposal.
-
-**Recommendation:** no change to the default (10), the upper bound (64) or `WAITING_PER_WORKER` (4) until the host has
-been measured. Then set them by `SCAN-CAPACITY.md` §4: half of `MaxScanTime` as the margin, and the shipped default taken
-from a modest reference host.
-
-**Checked against a real clamd, 2026-12-14** (Griefed approved: the dev compose's clamd, at most two levels, one small
-fixture, under `caffeinate`). The machine was Docker Desktop with 1 CPU and 1.9 GiB, beside pihole; the fixture was
-`small-real-jars.zip`, 10.0 MiB of twelve real Maven Central jars. These numbers validate the harness and size nothing.
-- **The first run measured clamd's cache.** The first scan took 25.7 s, and every repeat of the identical fixture
-  0.1–0.2 s: clamd answers a file it has found clean from its clean-file cache. The runner now stops at a level that
-  looks answered from the cache (`answeredFromCache`, pinned in `ScanCapacityMeasurementTest` and observed red before it
-  existed). Against a freshly restarted clamd with its cache on, it stopped as designed: 22.6 s, then 0.1 s.
-  `SCAN-CAPACITY.md` §3 now requires `DisableCache yes` through a compose override. The override needs
-  `--force-recreate`, because compose kept the old container when only the inline config changed.
-- **With the cache off,** level 1 ran two scans of 26.3 s each, at 0.38 MiB/s. Level 2 ran four scans, p50 52.6 s and
-  maximum 55.6 s, at 0.37 MiB/s: two scans on one core take twice as long each, for the same throughput.
-- **Memory:** clamd idled at 960 MiB (its `STATS` put the signatures at 964 MiB) and peaked at 1012 MiB with two
-  scans; its heap went from 16 to 35 MiB.
-- **clamd's `/tmp`:** 1 MiB idle, 11–12 MiB with one scan, 21–24 MiB with two. So `INSTREAM` spools each stream there
-  while it is scanned.
-- **The image's health check** answered in 0.1 s throughout. With 2 of 10 threads busy, saturation was not tested.
-- **clamd's `STATS`:** `QUEUE` stayed at 0 items, and `THREADS: live` counted the scans plus the `STATS` request itself.
-- **Afterwards:** the container was recreated with the dev compose's own configuration and left stopped. Its
-  `clamav-db` volume and the pinned image stay.
-
-**Decided by Griefed, 2026-12-14 — option c: document the risk, measure nothing more.**
-- No production host facts are collected and no production-like run is made. The default stays at 10, the upper bound at
-  64 and `WAITING_PER_WORKER` at 4. Nothing about the scanner is weakened, and no bound is set from the local measurement,
-  which sized nothing.
-- **The risk, now in HELP.md's "Scans take minutes":** `MaxScanTime` is wall-clock time and a scan holds one core, so
-  scans beyond clamd's cores slow each other. On one core, two at once took twice as long each, so two 214 MiB packs would
-  each pass the ten minutes and be refused as not scannable though clean. An operator on few cores is told to set
-  `max-concurrent-scans` near the cores the clamav container has.
-- `SCAN-CAPACITY.md` and `ClamdCapacityIT` stay as they are, the procedure for whoever measures a host later.
-- **Pick it up when** an operator reports clean packs refused with `Heuristics.Limits.Exceeded.MaxScanTime`, or a host
-  is available to measure. The two smaller proposals above (a byte budget for the quarantine, a startup check of
-  `max-concurrent-scans` against clamd's `MaxThreads`) wait with it.
-
 ## 2026-12-05 — from the dependency update (`claude-deps`)
 
 ### B60 — the i18n4k plugin will fail the build on Gradle 10: deferred until the first 10.0 RC, Griefed's option c
@@ -417,7 +349,7 @@ too, never deprecated and never cut silently.
 | Run configurations | `RunConfiguration` rows | Until the reset. Nothing removes one that no server pack references, as refused uploads and `/generate` leave them. |
 | Queue history | `QueueEvent` rows with their `ErrorEntry`s | Until the reset. Several per upload or generation, with no index on the fields they are queried by. |
 | Download records | one `ModPackDownload` or `ServerPackDownload` per counted download | Until the reset. The download statistics are computed from them. |
-| Quarantine | `<home>/quarantine` | Each file deleted by its task, and the directory emptied at startup. Bounded by workers × 5 × `max-file-size` (B66). |
+| Quarantine | `<home>/quarantine` | Each file deleted by its task, and the directory emptied at startup. Bounded by `quarantine.budget-mb` and `quarantine.free-space-floor-mb` (`QuarantineRoom`). |
 | Upload outcomes | memory | An hour after the upload ended; lost on restart. |
 | Upload limit, bans | `UploadAdmission` (TTL one hour), `UploadBan` (TTL at its end) | Bounded, and kept across a reset. |
 | Logs | `logs/serverpackcreator.log`, `logs/plugins.log`, archives in `logs/archive` | The live file grows until the next start, because `OnStartupTriggeringPolicy` is the only trigger. Archives are never pruned: `DefaultRolloverStrategy max="5"` counts an `%i` index, and the date-only pattern has none. Checked with the catalog's Log4j 2.26.1: ten rollovers under `max="5"` and a date-only pattern kept all ten archives. |

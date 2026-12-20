@@ -114,6 +114,12 @@ class WebserviceConfig(private val store: PropertyStore) {
         /** Property-key holding how many builds the generation queue holds, queued or running. */
         const val GENERATION_QUEUE_CAPACITY_KEY = "de.griefed.serverpackcreator.spring.generation-queue.capacity"
 
+        /** Property-key holding how many MiB the uploads waiting for their scan may hold together; 0 sets no budget. */
+        const val QUARANTINE_BUDGET_KEY = "de.griefed.serverpackcreator.spring.quarantine.budget-mb"
+
+        /** Property-key holding how many MiB must stay free on the quarantine's disk once an upload has landed. */
+        const val QUARANTINE_FLOOR_KEY = "de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb"
+
         /** Property-key switching the ClamAV scan of every upload on. */
         const val SCAN_ENABLED_KEY = "de.griefed.serverpackcreator.spring.security.clamav.enabled"
 
@@ -191,6 +197,12 @@ class WebserviceConfig(private val store: PropertyStore) {
 
     /** Fallback number of builds the generation queue holds, queued or running. */
     val fallbackGenerationQueueCapacity = 50
+
+    /** Fallback MiB the waiting uploads may hold together: no budget, so only the free-space floor bounds them. */
+    val fallbackQuarantineBudgetMb = 0
+
+    /** Fallback MiB that must stay free on the quarantine's disk: 5 GiB. */
+    val fallbackQuarantineFloorMb = 5120
 
     /** Fallback for whether uploads are scanned: off. */
     val fallbackScanEnabled = false
@@ -373,6 +385,34 @@ class WebserviceConfig(private val store: PropertyStore) {
         )
         set(value) {
             store.setInt(GENERATION_QUEUE_CAPACITY_KEY, value)
+        }
+
+    /**
+     * How many MiB the uploads waiting for their scan may hold together, 0 for no budget, stored under
+     * [QUARANTINE_BUDGET_KEY]. A value that is not a whole number of at least 0 falls back to
+     * [fallbackQuarantineBudgetMb] and is logged.
+     */
+    var quarantineBudgetMb: Int
+        get() = wholeNumber(
+            QUARANTINE_BUDGET_KEY, fallbackQuarantineBudgetMb, 0..Int.MAX_VALUE,
+            "Setting no budget on the uploads waiting for their scan."
+        )
+        set(value) {
+            store.setInt(QUARANTINE_BUDGET_KEY, value)
+        }
+
+    /**
+     * How many MiB must stay free on the quarantine's disk once an upload has landed, stored under
+     * [QUARANTINE_FLOOR_KEY]. A value that is not a whole number of at least 0 falls back to
+     * [fallbackQuarantineFloorMb] and is logged.
+     */
+    var quarantineFloorMb: Int
+        get() = wholeNumber(
+            QUARANTINE_FLOOR_KEY, fallbackQuarantineFloorMb, 0..Int.MAX_VALUE,
+            "Keeping $fallbackQuarantineFloorMb MiB free on the quarantine's disk."
+        )
+        set(value) {
+            store.setInt(QUARANTINE_FLOOR_KEY, value)
         }
 
     /** Whether every upload is scanned by ClamAV before it is stored, stored under [SCAN_ENABLED_KEY]. */

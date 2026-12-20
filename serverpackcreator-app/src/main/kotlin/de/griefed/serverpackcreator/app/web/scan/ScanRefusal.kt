@@ -69,6 +69,19 @@ object ScanRefusal {
             )
         )
 
+    /** An upload refused because the uploads already waiting for their scan leave no room for it. */
+    fun quarantineFull(): ResponseEntity<ZipResponse> = ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .header(HttpHeaders.RETRY_AFTER, UNAVAILABLE_RETRY_AFTER_SECONDS.toString())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            refusal(
+                "The server has no room right now for another upload waiting for its virus scan, so the upload was " +
+                        "not accepted. Try again in a few minutes.",
+                UploadRejection.SCANNER_UNAVAILABLE,
+                retryAfterSeconds = UNAVAILABLE_RETRY_AFTER_SECONDS
+            )
+        )
+
     private fun answer(status: HttpStatus, body: ZipResponse): ResponseEntity<ZipResponse> =
         ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body)
 
