@@ -6645,3 +6645,41 @@ uploads: `feat(web): a ban or the blacklist refuses every API request from its a
     - Settings: `generation-ip-restriction.enabled`/`.hourly-limit` and `generation-queue.capacity`, in
       `WebserviceConfig`, every properties copy, both compose files and the s6 mapping, with `init-spc-config-test.sh`
       Case 7b run against the local base image.
+
+## 2026-12-20 — the fold of `origin/develop..develop` into one commit per goal (`claude-10-fold`)
+
+Griefed's call: "Fold now with one commit per goal", before the push. The 144 commits on local `develop` (tip
+`2627cc879`) became 47 goal commits on `origin/develop` `e8b9daf69`, plus this record. The tree at the records commit is
+byte-identical to `2627cc879`. The unfolded history is kept under the tag `archive/develop-before-fold-2026-12-20`,
+which every folded message names.
+
+- **Map.** Each repair sits inside the commit it repairs, and nothing that never shipped gets a changelog line of its
+  own. `fix(web): a server pack whose modpack was deleted while it was generated is deleted too` is the exception: it
+  fixed a bug that shipped, so it keeps its own commit with its two repairs. The list-index perf commit joined the
+  paging goal, whose text and tests depend on it.
+- **Placement.** A goal is built where its first commit stood. An edit to a file that a later goal creates travels with
+  that goal. Three moves needed more than that, and each message names its move:
+  - the refactor's `storedId` lines in `ListPagingIT` went to the paging goal;
+  - the queue-capacity tests `dcb043c6c` and `ec5eaa0b6`, and a rewrap of the line `ec5eaa0b6` added, went to the
+    generation-limit goal;
+  - three queue tests stub the modpack write with the method each commit offers, converted where the API changes.
+- **Conflicts.** 20 were resolved by hand, mostly documentation that a repair rewrote beside text a later goal adds, and
+  4 import-only ones from each commit's own import changes. Every resolution is recorded and replayable, and the final
+  tree check proves the end state.
+- **One change beyond the unfolded tip:** `PagingReadTest.cursor` loses a redundant cast, the one warning in the test
+  sources, inside the paging goal that wrote it.
+- **Message corrections the clean-slate audit promised are applied:** the nginx `-t` check, the API suite's missing
+  count, the `dev` scope on `docker/Dockerfile`, and the API description's gate run. The release-notes reference check
+  passes over the whole range, and no `BREAKING CHANGE` footer moved into another commit.
+- **Per-commit build and test** (`./gradlew --offline --continue build -x :serverpackcreator-web-frontend:build`, plus
+  Vitest, vue-tsc and ESLint on each commit that touches the frontend), with failed tasks and tests read from Gradle's
+  own output:
+  - commits 1–27 fail one test only, `VariablesFileLoadingTest.theFishTemplatesLoadVariablesHoweverTheFileArrived`,
+    and only with fish installed locally. `e8b9daf69` fails it the same way, measured, and the `start.fish` goal fixes
+    it;
+  - commits 28–47 are green, and so is every frontend check;
+  - one commit's run hung for two hours in `AddressBanNormalisationIT`'s `HttpClient.send`, with no request thread of
+    the webservice busy, and passed on a rerun. The fold's last code commit, `test: every java.net.http request a test
+    sends has a timeout…`, gives all ten test requests a timeout, and its build is green;
+  - the cast removal changes commits 6–47 by that one line against the run above; the paging commit compiles with no
+    test-source warning and `PagingReadTest` passes there.
