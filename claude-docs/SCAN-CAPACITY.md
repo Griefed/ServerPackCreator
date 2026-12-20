@@ -145,10 +145,10 @@ scans interrupted. That level writes no rows, and the levels before it keep thei
 `fixtures.tsv`, `levels.csv`, `scans.csv` and the side sampler's `docker-stats.txt`. Docker Desktop's VM with **one CPU**
 and 8 GB, aarch64, so neither native Linux (§2) nor more than one core: a production host's numbers will differ. The
 dev compose's clamd with `DisableCache yes`, ClamAV 1.5.5 with daily 28216, restarted before the run. The fixtures were
-zips of real jars from the Gradle cache and a 2100 MiB file of zeros. Levels 1 and 2, two rounds, under `caffeinate`,
-2037 s in all.
+zips of real jars from the Gradle cache and a 2100 MiB file of zeros. Levels 1 and 2, under `caffeinate`, 2037 s in
+all; each row is one to four scans (`levels.csv`: two rounds for the fast fixtures, one for the slow ones).
 
-| Fixture | Level | Outcome | p95 |
+| Fixture | Level | Outcome | Slowest scan |
 |---|---|---|---|
 | 9.6 MiB, 14 jars | 1 | Clean | 19.6 s (0.49 MiB/s) |
 | 9.6 MiB, 14 jars | 2 | Clean | 38.0 s |
@@ -158,8 +158,8 @@ zips of real jars from the Gradle cache and a 2100 MiB file of zeros. Levels 1 a
 | 2100 MiB | 1 | **NotScannable** (`StreamMaxLength`) | 11.8 s |
 
 - **One core scans about 0.5–0.6 MiB/s with the full signatures, and a second scan halves that for both.** So on one
-  core no pack above roughly 350 MiB can be scanned within `MaxScanTime`, even alone, and two at once fail at about 175
-  MiB each. HELP.md's "Scans take minutes" states the rule.
+  core no pack above roughly 360 MiB (`600 s × 0.6 MiB/s`) can be scanned within `MaxScanTime`, even alone, and two at
+  once fail at about 180 MiB each. HELP.md's "Scans take minutes" states the rule.
 - **Memory:** clamd idled at 959 MiB with the signatures loaded and peaked at 1.78 GiB with two scans of the 205 MiB
   pack in flight. **`/tmp`** peaked at 585 MiB.
 - **The stream limit answers fast:** the 2100 MiB file was refused in 11.8 s, so an oversized upload costs the stream,

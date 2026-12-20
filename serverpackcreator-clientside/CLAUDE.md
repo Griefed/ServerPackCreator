@@ -47,12 +47,13 @@ one a careless import silently destroys.
 
 ## The grind axis is the Minecraft version-line
 
-`ClientsideVerifier.report` asks `BootCandidateSelector.pickGrindTargets` for one `GrindTarget` per Minecraft
+`ClientsideVerifier.report` asks `BootCandidateSelector.selectGrindTargets` for one `GrindTarget` per Minecraft
 version-line `MinecraftLinePolicy` selects, each under the first of `LOADER_PRIORITY`
 (`NeoForge, Forge, Fabric, Quilt, LegacyFabric`) that line publishes a bootable build for. **Why:** sideness is a
 property of a *build*; a per-loader axis re-asks the same era and never boots old, separate codebases.
 
-- **`pickGrindTargets` runs the priority order twice, and the second pass is load-bearing.** An untagged file
+- **`selectGrindTargets` runs the priority order twice, and the second pass is load-bearing** (`pickGrindTargets` is its
+  facade, keeping the targets only). An untagged file
   matches *every* loader, so one pass would hand it to NeoForge while Forge had a tagged file — a jar the loader
   ignores, which can boot cleanly and publish a false `CLEAR`. Hence `pickBootableCandidate`'s
   `untaggedFallback`: off in pass one, on in pass two.

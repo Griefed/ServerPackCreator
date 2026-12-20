@@ -4,8 +4,9 @@
 `docker/Dockerfile` runs a full Gradle build on the repository root as its context. A task input that
 `.dockerignore` keeps out of that context fails the image build with "Input file does not exist", and the
 only other safeguard is a comment. This finds every path an `inputs.file(...)`, `inputs.files(...)` or
-`inputs.dir(...)` in the build scripts names, names the task declaring it, and checks the path against `.dockerignore` with Docker's rules (`**`, a directory pattern
-excluding its contents, the last matching line winning, `!` re-including). Inputs of a task the Dockerfile
+`inputs.dir(...)` in the build scripts names, names the task declaring it, and checks the path against
+`.dockerignore` with Docker's rules (`**`, a directory pattern excluding its contents, the last matching
+line winning, `!` re-including). Inputs of a task the Dockerfile
 skips with `-x :project:task` are reported as exempt rather than as findings.
 
 Usage: python3 misc/dockerignore-inputs-check.py [repository-root]
