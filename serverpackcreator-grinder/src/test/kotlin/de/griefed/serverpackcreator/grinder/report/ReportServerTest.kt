@@ -38,6 +38,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
+import java.time.Duration
 import java.util.Properties
 
 /**
@@ -48,11 +49,15 @@ import java.util.Properties
 internal class ReportServerTest {
 
     private fun get(port: Int, path: String) = HttpClient.newHttpClient()
-        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path")).build(), BodyHandlers.ofString())
+        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
+            .timeout(Duration.ofSeconds(30))
+            .build(), BodyHandlers.ofString())
 
     /** The same request, kept as bytes — an icon must be asserted on its own bytes, not on a decoded string. */
     private fun getBytes(port: Int, path: String) = HttpClient.newHttpClient()
-        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path")).build(), BodyHandlers.ofByteArray())
+        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
+            .timeout(Duration.ofSeconds(30))
+            .build(), BodyHandlers.ofByteArray())
 
     /**
      * The crash console a HIGH verdict was reached from, served by name so the overview can link it. The

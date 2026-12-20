@@ -36,6 +36,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
+import java.time.Duration
 
 /**
  * Pins the live `/status` dashboard: a hand-written page that polls the JSON endpoint and renders it for a
@@ -51,7 +52,9 @@ internal class StatusDashboardTest {
     private val mapper = jacksonObjectMapper()
 
     private fun get(port: Int, path: String) = HttpClient.newHttpClient()
-        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path")).build(), BodyHandlers.ofString())
+        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
+            .timeout(Duration.ofSeconds(30))
+            .build(), BodyHandlers.ofString())
 
     /** A server with every optional collaborator wired, so no field of the document is absent by omission. */
     private fun fullyWiredServer(cacheRoot: File): ReportServer {

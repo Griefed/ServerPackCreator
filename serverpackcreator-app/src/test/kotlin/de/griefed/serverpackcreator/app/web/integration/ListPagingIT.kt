@@ -44,6 +44,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Duration
 import java.util.Date
 
 /**
@@ -91,11 +92,16 @@ internal class ListPagingIT {
     private fun storedId(id: String?): String = requireNotNull(id) { "MongoDB stored a document without assigning an id" }
 
     private fun get(pathAndQuery: String): HttpResponse<String> =
-        http.send(HttpRequest.newBuilder(URI("http://localhost:$port$pathAndQuery")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        http.send(
+            HttpRequest.newBuilder(URI("http://localhost:$port$pathAndQuery")).timeout(Duration.ofSeconds(30)).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        )
 
     /** [pathAndQuery] asked by a page served from another site, as its `Origin` header says. */
     private fun getAcrossSites(pathAndQuery: String): HttpResponse<String> = http.send(
-        HttpRequest.newBuilder(URI("http://localhost:$port$pathAndQuery")).header("Origin", "http://elsewhere.example").GET().build(),
+        HttpRequest.newBuilder(URI("http://localhost:$port$pathAndQuery"))
+            .timeout(Duration.ofSeconds(30))
+            .header("Origin", "http://elsewhere.example").GET().build(),
         HttpResponse.BodyHandlers.ofString()
     )
 

@@ -29,6 +29,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Duration
 
 /**
  * A blacklisted address is refused however a request spells an API path. The address ban reads the path the container
@@ -64,7 +65,10 @@ internal class AddressBanNormalisationIT {
             "/api/v2/./modpacks/all",
             "/elsewhere/../api/v2/modpacks/all"
         )) {
-            val answer = http.send(HttpRequest.newBuilder(URI("http://localhost:$port$path")).GET().build(), HttpResponse.BodyHandlers.ofString())
+            val answer = http.send(
+                HttpRequest.newBuilder(URI("http://localhost:$port$path")).timeout(Duration.ofSeconds(30)).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
 
             assertEquals(403, answer.statusCode(), "$path answered ${answer.statusCode()}: ${answer.body()}")
             assertTrue(answer.body().contains("BLACKLISTED"), "$path: ${answer.body()}")

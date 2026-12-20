@@ -35,6 +35,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Duration
 
 /**
  * Every route under `/api/` that takes a write refuses one sent from another site. The cross-site guard names its routes,
@@ -84,6 +85,7 @@ internal class CrossSiteCoverageIT {
             assertTrue(pattern.matches(PathContainer.parsePath(path)), "$path is no request ${pattern.patternString} serves")
             val answer = http.send(
                 HttpRequest.newBuilder(URI("http://localhost:$port$path"))
+                    .timeout(Duration.ofSeconds(30))
                     .method(method.name, HttpRequest.BodyPublishers.noBody())
                     .header("Sec-Fetch-Site", "cross-site")
                     .build(),

@@ -27,6 +27,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -43,7 +44,9 @@ import java.util.concurrent.atomic.AtomicInteger
 internal class ReportStoreScanTest {
 
     private fun get(port: Int, path: String) = HttpClient.newHttpClient()
-        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path")).build(), BodyHandlers.ofString())
+        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
+            .timeout(Duration.ofSeconds(30))
+            .build(), BodyHandlers.ofString())
 
     /**
      * A store that records how often anything asked it for **every** verdict, so a test can assert that an
