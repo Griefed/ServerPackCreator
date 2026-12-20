@@ -1103,6 +1103,18 @@ That being said: You can delete a server pack by removing the corresponding file
 5. Delete the server pack from the `server-packs`-directory which has the previously noted ID as its name.
 6. Wait till the `de.griefed.serverpackcreator.spring.schedules.database.cleanup`-schedule runs. The server pack will be deleted from the database.
 
+## How Long Data Is Kept
+
+The webservice keeps what it stores until someone deletes it: uploaded modpacks and the server packs generated from
+them, their run configurations, the history of the generation queue, and the record of every download. It runs no
+age-based cleanup of any of them and promises no retention period. Keeping them bounded is up to you as the operator.
+
+Only three things remove any of it:
+- the nightly database cleanup, which deletes a modpack whose build failed or whose archive is gone, and a server pack
+  whose archive is gone;
+- the nightly file cleanup, which deletes files no record names;
+- the optional reset (below), which wipes everything.
+
 Every list route reads its page through an index, so a page stays cheap to read as these records grow. ServerPackCreator
 creates its indexes once it has started, so the first start after an upgrade that adds one builds it over the records
 already there. MongoDB keeps serving meanwhile, and locks the collection only briefly, at the start and the end of the
