@@ -1347,11 +1347,13 @@ every read alike, and none of them uses an hourly allowance. Three things stay o
 
 The web app itself still loads. Its upload form says until when uploads are paused, and its other pages report the
 refusals. With bans on and the database out of reach, a request to the API is refused with `503` and `Retry-After: 60`
-rather than let through unchecked. A ban lasts 24 hours from the threat; a second threat starts a new 24 hours. Bans are stored one per address in the `uploadBan`
-collection and survive a restart and a reset. There is no admin page: **to lift a ban, delete its document from the
-`uploadBan` collection**, matching on `clientKey`, which is the address as described under
-[Limiting Uploads](#limiting-uploads). With `ban-uploader-ip=false`, no ban is created and none is enforced. An address
-on the whitelist is never banned, and one on the blacklist is refused every request to the API for good: see
+rather than let through unchecked. While bans are on, the check costs each request to the API one lookup of its address
+in MongoDB, by an index; the three things left open above skip it, an upload's progress among them. A ban lasts 24 hours
+from the threat; a second threat starts a new 24 hours. Bans are stored one per address in the `uploadBan` collection
+and survive a restart and a reset. There is no admin page: **to lift a ban, delete its document from the `uploadBan`
+collection**, matching on `clientKey`, which is the address as described under [Limiting Uploads](#limiting-uploads).
+With `ban-uploader-ip=false`, no ban is created and none is enforced. An address on the whitelist is never banned, and
+one on the blacklist is refused every request to the API for good: see
 [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses).
 
 To keep a ban, ServerPackCreator stores the address (the full IPv4 address, or the IPv6 /64) and when the ban ends, for
@@ -1608,7 +1610,9 @@ from being rewritten at all. In either case check the archive before sharing it.
 ServerPackCreator writes `serverpackcreator.log`, and plugins write `plugins.log`, in the `logs` directory of its home,
 whichever way it runs: GUI, command line or webservice. Each log is rolled over into `logs/archive` whenever
 ServerPackCreator starts and whenever it reaches 50 MB, into an archive named after the date and time and an index,
-such as `serverpackcreator.12-14-2026-10-30-1.log`. Each rollover deletes that log's archives older than 30 days.
+such as `serverpackcreator.12-14-2026-10-30-1.log`. Each rollover deletes that log's archives older than 30 days. An
+archive keeps the time its log was last written, so a log last written more than 30 days ago is archived at the next
+start and deleted by that same rollover.
 It touches nothing else in `logs/archive`, so copy an archive elsewhere to keep it longer.
 
 This is the `log4j2.xml` ServerPackCreator ships. It writes that file into its home directory when none is there, and at
