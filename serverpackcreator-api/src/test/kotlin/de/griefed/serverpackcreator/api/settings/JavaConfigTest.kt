@@ -94,6 +94,7 @@ internal class JavaConfigTest {
      * invalid, that invalid assignments are rejected, and valid assignments stored.
      */
     @Test
+    @Suppress("DEPRECATION")
     fun javaPathFallsBackToSystemAndRejectsInvalidAssignment() {
         val store = PropertyStore()
         val javaConfig = JavaConfig(store)
