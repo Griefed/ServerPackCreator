@@ -542,4 +542,36 @@ internal class WebserviceConfigTest {
         Assertions.assertEquals(emptyList<String>(), webserviceConfig.ipBlacklist)
         Assertions.assertTrue(warnings.isEmpty(), "the lists were reported: ${warnings.map { it.message.formattedMessage }}")
     }
+
+    /** The quarantine's budget and floor default to no budget and 5 GiB, store what is set, and fall back on nonsense. */
+    @Test
+    fun theQuarantineSettingsDefaultStoreAndFallBack() {
+        val store = PropertyStore()
+        val webserviceConfig = WebserviceConfig(store)
+        Assertions.assertEquals(0, webserviceConfig.quarantineBudgetMb)
+        Assertions.assertEquals(5120, webserviceConfig.quarantineFloorMb)
+
+        webserviceConfig.quarantineBudgetMb = 2048
+        webserviceConfig.quarantineFloorMb = 0
+        Assertions.assertEquals(2048, webserviceConfig.quarantineBudgetMb)
+        Assertions.assertEquals(0, webserviceConfig.quarantineFloorMb)
+
+        val cases = listOf(
+            WebserviceConfig.QUARANTINE_BUDGET_KEY to webserviceConfig.fallbackQuarantineBudgetMb,
+            WebserviceConfig.QUARANTINE_FLOOR_KEY to webserviceConfig.fallbackQuarantineFloorMb
+        )
+        for ((key, fallback) in cases) {
+            for (value in listOf("-1", "abc", "1.5")) {
+                store.define(key, value)
+                warnings.clear()
+                val read = if (key == WebserviceConfig.QUARANTINE_BUDGET_KEY) {
+                    webserviceConfig.quarantineBudgetMb
+                } else {
+                    webserviceConfig.quarantineFloorMb
+                }
+                Assertions.assertEquals(fallback, read, "reading '$value' under $key must fall back")
+                assertOneWarningNaming(key, value)
+            }
+        }
+    }
 }

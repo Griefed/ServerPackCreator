@@ -922,6 +922,8 @@ de.griefed.serverpackcreator.serverpack.zip.exclude.enabled=true
 de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled=true
 de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit=10
 de.griefed.serverpackcreator.spring.generation-queue.capacity=50
+de.griefed.serverpackcreator.spring.quarantine.budget-mb=0
+de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb=5120
 de.griefed.serverpackcreator.spring.reset.enabled=false
 de.griefed.serverpackcreator.spring.schedules.database.cleanup=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.files.cleanup=0 30 0 * * *
@@ -1002,6 +1004,8 @@ spring.servlet.multipart.max-request-size=5000MB
 | de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many server pack generations one address may request in any hour. Only `false` switches it off. See [Limiting Generations](#limiting-generations). |
 | de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit | Web-only. How many generations one address may request in any hour, default `10`. A value that is not a whole number of at least 1 falls back to `10`. |
 | de.griefed.serverpackcreator.spring.generation-queue.capacity        | Web-only. How many server pack generations may be queued or running at once, default `50`. A value that is not a whole number of at least 1 falls back to `50`. |
+| de.griefed.serverpackcreator.spring.quarantine.budget-mb | Web-only. How many MiB the uploads waiting for their virus scan may hold together, default `0`, which sets no budget. An upload that would pass it is refused with `503`. A value that is not a whole number of at least 0 falls back to `0` and logs a warning. |
+| de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb | Web-only. How many MiB must stay free on the quarantine's disk once an upload has landed, default `5120`. An upload that would leave less is refused with `503`. A value that is not a whole number of at least 0 falls back to `5120` and logs a warning. |
 | de.griefed.serverpackcreator.versioncheck.prerelease                 | `true` or `false`. Whether to check for available pre-releases, too, when checking for updates.                                                                                        |
 | de.griefed.serverpackcreator.serverpack.script.template.bat          | Path to the default Batch-template used for start-script generation.                                                                                                                   |
 | de.griefed.serverpackcreator.serverpack.script.template.ps1          | Path to the default PowerShell-template used for start-script generation.                                                                                                              |
@@ -1341,13 +1345,15 @@ at a clamd that listens on TCP.
 | `de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds`        | `900`       | How long one scan may take in total, the transfer included. Keep it above clamd's `MaxScanTime`.           |
 | `de.griefed.serverpackcreator.spring.security.clamav.fail-open`              | `false`     | `true` stores uploads unscanned while clamd cannot be reached, instead of refusing them.                   |
 | `de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans`   | `10`        | How many uploads are scanned at once, `1` to `64`. Must not exceed clamd's `MaxThreads`.                    |
+| `de.griefed.serverpackcreator.spring.quarantine.budget-mb` | `0` | How many MiB the uploads waiting for their scan may hold together; `0` sets no budget. |
+| `de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb` | `5120` | How many MiB must stay free on the quarantine's disk once an upload has landed. |
 | `de.griefed.serverpackcreator.spring.security.ban-uploader-ip`               | `true`      | `true` bars an address that uploaded a threat from uploading for 24 hours.                                  |
 
 A switch that is neither `true` nor `false`, and a number outside its range, keep their default and log a warning.
 Changes take effect on the next start. In the Docker image, the variables `SPC_SECURITY_CLAMAV_ENABLED`,
 `SPC_SECURITY_CLAMAV_HOST`, `SPC_SECURITY_CLAMAV_PORT`, `SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS`,
-`SPC_SECURITY_CLAMAV_FAIL_OPEN`, `SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS` and `SPC_SECURITY_BAN_UPLOADER_IP` set
-them.
+`SPC_SECURITY_CLAMAV_FAIL_OPEN`, `SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS`, `SPC_QUARANTINE_BUDGET_MB`,
+`SPC_QUARANTINE_FREE_SPACE_FLOOR_MB` and `SPC_SECURITY_BAN_UPLOADER_IP` set them.
 
 An upload is answered at once with `202`, its `uploadId` and a `Location` to follow its status at,
 `GET /api/v2/modpacks/upload/{uploadId}`. The scan runs afterwards, as described under
@@ -1416,7 +1422,8 @@ an upload meets:
 - **`MaxScanTime` is ten minutes**, and a scan that runs out of it is refused as not scannable.
 - **`AlertExceedsMax` and `AlertEncrypted` are on**, so an upload that cannot be scanned in full, or is encrypted, is
   reported and refused rather than half-scanned.
-- **`MaxThreads` is 10**; `max-concurrent-scans` must not exceed it.
+- **`MaxThreads` is 10**; `max-concurrent-scans` must not exceed it. After the first scan clamd answers, ServerPackCreator
+  asks clamd's `STATS` for its `MaxThreads` once and logs a warning when `max-concurrent-scans` is higher.
 
 When you run your own clamd instead, it has to listen on TCP, and the same limits apply: clamd's defaults
 (`StreamMaxLength` and `MaxFileSize` of 100M, `MaxFiles` of 10,000, `MaxScanTime` of two minutes) refuse most
@@ -1433,7 +1440,11 @@ says when it was stored, or why it was refused.
 As many uploads are scanned at once as `max-concurrent-scans` allows, at most 64, and four times as many may wait their
 turn in the quarantine; a value outside `1` to `64` is reported in the log, and the default of 10 applies instead.
 An upload arriving beyond that is refused at once with `503`, `rejection` `SCANNER_UNAVAILABLE` and a
-`Retry-After` header. What an upload came to stays available for an hour after it ended. A restart loses it, along
+`Retry-After` header. One that would push the uploads waiting in the quarantine over `quarantine.budget-mb` (`0`, the
+default, sets no budget) or leave less than `quarantine.free-space-floor-mb` free on its disk (5 GiB by default) is
+refused the same way with `rejection` `QUARANTINE_FULL`, whether scanning is on or off: every upload waits in
+`<home>/quarantine`, so the floor protects the disk ServerPackCreator's home is on.
+What an upload came to stays available for an hour after it ended. A restart loses it, along
 with any scan still running, and empties the quarantine, so such an upload has to be sent again.
 
 **The default of 10 scans at once has not been measured on a production host, and it can be too many for yours.** A

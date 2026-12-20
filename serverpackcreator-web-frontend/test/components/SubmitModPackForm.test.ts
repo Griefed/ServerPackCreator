@@ -695,6 +695,21 @@ describe('SubmitModPackForm', () => {
     expect(uploadAllowanceStore().banned).toBe(false)
   })
 
+  it('a quarantine with no room names no scanner and accuses nobody', async () => {
+    const { messages } = await endedWith('REFUSED', {
+      message: 'The server has no room for another upload right now.', rejection: 'QUARANTINE_FULL',
+      retryAfterSeconds: 60
+    })
+
+    const said = messages.join(' ')
+    expect(said).toContain('no room for another upload')
+    // The shape the sibling scanner test uses to tell its own case from the generic branch.
+    expect(said).toContain('Try again in a few minutes.')
+    expect(said).not.toContain('virus scanner')
+    expect(said).not.toContain('security')
+    expect(uploadAllowanceStore().banned).toBe(false)
+  })
+
   it('a paused address is told until when, and offered no upload until then', async () => {
     const until = '2027-03-28T12:00:00Z'
 

@@ -41,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.ResponseEntity
 import org.springframework.mock.web.MockMultipartFile
+import org.springframework.core.io.InputStreamSource
 import java.time.Duration
 import java.util.Collections
 
@@ -322,5 +323,26 @@ class UploadScreeningTest {
         assertEquals(emptyMap<String, Any>(), banStore.bans.toMap())
         val logged = warnings.map { it.message.formattedMessage }
         assertTrue(logged.any { it.contains("Win.Test.EICAR_HDB-1") && it.contains("whitelist") }, "warnings: $logged")
+    }
+
+    /** The screening asks the scanner about its capacity only when clamd actually answered the scan. */
+    @Test
+    fun theScreeningChecksCapacityOnlyAfterClamdAnswered() {
+        val scanner = object : FileScanner {
+            var outcome: ScanOutcome = ScanOutcome.Clean
+            var checks = 0
+            override fun scan(upload: InputStreamSource) = outcome
+            override fun checkCapacity() {
+                checks++
+            }
+        }
+        val screening = UploadScreening(scanner, UploadBans(true, banStore, clock, AddressLists.NONE), false)
+
+        screening.screen(upload, client)
+        assertEquals(1, scanner.checks)
+
+        scanner.outcome = ScanOutcome.Unavailable("down")
+        screening.screen(upload, client)
+        assertEquals(1, scanner.checks, "an unanswered scan was checked for capacity")
     }
 }

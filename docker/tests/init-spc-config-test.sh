@@ -192,6 +192,16 @@ out="$(run_init SPC_LOG_LEVEL=INFO)"
 assert_no_match "no scan or ban key is written without its variable" \
   'spring\.security\.' "${out}"
 
+echo "=== Case 8b: the quarantine's two variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_QUARANTINE_BUDGET_MB=20480 SPC_QUARANTINE_FREE_SPACE_FLOOR_MB=1024)"
+assert_line "SPC_QUARANTINE_BUDGET_MB carries the budget" \
+  'de.griefed.serverpackcreator.spring.quarantine.budget-mb=20480' "${out}"
+assert_line "SPC_QUARANTINE_FREE_SPACE_FLOOR_MB carries the floor" \
+  'de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb=1024' "${out}"
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "no quarantine key is written without its variable" \
+  'spring\.quarantine\.' "${out}"
+
 echo "=== Case 9: the two address lists reach the overrides as written, IPv6 ranges included ==="
 out="$(run_init 'SPC_SECURITY_IP_WHITELIST=172.9.0.1,192.168.178.1,10.8.0.0/16' \
   'SPC_SECURITY_IP_BLACKLIST=80.234.0.0/16,2.95.255.126,2001:db8::/32')"

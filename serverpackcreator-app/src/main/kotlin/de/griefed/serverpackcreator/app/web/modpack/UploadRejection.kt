@@ -45,6 +45,12 @@ enum class UploadRejection {
     /** The virus scanner gave no answer, so the upload was refused unscanned. */
     SCANNER_UNAVAILABLE,
 
+    /**
+     * The uploads already waiting to be checked leave no room for this one, by the quarantine's byte budget or its
+     * free-space floor; [ZipResponse.retryAfterSeconds] says when to try again.
+     */
+    QUARANTINE_FULL,
+
     /** A browser sent the write from a page on another website, which is refused whatever the address may do. */
     CROSS_SITE,
 

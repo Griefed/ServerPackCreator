@@ -1572,6 +1572,7 @@ components:
           - THREAT
           - NOT_SCANNABLE
           - SCANNER_UNAVAILABLE
+          - QUARANTINE_FULL
           - CROSS_SITE
           - QUEUE_FULL
         retryAfterSeconds:

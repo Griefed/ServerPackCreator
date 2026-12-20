@@ -25,6 +25,8 @@ services:
       SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS: 900 # One whole scan; above the clamav service's ten-minute MaxScanTime
       SPC_SECURITY_CLAMAV_FAIL_OPEN: false # true stores uploads unscanned while the scanner cannot be reached
       SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS: 10 # At most the clamav service's MaxThreads
+      SPC_QUARANTINE_BUDGET_MB: 0 # MiB the uploads waiting for their scan may hold together; 0 sets no budget
+      SPC_QUARANTINE_FREE_SPACE_FLOOR_MB: 5120 # MiB that must stay free on the disk uploads wait on
       SPC_SECURITY_BAN_UPLOADER_IP: true # An address that uploaded a threat is refused every API request for 24 hours
       SPC_SECURITY_IP_WHITELIST: "" # Never banned, comma-separated addresses and CIDR ranges: your reverse proxy's, 10.8.0.0/16
       SPC_SECURITY_IP_BLACKLIST: "" # Refused every API request, comma-separated addresses and CIDR ranges: 80.234.0.0/16,2.95.255.126

@@ -23,7 +23,9 @@
   once on that core would take about 646 s.
 - **Disk on the webservice's side.** Every running and waiting upload keeps its quarantined file until its task ends:
   `max-concurrent-scans × 5 × max-file-size`, which at the defaults is 10 × 5 × 5000 MB = 250 GB. The hourly limit is
-  per address (per /64 for IPv6), so ten addresses reach that. An upload still arriving also holds its multipart
+  per address (per /64 for IPv6), so ten addresses reach that. `QuarantineRoom` refuses an upload that would push the
+  waiting files over `quarantine.budget-mb` (no budget by default) or leave less than `quarantine.free-space-floor-mb`
+  (5120 MiB) free, so the floor, not that product, bounds the disk. An upload still arriving also holds its multipart
   temporary file, refused or not, until its request ends.
 - **Disk on clamd's side.** The shipped `clamd.conf` leaves `TemporaryDirectory` unset, so clamd's temporary files go to
   `/tmp` inside its container. `INSTREAM` spools each stream there while it is scanned, about the stream's size per scan
@@ -36,8 +38,9 @@
   conservative bound.
 - **Memory.** clamd held 1015 MiB with its signatures loaded (2026-12-06); what each concurrent scan adds is unmeasured.
   `ConcurrentDatabaseReload no` halves a reload's memory, at the price of blocking new scans while it runs.
-- **clamd's own limits.** `MaxThreads 10` caps concurrent scans, and `max-concurrent-scans` must not exceed it. Nothing
-  checks that, although clamd's `STATS` reports its `max`. `MaxQueue` is left at clamd's default and cannot bind while
+- **clamd's own limits.** `MaxThreads 10` caps concurrent scans, and `max-concurrent-scans` must not exceed it.
+  `UploadScanner.checkCapacity` asks clamd's `STATS` for that `max` once, after the first scan clamd answered, and warns
+  when `max-concurrent-scans` is higher. `MaxQueue` is left at clamd's default and cannot bind while
   the webservice opens at most `max-concurrent-scans` connections. The `clamd.conf` man page sets a file-descriptor rule,
   `MaxThreads × MaxRecursion + MaxQueue − MaxThreads + 6 < RLIMIT_NOFILE`, so raising `MaxThreads` far means checking
   `ulimit -n` inside the container.

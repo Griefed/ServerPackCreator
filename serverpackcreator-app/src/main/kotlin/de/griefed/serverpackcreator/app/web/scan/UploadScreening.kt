@@ -44,7 +44,11 @@ class UploadScreening(
      */
     fun screen(upload: InputStreamSource, remoteAddress: String): ResponseEntity<ZipResponse>? {
         val clientKey = ClientKey.of(remoteAddress)
-        return when (val outcome = scanner.scan(upload)) {
+        val outcome = scanner.scan(upload)
+        if (outcome !is ScanOutcome.Unavailable) {
+            scanner.checkCapacity()
+        }
+        return when (outcome) {
             ScanOutcome.Clean -> null
             is ScanOutcome.Threat -> {
                 val bannedUntil = bans.ban(remoteAddress)

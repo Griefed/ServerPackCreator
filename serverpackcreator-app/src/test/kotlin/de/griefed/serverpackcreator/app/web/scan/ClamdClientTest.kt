@@ -30,6 +30,7 @@ import org.apache.logging.log4j.core.config.Property
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -256,5 +257,46 @@ class ClamdClientTest {
     @Test
     fun aRefusedConnectionIsAnError() {
         assertThrows<ConnectException> { client(port = FakeClamd.refusingPort()).scan(zeros(10)) }
+    }
+
+    /** `STATS` asks clamd and the answer names the maximum on its THREADS line. */
+    @Test
+    fun statsAsksClamdAndNamesItsMaximumThreads() {
+        clamd.stats = STATS_REPLY
+
+        val reply = client().stats()
+
+        assertEquals(listOf("zSTATS"), clamd.commands)
+        assertEquals(10, ClamdClient.maxThreadsIn(reply.text))
+    }
+
+    /** A reply without a THREADS line names no maximum. */
+    @Test
+    fun aReportWithoutAThreadsLineNamesNoMaximum() {
+        assertNull(ClamdClient.maxThreadsIn("UNKNOWN COMMAND"))
+    }
+
+    /** A clamd that never answers STATS holds it for the stats deadline, not the scan's whole timeout. */
+    @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    fun aStatsExchangeEndsAtItsOwnDeadlineNotTheScansTimeout() {
+        clamd.statsHang = true
+        val client = ClamdClient("127.0.0.1", clamd.port, Duration.ofSeconds(20), Duration.ofMillis(300))
+        val started = System.nanoTime()
+        assertThrows<IOException> { client.stats() }
+        val elapsed = Duration.ofNanos(System.nanoTime() - started)
+        assertTrue(
+            elapsed < Duration.ofSeconds(5),
+            "a STATS exchange that is answered once, on the path that answers an upload, ran for $elapsed - " +
+                "the scan's 20 s timeout, not its own"
+        )
+    }
+
+    private companion object {
+        /** What a real clamd answers `STATS` with, truncated to the lines that matter. */
+        const val STATS_REPLY =
+            "POOLS: 1\n\nSTATE: VALID PRIMARY\nTHREADS: live 1  idle 0 max 10 idle-timeout 30\nQUEUE: 0 items\n" +
+                    "\tSTATS 0.000024 \n\nMEMSTATS: heap N/A mmap N/A used N/A free N/A releasable N/A pools 1 " +
+                    "pools_used 964.023M pools_total 964.051M\nEND"
     }
 }

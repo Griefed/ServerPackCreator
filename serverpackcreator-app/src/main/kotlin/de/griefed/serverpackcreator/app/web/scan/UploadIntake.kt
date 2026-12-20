@@ -57,7 +57,9 @@ class UploadIntake(
     private val screening: UploadScreening,
     private val commit: (File, UploadForm) -> ResponseEntity<ZipResponse>,
     private val executor: Executor,
-    private val clock: Clock
+    private val clock: Clock,
+    /** Whether an upload of the given size may wait in the quarantine; everything may unless a room is given. */
+    private val room: (Long) -> Boolean = { true }
 ) {
     private val uploads = ConcurrentHashMap<String, Tracked>()
 
@@ -66,11 +68,15 @@ class UploadIntake(
 
     /**
      * Quarantines [file], sent from [remoteAddress] with [form], and queues its scan: 202 with the upload's id and a
-     * `Location` to follow its status at. 503 with nothing kept when every scan and every place in the queue is
-     * taken, and 500 when the part cannot be put on disk.
+     * `Location` to follow its status at. 503 with nothing kept when every scan and every place in the queue is taken,
+     * or when the quarantine has no room for it, and 500 when the part cannot be put on disk.
      */
     fun accept(file: MultipartFile, form: UploadForm, remoteAddress: String): ResponseEntity<*> {
         forgetEndedBefore(clock.instant().minus(KEPT))
+        if (!room(file.size)) {
+            log.warn("The quarantine has no room for an upload of ${file.size} bytes from ${ClientKey.of(remoteAddress)}.")
+            return ScanRefusal.quarantineFull()
+        }
         val waiting = land(file) ?: return notLanded()
         val uploadId = UUID.randomUUID().toString()
         val scanning = UploadProgress(uploadId, UploadState.SCANNING, null)
