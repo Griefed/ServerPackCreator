@@ -77,8 +77,10 @@ dependencies {
     testImplementation(libs.mockk)
     developmentOnly(libs.springBootDevtools)
     // Regenerates serverpackcreator-help/Writerside/api-docs.yaml from the live controllers:
-    //   ./gradlew :serverpackcreator-app:bootRun --args="-web --home <dir> --springdoc.paths-to-exclude=/error"
+    //   SPC_PREFERENCES_NODE=ServerPackCreator-api-docs ./gradlew :serverpackcreator-app:bootRun --args="-web --home <dir> --springdoc.paths-to-exclude=/error"
     //   curl localhost:8080/v3/api-docs.yaml > serverpackcreator-help/Writerside/api-docs.yaml
+    // `--home` stores <dir> as the home in the Preferences node, and without SPC_PREFERENCES_NODE that is the node every
+    // ServerPackCreator installation on this machine reads its home from, which the run would point at <dir>.
     // `/error` is the container's error forward (ErrorRedirect), not part of the API, and springdoc lists it unless
     // excluded. Then put back the file's hand-written `info` block, which says why it exists.
     // developmentOnly on purpose — swagger-ui has no business in the shipped jar. Note springdoc 2.x
