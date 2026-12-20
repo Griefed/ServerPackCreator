@@ -111,6 +111,13 @@
   - Derive from metadata or compare all components; never hand-roll an era heuristic. Known clean:
     `BootCandidateSelector.minecraftComparator`, `ImageJavaRuntimes` (uses `MinecraftMeta.requiredJavaVersion`),
     `LoaderVersionResolver`.
+- **LANDMINE — fish runs a signal handler only between two commands, never while it waits for one.** So
+  `default_template.fish` runs the server in the background, polls whether it has exited, and takes its exit status
+  from the `--on-process-exit` event; bash's trap-plus-`wait` shape does not translate, and a background job plus
+  `wait` never hears the stop. `stopServer` only records the request and forwards it, and `runJavaCommand` leaves with
+  143: with `exit 143` inside the handler instead, the script was measured ending with 0 (fish 4.9.3). Pinned by
+  `ScriptTemplateContentTest.theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus` (local fish or
+  Alpine), which also runs a server that exits before its handler is registered.
 - **LANDMINE — `-Djava.security.manager=allow` is fatal from Java 24 on** (JEP 486: the VM refuses to start).
   `PackConfig.spcSSJArgsKeyDefaultValue` still defaults `SSJ_FORGE_ARGS` to it because ServerStarterJar needs it on
   older Java, so the templates pass it **only below Java 24**. Do not drop the default (old packs need it) and do
