@@ -111,10 +111,10 @@ jobs:
   # sequential script invocations inside release-build.yml's single `assets` job -- three copies of one
   # thing, which is how the x86_64 and aarch64 halves could have drifted apart unnoticed.
   #
-  # An amd64 runner builds BOTH: the AppImage is cross-packaged. Nothing aarch64 has to run -- the JDK
-  # is merely unpacked, and appimagetool runs as the host's architecture while ARCH decides which
-  # runtime is embedded. That keeps this off the `ubuntu-24.04-arm` label, which no registered runner
-  # offers, and off QEMU.
+  # An amd64 runner builds BOTH. x86_64 is built by quick-sharun in a digest-pinned Arch Linux container, which
+  # `misc/build-appimage.sh` drives with docker create/cp/exec, and bundles its own glibc; aarch64 is cross-packaged with
+  # appimagetool, the JDK merely unpacked. That keeps this off the `ubuntu-24.04-arm` label, which no registered runner
+  # offers. Neither step may use a job `container:`: act runs the JavaScript actions inside it, and the image has no node.
   appimage:
     name: "AppImage (${{ matrix.arch }})"
     needs: jars
@@ -163,6 +163,16 @@ jobs:
           chmod +x misc/build-appimage.sh
           misc/build-appimage.sh --arch ${{ matrix.arch }} \
             --update-channel "${{ inputs.update-channel }}" "${{ inputs.version }}"
+
+      # x86_64 only: the aarch64 build still needs the host's glibc, and emulating aarch64 on this runner proves nothing
+      # quick to rerun. Extracts the AppImage in Alpine, which has no glibc, and checks the bundle is complete, `-help` runs,
+      # and DNS resolves -- see the script's header.
+      - name: Test the AppImage on musl
+        if: ${{ matrix.arch == 'x86_64' }}
+        run: |
+          set -eu
+          chmod +x misc/test-appimage-musl.sh
+          misc/test-appimage-musl.sh "$(ls -1 ServerPackCreator-*-x86_64_experimental.AppImage | head -n 1)"
 
       # Resolved by glob, never spelled out: `misc/build-appimage.sh` owns the filename (it appends
       # `_experimental`), and a copy here is a copy that goes stale the next time it changes. Anchored
