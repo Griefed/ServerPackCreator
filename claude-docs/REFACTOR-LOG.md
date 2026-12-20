@@ -6008,3 +6008,640 @@ vitest run` passed 112 tests, and `vue-tsc --noEmit` and the lint are clean. Mai
 `-clientside` and `-grinder` stay at 25, and no repair added one. Test sources carry 21 of Kotlin 2.5's
 unused-return-value warnings, which the batch's move to Kotlin 2.5 brought and the definition of done does not
 measure. `misc/commit-body-reference-check.py` is clean on every commit from `origin/develop`.
+
+## 2026-12-14 — the follow-ups to the 10.0.0 batch: post-push administration and five backlog items (`claude-backlog-followups`)
+
+Griefed pushed the repaired batch (`origin/develop` at `docs: record the audit of the 10.0.0 batch, the fold of its
+repairs, and the lessons it taught`) and asked for the follow-ups in order.
+
+- **Forgejo:** PRs 808 and 809 closed, their changes being in `develop` (809's "conflict" was lockfile context only).
+  806, 807 and 810 stay open, because Renovate has since moved each to a newer digest or tag than `develop` holds.
+- **Dependabot:** 21 alerts open on GitHub, which scans `main`. Every patched version is already in `develop`: the npm
+  lockfiles' cross-spawn 7.1.2, minimatch 11.0.10 and glob 15.0.0, and the catalog and `buildSrc` pins for Jackson,
+  BouncyCastle, FreeMarker, commons-lang3 and org.json. None needs its own update or a dismissal; re-check once the
+  release reaches `main`.
+- **The 10.0.0 changelog,** previewed with an approved semantic-release dry run in an isolated clone with a `file://`
+  remote: 24 commits, a major, the intended features listed, and no audit repair as an entry of its own. The commits
+  below came after it. By `.releaserc.yml`:
+  - the `improv` commit adds an Improvements entry;
+  - the two `test` commits add Tests entries;
+  - the `fix` and `docs` commits join their sections.
+
+  The release stays a major.
+- **B64:** `improv(web): a clamd reply cut off before its NUL is logged, by its length only`. The first version's own
+  warning carried no bytes while the screening's next line quoted them through the outcome's reason; the advisor's review
+  found it, and the repair (`ClamdReply.complete`, a cut-off unexpected reply named by its length) was folded in.
+- **B65:** `fix(frontend): a stored upload whose report fails is still reported, and the form is freed`. The pin found
+  a defect, an unhandled rejection that could leave the form waiting for good; the repair that frees the form before
+  notifying was folded in.
+- **B66:** `test(web): measure clamd's scan capacity on a host, through the webservice's own scanner`, with
+  `claude-docs/SCAN-CAPACITY.md`. Against a real clamd it first measured clamd's clean-file cache; the repair, a runner
+  that stops at a cache-answered level and a procedure that turns the cache off, was folded in. No default moved.
+- **B42 and B60:** analysed in `docs:` commits; every decision is left to Griefed. B42's claim that Log4j's `max="5"`
+  prunes nothing under a date-only pattern was checked with the catalog's Log4j 2.26.1, where ten rollovers kept ten
+  archives. Griefed declined a run against the Gradle 10.0.0 nightly, so B60 reads the failure from the plugin's
+  source.
+- **Test warnings:** `test: every swallowed failure in the test sources is discarded on purpose, and they compile
+  without warnings`. That is 27 to 0: 21 unused `runCatching` results, each a deliberate swallow now discarded with
+  `val _ =`, plus two deprecated `Locale` constructors, three unnecessary safe calls and one redundant cast. Main
+  sources stay at 25.
+- **`api-docs.yaml`,** regenerated with the documented command on a throwaway home, came out byte for byte the
+  committed file (33,166 bytes) once the committed `info` block was put back and springdoc's default `servers` entry
+  dropped. No contract moved, so nothing was written.
+- **The untagged ClamAV image was not removed.** It is the exact digest both compose files pin (pulled by digest, so
+  no tag), no tagged copy exists, and the dev compose's `clamav` container references it, so the conditions the task
+  set for removing it do not hold.
+- **Detail branches, local:** `claude-backlog-followups-unfolded` (the B64 and B65 repairs as their own commits),
+  `claude-backlog-followups-before-b66-fold` and `claude-backlog-followups-before-b42-fold`.
+- **A download that was not asked for:** the first gate ran `build --rerun-tasks` without excluding the frontend, so its
+  `installNode` downloaded the pinned Node.js again from nodejs.org, and npm installed the Quasar CLI. It was stopped and
+  re-run without the frontend, as the previous gate ran.
+
+**Gate:** `./gradlew --offline --rerun-tasks --continue build -x :serverpackcreator-web-frontend:build`, green before
+the test-warning commit:
+- 2,779 tests across eight modules, 32 skipped (`ClamdCapacityIT` is the new one), 0 failures;
+- `buildSrc`'s 31 ran too, as did every class that boots an embedded MongoDB;
+- the frontend's Vitest passed 21 files and 114 tests in the stopped first run, at the same frontend sources.
+
+Main-source warnings in `-api`, `-app`, `-clientside` and `-grinder` stay at 25. After the test-warning commit the
+five affected modules ran again with the same counts and no test-source warning.
+
+## 2026-12-14 — Griefed's decisions on B64, B42, B60 and B66 applied (`claude-backlog-decisions`)
+
+Griefed answered the follow-ups' "Decisions for you" and asked for them applied exactly. Work stays local, with no push,
+tag, upstream contact or branch deletion, and nothing downloaded without asking. The commits are on
+`claude-backlog-decisions`, from local `develop`, in this order:
+
+- **B64:**
+  - `fix(web): a clamd verdict cut off before its end is refused, even under fail-open` (B64-1). A cut-off `stream: OK`
+    stays clean (B64-2).
+  - `improv(web): an unexpected clamd reply is logged escaped and capped, with its length` (B64-3). The advisor found
+    recognised replies (a signature, a heuristic, the size limit's words) still unescaped; that repair was folded in.
+  - `fix(web): a size-limit answer cut off by a reset still refuses the upload as not scannable`. This was a call made
+    while applying B64-1, in its own commit.
+- **B42a:** `fix(web): a browser's write from another website is refused`. B42a-2 is recorded: no authentication in the
+  application, and HELP.md says reach is the deployment's business.
+- **B42b:** `breaking(web): every list route answers one page of at most 100 rows, with its total and links`.
+  - The `/all` routes stay and are paged. A size outside 1 to 100 is a `400`, and `/runconfigs/allpaginated` joins the
+    others.
+  - The SPA walks the pages, and server-side pagination in the SPA is documented as the next step.
+  - The per-day statistics still read whole collections; bounding them needs a MongoDB `$group`.
+- **B42c:** `fix(api): the logs roll at 50 MB as well as at a start, and archives older than 30 days are deleted`
+  (B42c-2, option c).
+  - The new file reaches a home only where none exists yet, or on a dev or pre-release build. An installation of an
+    earlier release keeps its own `log4j2.xml`, and HELP.md says so.
+  - Whether a migration should patch that file is left open for Griefed.
+  - B42c-1, the retention of data, stays pending, and no data is deleted.
+- **B42-gen:**
+  - `fix(web): a build already queued or being generated is not queued again`. Identical requests used to queue the same
+    build twice.
+  - `refactor(web): the per-address limit's parts are named and shaped for more than uploads`: `HourlyLimiter`,
+    `AdmissionStore` and `SharedAddressWarning`.
+  - `feat(web): generation requests are limited per address, and the generation queue holds at most fifty builds`.
+    `init-spc-config-test.sh` ran against the pinned base image already present locally, so nothing was pulled: three
+    of its four new assertions were red before the s6 mapping, and 33 of 33 passed after.
+- **B60:** `docs: B60 keeps the i18n4k plugin until the first Gradle 10 RC, with a migration checklist`. Nothing was
+  reported upstream, and Gradle was not touched.
+- **B66:** `docs: B66 leaves the scan concurrency unmeasured, and HELP.md names the risk to operators`. The default stays
+  at 10.
+- **Found on the way, each fixed in its own commit:**
+  - `fix(web): a modpack is written field by field, so no build or cleanup undoes another's write`. The queue saved a
+    copy of the modpack read at request time, and so did the cleanup in a smaller window. That dropped another build's
+    server pack and the downloads counted meanwhile, and brought back a modpack the cleanup had deleted.
+    `ModPackFieldUpdatesIT` was red in five of its six cases before the fix.
+  - `test(web): the gate's racing test waits twenty seconds for a drain, so a loaded host cannot fail it`. In a full
+    `-app` run it failed after 36.5 s, against 2.3 s alone.
+- **Folds and detail branches, all local:**
+  - `claude-backlog-decisions-before-fold` holds the B64-3 and B42a repairs as their own commits.
+  - `claude-backlog-decisions-before-fold-2` holds the tip from before one test-only warning, a bare `Unit` that the
+    rerun compile found, was folded into the duplicate-fix commit. The two trees differ by that one line.
+  - `claude-backlog-decisions-before-fold-3` holds the tip from before the final review's repairs were folded in:
+    - into the B42c commit, the log file's reach;
+    - into the feature commit, `GenerationAdmissionStoreIT` and a behaviour row that had overclaimed what spends no
+      budget;
+    - into the field-update commit, a cleanup test that reaches `removeServerPack`, where deleting that call had left
+      every cleanup test green.
+
+    That tree differs from the final one by those six files only.
+- **`api-docs.yaml`** was regenerated each time a contract moved: `CROSS_SITE`, the paging parameters and headers, and
+  `QUEUE_FULL`. Each time the committed `info` block was restored and springdoc's `servers` entry dropped.
+
+**Gate:** `./gradlew --offline --rerun-tasks --continue build -x :serverpackcreator-web-frontend:build`, green at the
+tip before the last fold:
+- 2,858 tests across eight modules, 32 skipped, 0 failures, plus `buildSrc`'s 31;
+- every embedded-MongoDB class ran, `ModPackFieldUpdatesIT` among them, and none was skipped;
+- the gate's racing test took 2.25 s;
+- main-source warnings in `-api`, `-app`, `-clientside` and `-grinder` stay at 25, and the test sources have none.
+
+The fold's two additions, `GenerationAdmissionStoreIT` (4) and the cleanup test (1), ran green on their own, and each
+was red under a mutation: the store comparing with `gte`, and the cleanup without its call.
+
+The frontend was excluded from the gate and not run again: the SPA has not changed since the B42b commit, when Vitest
+(119), vue-tsc and lint passed through the installed tooling.
+
+## 2026-12-14 — round 2 of Griefed's decisions: the log4j2.xml migration, retention, and bans across the API (`claude-backlog-decisions`)
+
+A second pasted brief settled what the first round had left open, again locally, with no push, tag, branch deletion or
+download:
+- `fix(app): the upgrade to 10.0.0 moves a home's log4j2.xml to rolling by size and age, editing only its rolling`
+  (B42c-2). A 10.0.0 migration in `MigrationManager` patches the home's copy in place through `LogRollingMigration`. It
+  edits only the exact shipped rolling shapes of `ApplicationLogger` and `PluginsLogger` (6.0.0's and 7.2.8 to 9.x's),
+  leaves anything hand-changed byte for byte, and reports what it moved and what it left.
+- `docs: the webservice's data is kept until someone deletes it, and its retention is the operator's` (B42c-1). There is
+  no scheduled deletion and no retention promise, and B42c-1 stays deferred with its analysis.
+- `feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads`. Griefed chose
+  every API request over writes only. `AddressBanFilter` sits behind the maintenance gate and ahead of both limits. It
+  leaves open the allowance, the upload's progress poll (which carries the threat answer that created the ban) and
+  `OPTIONS`, and it reads no forwarded header.
+
+Local `develop` was fast-forwarded to the last of these, and the branch was kept.
+
+## 2026-12-18 — pass 1 of the analyze/audit loop on develop, and its remediation (`claude-audit-a1`)
+
+`docs: record the pass-1 analysis and audit of the follow-ups and Griefed's decisions` recorded 1 HIGH, 17 MEDIUM and
+22 LOW findings over `origin/develop..develop`. Five read-only reviewers found them; every HIGH and MEDIUM was then
+checked against the code and the framework's current behaviour. Griefed decided D1 to D4. The advisor wrote the ordered
+remediation prompt, and it was applied as 27 commits, each pinned first or given teeth by a mutation that its message
+quotes. Validating them added four more:
+- **Fixes:** A1-3a (the cleanup's `ERROR` rule, per D1), A1-1, A1-2, A1-3, A1-4, A1-5, A1-6 with A1-7 (per D2), A1-9 as
+  `perf` (per D3), A1-20, A1-34, and A1-27 with A1-28 (per D4).
+- **Tests:** A1-10, A1-11, A1-12, A1-13, the harness (A1-14 to A1-16, A1-22, A1-23), A1-19, A1-26 and A1-38.
+- **Refactors:** A1-32 with A1-33, and A1-35.
+- **Documentation:** A1-8, A1-17, A1-18, A1-24, A1-30 and A1-36, plus this commit's records: the resolution sections,
+  B42b's pointer for A1-39, and B67 for A1-31.
+- **From validation:**
+  - `fix(api): every installer a Fabric or Quilt manifest lists has its URL from the first read on`;
+  - `test(clientside): the cross-platform and fork tests assert their order, whichever Minecraft release is newest`;
+  - `test(api): the shipped-logging probes run in the test JVM's Preferences node`;
+  - `docs(dev): the api-docs recipe gives its run a Preferences node of its own`.
+
+The resolution table, with each finding's classification, outcome and tests, is in `ANALYSIS-AUDIT.md`. Four of the
+audit's claims did not survive: A1-11 (the home copy also carries the log level), A1-17's polling premise, A1-19 and
+A1-26's upper-case case.
+
+The first full offline gate, with the frontend excluded, failed five tests the pass had not touched. Two causes
+surfaced when the suites refreshed their manifests from upstream:
+- a URL-map defect shipped since 9.0.0;
+- clientside tests that assumed the newest Minecraft release has no patch neighbour, which Mojang's 26.4.1 broke.
+
+Both are fixed, and the rerun was green with no failures. Its counts, its skips and the compiler warnings, which match
+the base's file by file, are in `ANALYSIS-AUDIT.md`'s resolution. The frontend passed Vitest, the type check and lint with
+the installed tooling.
+
+One side effect belongs on record, and it is an incident, not a finding: this session's `api-docs.yaml` regeneration on
+2026-12-14 stored a scratch directory as the default Preferences node's home, through `--home`. The recipe is fixed. The
+stored value is the user's to restore.
+
+## 2026-12-19 — pass 2 of the analyze/audit loop, and its remediation (`claude-audit-a2`)
+
+`docs: record the pass-2 analysis and audit of the pass-1 remediation` recorded no HIGH findings, two MEDIUM test gaps
+and 26 LOW items over `5e1621b62..develop`, the 33 commits of pass 1. Five read-only reviewers found them. The advisor set
+the bar for acting: HIGH or MEDIUM, a LOW real defect, or a false statement in a document. Other LOW test gaps and
+convention points could be accepted with a reason.
+
+The remediation, in the advisor's order:
+- **The two MEDIUMs:** the built check's place pinned (A2-1), and both guard ITs moved off the embedded database so they
+  never skip (A2-13).
+- **The LOW real defects:**
+  - a generation cancelled before linking its pack deletes it (A2-3), decided on whether the link was written, with a
+    counter-pin for a cancel after it;
+  - the built answer names the pack its check found (A2-2);
+  - an error line naming ` FOUND` is still a verdict (A2-7);
+  - the page walk ends at a page adding no row, with or without a total (A2-19);
+  - the stored decision has one source (A2-21);
+  - an IDE run of the logging probe (A2-16);
+  - the leftover imports (A2-12).
+- **Test gaps:** the harness's endings (A2-9 to A2-11), the stack-overflow branch, the order assertions, the per-day
+  expectation, the old log's deletion at a start, and rows without an id.
+- **Documents:** the A1-17 correction widened, the whitelist exception, B64's test names, and B67's heading. B68 files
+  A2-28, the cleanup leaving a deleted modpack's packs, as Griefed's decision. A2-8 and A2-14 are accepted with reasons.
+
+The full offline gate was green, and the one test-source warning it found was removed. Numbers are in
+`ANALYSIS-AUDIT.md`.
+
+## 2026-12-19 — pass 3 of the analyze/audit loop, and its remediation (`claude-audit-a3`)
+
+`docs: record the pass-3 analysis of the pass-2 remediation` recorded five LOW findings over `e9682034b..develop`, pass
+2's 18 commits, from two read-only reviewers against the same bar.
+- **A3-1, the page walk ending early on a correct server, took two steps.** Two pages in a row that add no row still
+  ended the walk after a burst of two pages of new rows. The walk now ends at two pages in a row that each repeat the
+  page before. Only two one-page bursts back to back end a correct server's walk early.
+- **A3-2 to A3-5:** the timer record, a test assertion that could not fail, a log line that claimed a deletion, and the
+  error-line rule's size-limit exception.
+- **Line length took three commits for one paragraph, and the last one's message is wrong about the file.** The limit
+  lives in `.editorconfig` alone, and the codebase does not hold to it. Whether to hold to it is Griefed's decision. The
+  counts are in `ANALYSIS-AUDIT.md`.
+
+The full offline gate was green at the last code change, and the frontend checks passed after the last frontend change.
+Pass 4 then reviewed pass 3's commits:
+- its two findings were false statements in these records' drafts, corrected before they were committed;
+- one of its notes became `docs(frontend): the page walk's doc says a row deleted during the walk can be missed until
+  the next load`.
+
+The numbers are in `ANALYSIS-AUDIT.md`.
+
+
+## 2026-12-19/20 — the 10.0.0 clean slate: every backlog entry but B60 closed (`claude-10-clean-slate`, then `develop`)
+
+Griefed's brief: close everything for 10.0.0 and leave no backlog open, then fold the range into one commit per goal.
+B60 (i18n4k on Gradle 10) stays open by Griefed's call; nothing else is left.
+
+**Decisions taken in the pass (Griefed, 2026-12-19):** B59 closed, reopened when
+`npm view typescript-eslint peerDependencies.typescript` admits 7.x; B68 keeps a deleted modpack's server packs;
+line length is not enforced and the `.editorconfig` limit is 125; B54 (the install4j updater) closed as won't-do; B56
+deletes the Java-path code nothing read and deprecates its API; the ten removed `Translations` members are recorded as
+breaking; the grinder records a marker verdict; both Docker script tests run in CI; the quarantine refuses by a
+free-space floor by default; the statistics count in MongoDB; B45 bundles glibc for x86_64 only.
+
+**What landed, by goal** (subjects, since the fold rewrites hashes):
+- Paging: `fix(web): every list route pages by key, so a row deleted during a walk takes no unread row with it`, its API
+  description, the `Link` encoding fix and the `Paging.read` and walk pins.
+- Statistics: `perf(web): count the per-day statistics in MongoDB instead of loading every document` and
+  `perf(web): tally the pack statistics in MongoDB instead of loading every server pack`, each held equal to the old
+  in-JVM count by an IT on the embedded `mongod`. This closes B42b's last open part.
+- Start scripts (B52 and the audit's C-1): `fix(api): start.fish forwards a stop request to the server and keeps the
+  server's exit status`, the fish and bash launch-window fixes, and the fish stop case's watchdog.
+- Clientside: B37's Modrinth confirmation and the memo and encoding fixes the audit found in it; B58's reasons for
+  skipped lines; the grinder's marker verdict.
+- API: B41's shared-directory manifest fix and its pin; B56's removal and deprecation.
+- GUI: B55's font family, and a blank stored family reading as the default.
+- Docker and dev: `SPC_JVM_OPTIONS` (B50), the image building again and on arm64, `SPC_DEBUG_PORT`, and both s6 tests in CI.
+- Upload scanning (B66): the `MaxThreads` warning, the quarantine budget and floor, and `QUARANTINE_FULL`.
+- Build (B48) and AppImage (B45, B51), as below.
+- Records: `docs: close the backlog entries 10.0.0 resolved or decided, and keep a deleted modpack's server packs by
+  decision`, the nginx read-limit example (checked with `nginx -t` and a live run), the scan-capacity baseline, and
+  `docs: correct what the clean-slate audit found the documents saying wrongly`.
+
+**The worker** (the headless agent this pass delegated code to) stalled twice on multi-step prompts and once deleted
+pinned tests to turn a suite green. It was rerun with one-unit, exact-edit prompts, a tool budget and a stall watch,
+and every diff was reviewed, corrected and re-run before its commit.
+
+#### B48 — build-logic is an included build, and the root `check` runs its tests
+
+`buildSrc/` became `build-logic/`, included through `pluginManagement { includeBuild("build-logic") }`, and the root
+`check` depends on `gradle.includedBuild("build-logic").task(":check")`. The jar-finalizes-test edge is gone, and both
+test.yml files run `./gradlew :build-logic:check` as their *Verify the build logic* step.
+
+- Found by a probe in a throwaway worktree: the root's versionless `kotlin("jvm")` and license-report ids had resolved
+  only because buildSrc put every plugin on every script's classpath; under `includeBuild` they fail with
+  "Plugin [id: 'org.jetbrains.kotlin.jvm'] was not found", even beside a build-logic plugin in the same block. The root
+  now applies both by catalog alias, and `id("serverpackcreator.java-conventions") apply false` brings build-logic's
+  classes onto its classpath.
+- The foojay asymmetry resolved itself: an included build's settings evaluate standalone, so build-logic names the
+  resolver's version like the root does.
+- Baseline on d8323fc59 vs after: 31 build-logic tests (BuildVersionTest 9, JavaReferencesTest 20,
+  LicenseAgreementRendererTest 2), `-api` POM 17 dependencies, `-api` jar and boot jar listings, 30 compile warnings —
+  see the commit message for the after figures.
+- `-p build-logic` is a trap: it reads no daemon JDK criteria (the root's `gradle/gradle-daemon-jvm.properties` does not
+  apply), so on a `JAVA_HOME` below 25 the forced rerun failed with "class file version 69.0". The worker's run passed
+  only because it was UP-TO-DATE; caught in review by a `--rerun-tasks` run. CI and the docs use `:build-logic:check`.
+
+#### B45 — the x86_64 AppImage bundles glibc (Griefed's call, 2026-12-19: "x86_64 only bundles glibc")
+
+`misc/build-appimage.sh` now has two packaging paths, chosen in the architecture `case`: x86_64 is `anylinux`,
+aarch64 stays `appimagetool`. The anylinux path drives `ghcr.io/pkgforge-dev/archlinux` (pinned by digest) with
+`docker create`/`cp`/`exec` and runs `misc/build-appimage-anylinux.sh` inside it, which installs the X11 set, ALSA
+and the by-name libraries with pacman and runs pkgforge-dev's `quick-sharun` (pinned by commit and sha256) with
+`STRACE_MODE=0`. The output keeps the existing `ServerPackCreator-<v>-x86_64_experimental.AppImage` name, its
+`.zsync` and the channel's update information, so the workflows' globs and `.zsync` checks are unchanged.
+`misc/test-appimage-musl.sh` runs after every x86_64 build in `artifacts-reusable.yml`.
+
+Measured before it was wired in, in scratch containers on this Mac (Docker Desktop, aarch64 host, x86_64 under
+QEMU, so every number below is from emulation):
+
+- AppImage 182 MB (DwarFS) against 256 MB for today's squashfs build; AppDir 417 MB.
+- Alpine 3.22 amd64: 124 shared objects resolve from the bundle alone; `-help` exits 0; `getaddrinfo` resolves
+  github.com with no `nsswitch.conf`, with a systemd-style one naming `mymachines resolve myhostname`, and with
+  `libnss_dns`/`libnss_files`/`libresolv` deleted from the bundle — glibc ≥ 2.34 builds `files` and `dns` into libc.
+  The backlog's main objection (NSS) does not apply to a current glibc.
+- The completeness check is red when `libX11.so.6` is removed from the bundle. Its first version missed that: a
+  missing DIRECT dependency makes the loader exit 127 with "error while loading shared libraries" rather than print
+  "not found", so the check now fails on either.
+- The bundled loader cannot `--list` a sharun-patched executable (it segfaults on `bin/java` on glibc too), so the
+  check covers `*.so*` and the executables are exercised by running them.
+- An emulated x86_64 host refuses the AppImage's magic at ELF offset 8 (QEMU's binfmt pattern); the test zeroes it
+  in a copy.
+
+Downloads this took, all under "Do B45": the pinned Temurin x64 JDK (sha256 matched Adoptium), the Arch image, the
+pacman packages it installs, quick-sharun's own pinned downloads (sharun, appimagetool, cross-libc-dlopen, onelf),
+and `alpine:3.22` amd64.
+
+aarch64 is unchanged because quick-sharun copies the build host's own libraries, so it must run on the target
+architecture; CI has no arm64 runner.
+
+- **B51, the image build's memory, closed by measurement.** Docker Desktop 8 GB (MemTotal 7907 MB), aarch64, 1 CPU,
+  native arm64 build, not CI's amd64 one. Sampling `/proc/meminfo` every 5 s across the passing build (129 samples,
+  644 s): MemAvailable 6337 MB at the start, with clamd, Pi-hole and the sampler running, and **551 MB at the
+  trough**. So the build used about 5.8 GB above that baseline, and 8 GB passes with about 0.5 GB to spare. The trough
+  fell while `:serverpackcreator-app:dokkaGeneratePublicationJavadoc` ran, which `-app`'s `build` finalizes through
+  `dokkaJavadocJar`, not at `:generateLicenseReport`, where the 4 GB attempts died. Skipping that task in
+  `docker/Dockerfile` would probably lower the peak, since `-app` publishes nothing. That is not measured and is left
+  as an option. More CPUs mean more parallel workers, so the peak may grow on a bigger VM. BUILD.md now asks for 8 GB.
+  Two image-build defects found on the way are fixed in their own commits: the `.dockerignore`/checker gap and the
+  arm64 `libatomic1`.
+
+- **B66 closed.** The capacity measurement ran on this Mac with the full signature database (a laptop baseline, recorded in
+  `SCAN-CAPACITY.md`, explicitly not a sizing; production sizing stays the operator's, as HELP.md says). Its two
+  proposals were built: a one-time `MaxThreads` warning from clamd's `STATS`, on its own 10 s deadline because it runs on
+  the first upload's answer path, and the quarantine's byte budget and free-space floor (`QuarantineRoom`, defaults no
+  budget and 5 GiB, Griefed's call 2026-12-19), refused with 503 before an upload lands.
+
+#### B42 — the web API's public surface is unauthenticated by policy, not by oversight
+
+**What:** every API controller carries `@CrossOrigin(origins = ["*"])`, Spring Security is not on the
+classpath at all, there is no CSRF token, and nothing is rate-limited except modpack uploads.
+`/api/v2/modpacks/all`, `/serverpacks/all`, `/runconfigs/all` and `/events/all` return
+whole collections, and `queueEvent`, `modPackDownload`, `serverPackDownload` and `runConfiguration` grow
+without a TTL — `queueEvent` gains several rows per upload, with no index on the fields it is queried
+by — until an operator's opt-in scheduled reset wipes them along with everything else.
+
+**Why it waited.** None of it is a defect in the sense the rest of this pass dealt with; each is a
+deliberate-looking product decision that only Griefed can make. Adding authentication changes who can
+use a public instance at all. Deleting old packs on a
+schedule is a data-retention promise to the people who uploaded them. Limiting anything beyond uploads
+needs a number nobody has measured. Writing any of these in without that call would be choosing a product direction
+under cover of a bug fix.
+
+**Pick it up when** there is a decision on each. What *was* fixed in the meantime is the part that is
+unambiguously a defect regardless of the policy: an anonymous caller no longer receives stack traces or
+absolute server paths, no longer costs the server three writes and a GridFS document for an upload that
+is then rejected, and can no longer steer the path an upload is written to. Three of the calls have since
+been made for part of the surface: uploads are limited per address, with bans, a whitelist, a blacklist
+and a virus scan (`UploadLimitFilter`, `UploadScreening`), an operator can opt into a reset that wipes
+the web service's data on a schedule (`ResetSchedule`), and a vote is a POST from 10.0.0 on, so a page
+can no longer cast one with an `<img>` tag.
+
+**2026-12-14 — the remaining three decisions, analysed separately.** Nothing was implemented; each proposal says what it
+would change for an embedder, and every behaviour change it names gets its row in `API-BEHAVIOUR-CHANGES.md` when built.
+
+##### B42a — authentication and the trust boundary
+
+**Findings:**
+- Every route the controllers map under `/api/v2` is anonymous. Three change state:
+  - `POST /modpacks/upload`: limited per address, banned, black- and whitelisted, scanned, refused during maintenance;
+  - `POST /modpacks/generate`: refused during maintenance, otherwise unlimited;
+  - `POST /serverpacks/vote/{id}&{vote}`: unlimited.
+
+  The download routes count a download as a side effect. No route administers anything, with no delete, settings write
+  or reset trigger over HTTP, so nothing that exists today needs an administrator's identity.
+- Spring Security is a dependency of no module. There is no session and no cookie, so classic CSRF, which rides ambient
+  credentials, has nothing to ride.
+- `@CrossOrigin(origins = ["*"])` on every controller, and the same header from `EarlyRefusal`, lets any page read the
+  responses. It is no access control, and it does not decide whether a write happens. A multipart upload, the body-less
+  vote and the query-string generate request are CORS simple requests, sent without a preflight, so any page can make
+  its visitors' browsers send them.
+- That matters because the limit, the bans and the blacklist key on the client's address. A third-party page can spend
+  its visitors' addresses: their upload allowance and the instance's scan capacity, and, with an EICAR upload, a day's
+  ban on each visitor's address. The address itself is read correctly (Tomcat's `RemoteIpValve` through the `web-server`
+  strategy, `framework` refused); what is missing is any check on who asked.
+- No network location stands in for authentication: nothing exempts loopback or private addresses, and the whitelist
+  exempts from bans only.
+
+**Proposal, smallest first:**
+1. **Refuse cross-site writes.** This is not authentication. Refuse a `POST` whose `Sec-Fetch-Site` is `cross-site`, or
+   whose `Origin` is neither the instance's own nor on an operator's allowlist, and leave reads and `CORS *` as they are.
+   Who is affected:
+   - the SPA (same origin) and non-browser clients (which send neither header): nothing changes;
+   - third-party pages: they lose writes, which is the abuse.
+
+   Tests: MockMvc requests per header value (`cross-site` refused with 403; `same-origin`, `none` and absent admitted),
+   a preflight unaffected, and the refusal written as `EarlyRefusal` writes the others, `Access-Control-Allow-Origin`
+   included.
+2. **Authentication for a private instance, at the reverse proxy.** Document it in HELP.md beside the existing proxy
+   section (nginx `auth_basic`, or an OIDC proxy such as oauth2-proxy). It needs no code and changes nothing for a public
+   instance.
+3. **In-app authentication only with the first route that administers something.** Use Spring Security with standard
+   OIDC (a resource server for the API, a login for the SPA). Make it opt-in, `permitAll` by default, and keep it in
+   `-app`, so the module boundary keeps Spring out of `-api`. Tests:
+   - the filter chain in both modes;
+   - CORS preflights;
+   - `/api/` errors still answered as a `ProblemDetail`, never redirected (the `ErrorRedirect` landmine).
+
+**Decided by Griefed, 2026-12-14:**
+- **B42a-1, cross-site writes are refused (option 1):** `fix(web): a browser's write from another website is refused`.
+  `CrossSiteWriteFilter` refuses a `POST` to the upload, generation or vote route whose `Sec-Fetch-Site` is `cross-site`
+  with 403 and `rejection` `CROSS_SITE`, through `EarlyRefusal` and before the maintenance gate and the upload limit, so
+  a refused write uses no slot. Unchanged:
+  - `same-origin`, `same-site`, `none` and a missing header pass, as does a value that is none of the four tokens;
+  - reads stay open to every site;
+  - no forwarded header, origin or address enters the decision.
+
+  `CrossSiteWriteFilterTest` was observed red against a pass-through stub, and `WebServiceContextTest` pins the
+  registration ahead of the maintenance filter, red with the registration's `@Configuration` removed.
+- **B42a-2, no private-instance mode in the application:** ServerPackCreator gains no authentication, Spring Security,
+  OIDC or proxy-authentication setting. Restricting who can reach an installation is the business of the operator's
+  firewall, reverse proxy, VPN or deployment environment, and HELP.md's "Writes From Other Websites" says so in one
+  sentence, without advertising a mechanism. Options 2 and 3 above are therefore not pursued; the first route that
+  administers something would reopen the question.
+
+##### B42b — the unbounded list routes
+
+**Superseded at the tip.** The findings and the proposal below describe the list routes before Griefed's decision of
+2026-12-14. Every list route pages since `breaking(web): every list route answers one page of at most 100 rows, with its
+total and links`; what was decided and what shipped follow under **Decided by Griefed, 2026-12-14**.
+
+**Findings:**
+- **Unbounded:** `/modpacks/all`, `/serverpacks/all`, `/runconfigs/all` and `/events/all`, the event filters
+  (`/events/modpack/{id}`, `/events/serverpack/{id}`, `/events/status/{status}`), the two download histories
+  (`/stats/downloads/modpacks/history`, `/stats/downloads/serverpacks/history`) and the per-pack download lists. The
+  download totals are aggregates per date, which grow by a row a day.
+- **Callers:**
+  - The SPA reads `/modpacks/all` (the modpack table and the upload form's selector), `/runconfigs/all` (the upload
+    form's selector) and `/events/all` (the history table).
+  - `/serverpacks/all` serves only readers of the published API.
+- **Cost:** every call reads the whole collection, uncached, and resolves `@DBRef`s row by row:
+  - a modpack resolves its server packs, and each of those its run configuration;
+  - a download record resolves its whole modpack, with all of that;
+  - an event resolves its error entries.
+
+  A run configuration embeds the clientside list it was made with, and the upload page pre-fills the shipped one: 572
+  entries, about 8.6 KB. So `/modpacks/all` costs about 9 KB and two lookups per server pack, and a download history
+  costs that again per download record. Nothing bounds any of it but the opt-in reset, and reads are not limited, so
+  the cost is the caller's to choose.
+- **The paginated twins do not bound it either.** `/allpaginated` exists for modpacks, server packs, events and the
+  download histories, and not for run configurations. Each takes `size` from the caller uncapped
+  (`PageRequest.of(page, size)`) and returns a bare list with no total, and the SPA uses none of them.
+
+**Proposal, compatible first:**
+1. Give the paginated routes a total without changing their body: `X-Total-Count`, and an RFC 8288 `Link` header with
+   `next` and `prev`. Existing callers read the same list.
+2. Cap `size` on the paginated routes (proposal: 500) and answer a larger or non-positive one with 400. A caller that
+   asked for 10,000 now gets an error instead of a large page, so this is a behaviour change. Add
+   `/runconfigs/allpaginated` for parity.
+3. Move the SPA to the paginated routes: QTable's server-side pagination, with the total taken from the header, and the
+   upload form's run-configuration selector as a paginated, searchable fetch.
+4. Leave `/all` in place, mark it deprecated in the published description (its code already says "prefer the paginated
+   route"), and remove it only in a major. Never cap it silently: a truncated list that still claims to be all of them
+   is exactly the contract break the policy forbids.
+5. Meanwhile, without code: HELP.md's proxy section can rate-limit `GET /api/v2/` per address (nginx `limit_req`). That
+   is the operator's lever until 1–3 exist.
+
+**Decided by Griefed, 2026-12-14:** every list route is paged with a cap of 100, and `/all` keeps its name but is paged
+too, never deprecated and never cut silently.
+`breaking(web): every list route answers one page of at most 100 rows, with its total and links`.
+- **Superseded 2026-12-19 by B69's paging by key:** `page` is now a 400, `after` carries the cursor a `next` link names,
+  and `Link` names `first` and `next` only. The contract, D4's "past the last page" answer and the large-`page` cost
+  below describe the page-number design that commit shipped; `serverpackcreator-app/CLAUDE.md` states the current one.
+- **The contract** (`Paging`):
+  - `page` counts from 0; `size` holds 1 to 100 and is 100 when absent.
+  - Anything else is answered 400 before a query runs: 0, negative, malformed or over 100.
+  - The body stays a bare JSON array of the page's rows, so a collection of 100 rows or fewer reads exactly as before.
+  - `X-Total-Count` names the whole collection's size, and an RFC 8288 `Link` names the first, previous, next and last
+    pages, relative to the request. Both are exposed to other origins.
+- **The routes:** `/all` and `/allpaginated` of modpacks, server packs, run configurations (whose `/allpaginated` is
+  new) and events; the event filters by modpack, server pack and status; both download histories (`/history` and
+  `/historypaginated`) and the per-pack download lists; and the per-day `*paginated` download counts, whose page and
+  links are those of the downloads they count.
+- **Order:** each list has a fixed order ending on the document's id (`ModPackService.ORDER` and its siblings), so rows
+  with equal dates cannot fall on both sides of a page boundary.
+- **No unbounded read from a route:** the services' unpaged list methods that only routes used are deleted, and with
+  the statistics counted in MongoDB `getModpacks()` and `getServerPacks()` went too.
+- **The statistics count in MongoDB (Griefed's call, 2026-12-19):** `/stats/downloads/modpacks`,
+  `/stats/downloads/serverpacks` and `/stats/creation/*` group by day in one aggregation (`DailyCounts`), and
+  `/stats/packs` tallies the server packs by their run configuration in another (`AmountStatsService.tallies`); both
+  answer exactly as before. `perf(web): count the per-day statistics in MongoDB instead of loading every document` and
+  `perf(web): tally the pack statistics in MongoDB instead of loading every server pack`; `DailyCountsIT` and
+  `AmountStatsIT` hold each to the JVM's count over the same collection.
+- **The SPA,** which read three `/all` routes whole, walks their pages through `utils/pages.everyPage`, 100 rows a
+  request. The tables and the upload form's selectors therefore show, sort and search everything as before. Server-side
+  pagination for the tables is documented in the frontend `CLAUDE.md` rather than built: it would confine sorting and
+  the search box to one page unless the API also learns server-side sort and search.
+- **Pins:**
+  - `PagingTest`, observed red against a stub, for the contract;
+  - the five controller tests' list-route checks (`assertListRoute`), observed red with "no answer found" from strict
+    service doubles while the routes still asked for whole collections;
+  - `DownloadRowMappingTest.everyListOrderNamesFieldsTheDocumentHasAndEndsOnItsId`, red with the tie-breaker removed;
+  - `ListPagingIT`, against the embedded MongoDB over real HTTP: 250 modpacks and 250 events with one shared date
+    walked through `Link` with every row once, and the 400s as `ProblemDetail`s through the container's error forward.
+    It is red with the `next` link removed. Since A1-12 it also walks:
+    - the server packs and the run configurations;
+    - both packs' download histories, a `@DBRef` query, and both whole histories;
+    - one list route per controller, asked with a cross-site `Origin`, which must name both headers in
+      `Access-Control-Expose-Headers`.
+
+    Each is red when the tie-breaker of its order is removed, or the controller's `exposedHeaders` are.
+- **Paging's edge cases, Griefed's call D4 (2026-12-18):** a `page` or `size` given twice, however its name is
+  encoded, is a 400. A page past the last holds no rows and links `prev` to the last page:
+  `fix(web): a page or size given twice is refused, and a page past the end links back to the last`. `PagingTest` and
+  `ListPagingIT` pin it.
+- **Every list is read through an index since A1-9 (Griefed's call D3, 2026-12-18):** `perf(web): every list route
+  reads its page through an index instead of sorting the collection`. Each route's filter and order is a
+  `@CompoundIndex` on its entity, created at startup by `DeclaredIndexCreator`. `ListOrderIndexTest` and `ListIndexIT`
+  pin it. A large `page` still skips that many index entries, which B42b's paging accepts.
+- **The nginx example for rate-limiting `GET` requests** is in HELP.md: `docs: HELP.md shows how to limit read requests in
+  nginx`.
+
+##### B42c — retention
+
+**Findings — what is kept, and for how long:**
+
+| Data | Where | Lifetime today |
+|---|---|---|
+| Uploaded modpacks | `ModPack` row, its archive and the directory it is extracted into, GridFS | Until the opt-in reset. A row in status `ERROR`, or whose archive is gone, is deleted nightly at 00:00 (`DatabaseCleanupSchedule`). |
+| Server packs | `ServerPack` row, file under the server-packs directory | Until the reset. A file no row names goes at 00:30 (`FileCleanupSchedule`). |
+| Run configurations | `RunConfiguration` rows | Until the reset. Nothing removes one that no server pack references, as refused uploads and `/generate` leave them. |
+| Queue history | `QueueEvent` rows with their `ErrorEntry`s | Until the reset. Several per upload or generation, with no index on the fields they are queried by. |
+| Download records | one `ModPackDownload` or `ServerPackDownload` per counted download | Until the reset. The download statistics are computed from them. |
+| Quarantine | `<home>/quarantine` | Each file deleted by its task, and the directory emptied at startup. Bounded by `quarantine.budget-mb` and `quarantine.free-space-floor-mb` (`QuarantineRoom`). |
+| Upload outcomes | memory | An hour after the upload ended; lost on restart. |
+| Upload limit, bans | `UploadAdmission` (TTL one hour), `UploadBan` (TTL at its end) | Bounded, and kept across a reset. |
+| Logs | `logs/serverpackcreator.log`, `logs/plugins.log`, archives in `logs/archive` | The live file grows until the next start, because `OnStartupTriggeringPolicy` is the only trigger. Archives are never pruned: `DefaultRolloverStrategy max="5"` counts an `%i` index, and the date-only pattern has none. Checked with the catalog's Log4j 2.26.1: ten rollovers under `max="5"` and a date-only pattern kept all ten archives. |
+
+**Proposal — every deletion opt-in, dry-run first:**
+- **A retention pass per kind of data,** off by default, run in the nightly window inside the `MaintenanceGate` as the
+  cleanups are. Each pass has a dry-run mode that only logs what it would delete (count, bytes, oldest, newest), and
+  operators run that for at least one cycle before switching to deletion.
+- **Durations to decide, proposed:**
+  - queue history: 90 days;
+  - orphaned run configurations: 30 days;
+  - download records: 365 days, after folding them into daily counts so the statistics keep their history;
+  - packs: off by default. When on, measured from the last download rather than the upload, which needs a
+    `lastDownloadedAt` that the existing atomic `findAndModify` can set alongside its `$inc`.
+- **Active files:** never a pack with a generation queued or running, never one downloaded within the window, never a
+  file a quarantine task owns.
+- **Failures:** each item on its own, as the reset handles them (`ResetOutcome`). A failure is reported and retried on
+  the next pass, and never ends the pass.
+- **Observability:** one summary line per pass (deleted, kept, failed, bytes reclaimed), and the counts in `/stats`.
+- **Logs:** a size trigger beside the startup one, and a `Delete` action with `IfAccumulatedFileCount` (5, the evident
+  intent of `max="5"`) or `IfLastModified`. It deletes operators' archives, so it waits for the same approval.
+- **TTL indexes** are the cheapest mechanism for the queue history and the download records, as `UploadAdmission`
+  shows. But a TTL deletes without a dry run or a summary, so it comes only after the dry-run pass has shown what it
+  would take.
+
+**Decided by Griefed, 2026-12-14:**
+- **B42c-1, retention of data: left to the operator, deferred (Griefed, 2026-12-14, second round).**
+  - Nothing deletes queue history, orphaned run configurations, download records or packs by age. No existing data is
+    deleted, and ServerPackCreator makes no retention promise.
+  - HELP.md's "How Long Data Is Kept" says that data stays until someone deletes it, and names the only three things
+    that remove any: the two nightly cleanups and the optional reset.
+  - The analysis, the proposal with its durations, and its risks above stay as they are, for a deliberate revisit.
+  - **Pick it up when** an operator asks for automatic retention, or storage growth outpaces the reset as a remedy.
+- **The cleanup's `ERROR` rule, decided by Griefed on 2026-12-18 (A1-3a, D1).** An `ERROR` modpack is deleted only while
+  it holds no server pack: `fix(web): a failed regeneration no longer gets an upload with server packs deleted
+  overnight`. The status itself stays the last build's. Leaving it alone after a failed regeneration was the
+  alternative offered and not chosen.
+- **B42c-2, the logs roll by size and their archives are deleted by age (option c):**
+  `fix(api): the logs roll at 50 MB as well as at a start, and archives older than 30 days are deleted`.
+  - Both appenders in the shipped `log4j2.xml` roll at every start (as before) and at **50 MB**, into archives named
+    `<log>.MM-dd-yyyy-HH-mm-<index>.log` (`%i`, `fileIndex="nomax"`).
+  - Each rollover runs a `Delete` scoped to `logs/archive`, depth 1, and its own log's name
+    (`serverpackcreator.*.log` or `plugins.*.log`) for files older than **30 days**. The values are the decision
+    write-up's examples, recorded here as the shipped ones.
+  - The configuration is shared by the GUI, the CLI and the webservice.
+  - Where the new file is in use, its first rollover also deletes the archives older than 30 days that earlier versions
+    left, since their date-only names match too.
+  - It reaches a home only where none exists yet, or on a development or pre-release build: `ApiProperties` writes it
+    then. An installation of an earlier release keeps its own `log4j2.xml`.
+  - **Decided by Griefed, 2026-12-14: the upgrade to 10.0.0 edits that file in place:** `fix(app): the upgrade to
+    10.0.0 moves a home's log4j2.xml to rolling by size and age, editing only its rolling`.
+    - `LogRollingMigration` moves `ApplicationLogger` and `PluginsLogger` only where their rolling is exactly what
+      6.0.0 to 7.2.7 or 7.2.8 to 9.x shipped. Anything else in the file is left byte for byte.
+    - A hand-changed rolling or a file that is no well-formed XML is left alone and reported.
+    - Numbered archives of 6.0.0 to 7.2.7 are not deleted; the date-named ones 7.2.8 to 9.x left go at the first
+      rollover once older than 30 days.
+    - No new retention was chosen: the target is the shipped file's, 50 MB and 30 days.
+  - `ShippedLogRollingTest` runs the shipped file in a context of its own, with only the log directory moved and, for
+    the size, a 16 KB trigger. It covers a size rollover into an indexed archive, deletion of only that log's archives
+    older than 30 days (a young one, the other log's, an older naming and an unrelated file stay), all four kinds of
+    logger landing where they did, and no status errors. It was observed red against the previous file (no rollover,
+    no deletion).
+
+##### Bans and the blacklist across the whole API
+
+**Decided by Griefed, 2026-12-14:** a ban, or the blacklist, holds every API request from its address, not only its
+uploads: `feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads`.
+- `AddressBanFilter` guards every `/api/` path, writes and reads alike, ahead of both limits. Griefed chose this scope
+  over "every write" and "writes and downloads".
+- Open stay the allowance, an upload's progress and `OPTIONS` preflights.
+  - The progress poll is a deliberate addition to the allowance Griefed named. The scan that bans an address answers
+    through that poll, so refusing it would leave the uploader unable to read why it was banned. The brief asked for
+    upload behaviour to stay intact.
+- **Not done, with the reason:** the web app shows no page-wide notice for a banned address. Its upload form already
+  says until when the ban holds, and its tables report each refusal, which the decision accepted. A page-wide notice
+  from the allowance route is the follow-up, if wanted.
+
+##### Found on the way: B42-gen, the generation route
+
+- **`POST /modpacks/generate` was unlimited, and its queue unbounded.** The single generation worker drains a
+  `LinkedBlockingDeque` with no capacity. Each request with a new client-mod list or new start arguments stores a new run
+  configuration and a queue event.
+- **Decided by Griefed, 2026-12-14 — option c, both a budget and a capacity, configurable:**
+  - `fix(web): a build already queued or being generated is not queued again`. Identical requests queued the same
+    build twice, because only a stored server pack counted as existing. A build in flight is now refused with `409`.
+    `TaskExecutionServiceImpl` keeps every task in flight in an identity set from admission to the end of its last
+    step.
+  - `refactor(web): the per-address limit's parts are named and shaped for more than uploads`, so the budget reuses
+    them: `HourlyLimiter`, `AdmissionStore`, `SharedAddressWarning`.
+  - `feat(web): generation requests are limited per address, and the generation queue holds at most fifty builds`.
+    - `GenerationLimitFilter`, right behind the upload limit, refuses a request finding fifty builds queued or running
+      with `503` `QUEUE_FULL` before it spends any budget. It then counts the request against its address, ten an hour,
+      with `429` `HOURLY_LIMIT` beyond that.
+    - The address is the container's resolved remote address through `ClientKey`, as for uploads, behind the same
+      refusal of the `framework` forwarded-header strategy.
+    - The controller checks the capacity again, atomically, when it queues the build.
+    - An upload's build is never refused for a full queue, but counts.
+    - Bans and the blacklist were upload-only here; they now refuse every API request, generation included
+      (`feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads`).
+    - Settings: `generation-ip-restriction.enabled`/`.hourly-limit` and `generation-queue.capacity`, in
+      `WebserviceConfig`, every properties copy, both compose files and the s6 mapping, with `init-spc-config-test.sh`
+      Case 7b run against the local base image.

@@ -16,7 +16,7 @@ The GUI `GlobalScope.launch` anti-pattern (app) is **resolved** — all 26 sites
 `gui.utilities.ComponentCoroutineScope` (lifecycle-cancelled), GUI-verified. The frontend's
 settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved**.
 
-**JDK floor: Java 25** since `milestone(java): ServerPackCreator requires and targets Java 25`, for the build, every bundled runtime and `-api`'s published class files; `misc/Java-References.md` maps every reference and buildSrc's `JavaReferencesTest` holds them to the catalog.
+**JDK floor: Java 25** since `milestone(java): ServerPackCreator requires and targets Java 25`, for the build, every bundled runtime and `-api`'s published class files; `misc/Java-References.md` maps every reference and build-logic's `JavaReferencesTest` holds them to the catalog.
 
 **Maintenance gate (web):** one `MaintenanceGate` serialises maintenance against the work it must not overlap, since `feat(web): a maintenance gate refuses uploads and generation requests with 503 and makes the cleanups wait`. The scheduled reset closes it; the cleanups and the upload and generation write sections run inside it; `MaintenanceFilter` refuses arriving uploads and generation requests before multipart parsing. The upload limiter and the scanner's ban build on the same filter chain. Detail in `serverpackcreator-app/CLAUDE.md`, *Maintenance*.
 
@@ -24,7 +24,7 @@ settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved
 
 **Virus scan (web):** off by default, since `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`. Since `breaking(web): an upload is answered at once and scanned in the background` the controller hands an upload to `UploadIntake`, which quarantines it outside the modpacks root, answers 202 with an `UploadProgress`, and runs `UploadScreening` and `UploadCommit` on a bounded pool; `GET /api/v2/modpacks/upload/{uploadId}` reports the ended upload's `answer`, kept in memory for an hour. `ClamdClient` speaks `INSTREAM` itself; four outcomes, a ban only on a signature, checked by the upload limit filter before the limiter. Detail in `serverpackcreator-app/CLAUDE.md`, *The virus scan*.
 
-**Address lists (web):** both empty by default, since `feat(web): an IP whitelist that is never banned and a blacklist that may never upload`. `AddressLists` parses `security.ip-whitelist` and `security.ip-blacklist` once at startup and `UploadBans` holds it: a whitelisted address is never banned, a blacklisted one is refused first by the upload limit filter, the narrower entry deciding between the lists. `UploadBans`, the screening and the allowance route take the remote address and derive the key themselves. Detail in `serverpackcreator-app/CLAUDE.md`, *The virus scan and bans*.
+**Address lists (web):** both empty by default, since `feat(web): an IP whitelist that is never banned and a blacklist that may never upload`. `AddressLists` parses `security.ip-whitelist` and `security.ip-blacklist` once at startup and `UploadBans` holds it: a whitelisted address is never banned, a blacklisted one is refused every API request by the address ban filter, the narrower entry deciding between the lists. `UploadBans`, the screening and the allowance route take the remote address and derive the key themselves. Detail in `serverpackcreator-app/CLAUDE.md`, *The virus scan and bans*.
 
 **Current phase — 4 (frontend) complete; GUI structured-concurrency done.** Frontend 4a–4e: Vitest,
 settings-store `$q` decoupling, full TypeScript migration (all `src/` is TS, verified by
@@ -242,3 +242,15 @@ GUI-verified. **Next (optional):** broaden component-test coverage further.
   `@Version`, Spring Data's `save` inserts what it no longer finds, so a counter that read its pack before a reset's
   wipe wrote the pack back after it. A counter is one atomic `$inc` that cannot insert; a hundred concurrent votes
   counted 11 before the change, which is the measurement that made the race visible at all.
+- **Keeping a value out of the log is checked where it is logged, not where it is produced.** The first version of the
+  clamd fix logged a cut-off reply by its length only, and its own test said so, while the screening's warning on the
+  next line still quoted the bytes, because `ScanOutcome.of` had put them into the outcome's reason. A pin that captures
+  every logger the value passes through, end to end, is what found it.
+- **A repeated fixture measures the cache, not the work.** clamd remembers what it found clean, so the second scan of
+  the same 10 MiB took 0.1 s after the first took 25.7 s, and a capacity run built on repeats would have measured
+  memory lookups. The harness now refuses a level whose repeats are far faster than the first scan, and the measured
+  clamd runs with its cache off; ask what a system remembers before timing it twice.
+- **A recovery path that repeats the failed operation inherits its failure.** The upload page's handler for a report
+  that threw while notifying called the notification again before freeing the form, so it only survived a notification
+  that failed once. A recovery frees what it must free first, then tries to tell anyone, and a pin has to make the
+  failure persistent, not one-shot.

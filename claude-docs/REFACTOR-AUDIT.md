@@ -8906,3 +8906,246 @@ absorbed. Where test-first mattered, the reviewers read the red commits under th
   again at the tip.
 - Every commit states its pin and its red, or the mutation that bites; `misc/commit-body-reference-check.py` is clean on
   the whole range.
+
+
+# 2026-12-14 — audit of `origin/develop..develop` (24 commits: the follow-ups and Griefed's decisions), pass 1
+
+The range is the one analysed in the section of the same date in `ANALYSIS-AUDIT.md`, which holds the hash-to-subject
+table and the full evidence for every shared `A1-n`. The rules are the repository's own:
+- one commit per goal;
+- red-first evidence quoted in a grouped commit;
+- honest type and scope against `.releaserc.yml`;
+- present-tense docs;
+- a record for exported behaviour;
+- no new `!!`.
+
+## HIGH
+
+None. No commit mixes a behaviour change into a `refactor:`, no module boundary moved, and no plugin-API contract changed
+without its `API-BEHAVIOUR-CHANGES.md` row.
+
+## MEDIUM
+
+- **A1-3 — a subject that claims more than the change.** `fix(web): a modpack is written field by field, so no build or
+  cleanup undoes another's write` protects the server-pack list, the download count and a deleted modpack's absence.
+  `status` and the project fields stay last-writer-wins from a stale copy, so "no build undoes another's write" is untrue
+  for those fields. The rule is the honesty of the commit record, and the subject is what reaches the changelog.
+- **A1-2 — a defect beside the fixed code, left unsurfaced.** `fix(web): a build already queued or being generated is not
+  queued again` made `admit` refuse a duplicate in flight, but left the stale "already exists" check in front of it. A
+  build that finishes between that check and `admit` is queued again. The rule broken is to surface a defect found while
+  changing a unit.
+- **A1-3a — a defect beside changed code, left unsurfaced.** `fix(web): a modpack is written field by field, so no build
+  or cleanup undoes another's write` reworked how a build writes its modpack's status. It kept writing a failed
+  regeneration's `ERROR` onto the shared modpack, which the nightly cleanup turns into the upload's deletion, without
+  surfacing that. The defect is pre-existing; the analysis records it as HIGH.
+- **A1-1 — a dependent change made fragile.** `fix(app): the upgrade to 10.0.0 moves a home's log4j2.xml to rolling by
+  size and age, editing only its rolling` restructured `OneZeroPointZeroPointZero` so that both changes share one write.
+  A failure of the new step now discards the old one's result. No characterization pin covers "the `PluginsLogger`
+  change survives a failure beside it".
+
+## LOW
+
+- **Red evidence without a quoted mutation.** Three commits name a red but no mutation that reproduces it:
+  - `improv(web): an unexpected clamd reply is logged escaped and capped, with its length` ("observed red against the raw
+    text");
+  - `improv(web): a clamd reply cut off before its NUL is logged, by its length only`, for its `ScanOutcomeTest` pins;
+  - `test(web): measure clamd's scan capacity on a host, through the webservice's own scanner`, for the percentile and
+    cache pins.
+
+  The rule asks for the mutation where the grouping absorbed the red commit.
+- **A grouped commit touching a neighbour.** `fix(web): a clamd verdict cut off before its end is refused, even under
+  fail-open` also edits `ScanCapacityMeasurement.kt`. That is required by the sealed interface's exhaustive `when`, so it
+  is in scope.
+
+## Verified clean — do not re-litigate
+
+- `refactor(web): the per-address limit's parts are named and shaped for more than uploads` is a pure rename plus the
+  extraction of `SharedAddressWarning`, with the warning's words and logger unchanged and no assertion changed.
+- `test(web): the gate's racing test waits twenty seconds for a drain, so a loaded host cannot fail it` quotes its
+  evidence and its teeth.
+- `feat(web): generation requests are limited per address, and the generation queue holds at most fifty builds` is one
+  goal with two behaviour rows, one for the additive `WebserviceConfig` members of the published `-api`.
+- `feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads` keeps an upload's
+  order of refusals (blacklist, ban, limit) and quotes its red and mutations.
+- Every `docs:` commit is typed to release nothing.
+- No new `!!` in main code. `ListPagingIT`'s `.id!!` is test code (A1-33).
+- `misc/commit-body-reference-check.py` is clean on all 24 commits.
+
+# 2026-12-18 — resolution of the pass-1 convention findings
+
+Each finding's outcome, commit and tests are in `ANALYSIS-AUDIT.md`, "2026-12-18 — resolution of A1-1 to A1-39 (pass 1)".
+This section records only what the conventions ask of the remediation itself.
+
+- **The MEDIUM findings are fixed, each in its own goal commit:**
+  - A1-3a: `fix(web): a failed regeneration no longer gets an upload with server packs deleted overnight`;
+  - A1-1: `fix(app): a failed move of the log rolling leaves the 10.0.0 migration's PluginsLogger change standing`;
+  - A1-2: `fix(web): a build generated while its request was read is answered as existing, not queued again`;
+  - A1-3: `fix(web): a build no longer resets the project another build's check found`.
+
+  Each was pinned first. Its message quotes the observed red and the mutation that reproduces it.
+- **Fixed forward, as the brief asked.** None of `develop`'s commits was amended, rebased or folded. The fixes to
+  unreleased work therefore appear as their own `fix` commits, and in 10.0.0's changelog unless Griefed folds them before
+  pushing.
+- **Both `refactor` commits preserve behaviour.**
+  - `refactor(web): taking a server pack off its modpack needs only the modpack's id` changes two test call sites to pass
+    the id the old call read, and one `verify` argument from `owner` to `"packId"`. No expectation changed, which is the
+    reference-only carve-out.
+  - `refactor(web): drop the unused imports and the non-null assertions the conventions forbid` changes no test
+    assertion.
+- **One remediation commit repaired an earlier one in the same pass.** `docs(api): the shipped-logging note's
+  instructions stand apart from the list of probe cases` repairs `test(api): pin the shipped logging's startup rollover
+  and the home copy ApiProperties writes`, whose note edit left a sentence inside a list. The repair is a separate commit
+  because amending was ruled out.
+- **No new `!!`.** The four that `test(web): ask a real MongoDB to page every list, and every list controller to expose
+  its paging headers` added to `ListPagingIT` went with A1-33's fix, and main code gained none.
+- **A grouped commit touching a neighbour:** `fix(web): fail-open no longer stores an upload whose clamd reply may be a
+  verdict` adds `UnrecognisedVerdict` to `ScanCapacityMeasurement.kt`'s exhaustive `when`, as the sealed interface
+  requires. The outcome list in that file's doc was left behind, and the harness commit A1-22 completed it.
+- **Defects found while validating were fixed in their own commits, as the conventions ask:**
+  - `fix(api): every installer a Fabric or Quilt manifest lists has its URL from the first read on` (pre-existing, shipped
+    since 9.0.0);
+  - `test(clientside): the cross-platform and fork tests assert their order, whichever Minecraft release is newest`;
+  - `test(api): the shipped-logging probes run in the test JVM's Preferences node`;
+  - `docs(dev): the api-docs recipe gives its run a Preferences node of its own`.
+
+  Each quotes its red and, where one applies, its mutation. The clientside commit changes assertions of existing tests,
+  and is typed `test` because no production code moves: the assertions now state the order their messages always named.
+
+# 2026-12-18 — audit of `5e1621b62..develop` (33 commits: the pass-1 remediation), pass 2
+
+Findings are in `ANALYSIS-AUDIT.md`, under the pass-2 section of the same date. Convention points only:
+
+- **Grouping (LOW, accepted while unpushed).** Two goals each span several commits:
+  - `test(api): pin the shipped logging's startup rollover and the home copy ApiProperties writes` is followed by its
+    two repairs, `docs(api): the shipped-logging note's instructions stand apart from the list of probe cases` and
+    `test(api): the shipped-logging probes run in the test JVM's Preferences node`;
+  - `test(web): ask a real MongoDB to page every list, and every list controller to expose its paging headers` has its
+    `!!` removed later by `refactor(web): drop the unused imports and the non-null assertions the conventions forbid`.
+
+  `docs: state the ban check's cost, when an old log's archive goes, and how the per-day routes page` joins three audit
+  items under one reason. The brief ruled out amending and rebasing, so they stand. Griefed may fold them before
+  pushing.
+- **An imprecise claim.** That `docs:` commit says "Nothing in the code changes", and it edits a KDoc. Behaviour indeed
+  does not change.
+- **The `refactor` carve-out.** `refactor(web): taking a server pack off its modpack needs only the modpack's id`
+  changes one `verify` argument to the id the old call read, which is the reference-only case. Accepted.
+
+# 2026-12-19 — resolution of the pass-2 convention findings
+
+Each finding's outcome is in `ANALYSIS-AUDIT.md`, "2026-12-19 — resolution of A2-1 to A2-28 (pass 2)". On conventions:
+- **Each pass-2 goal is one commit.**
+  - The two harness halves share "the measurement ends cleanly".
+  - The page walk's hardening carries its doc and its id-less test.
+  - The cancelled generation's fix carries the behaviour row and doc fragment that its predecessor lacked.
+- **One remediation commit repaired another in the same pass:** `test(web): the interrupted-measurement test discards its
+  result explicitly, so test sources compile without warnings` fixes a warning in `test(web): the capacity measurement
+  ends cleanly when interrupted, past its deadline, or with nothing to summarise`. It is separate because amending was
+  ruled out.
+- **`refactor(web): drop the unused imports DownloadStatsService still carried` changes no test.**
+- **No new `!!`.** The pass's Kotlin adds none, and the controller's captured pack is a local `var`, read once after
+  `admit` returns.
+
+# 2026-12-19 — resolution of the pass-3 convention findings
+
+Each finding's outcome is in `ANALYSIS-AUDIT.md`, "2026-12-19 — resolution of A3-1 to A3-5 (pass 3)". On conventions:
+- **Two goals are split, because amending was ruled out. Griefed may fold each before pushing.**
+  - A3-1 is two commits: `fix(frontend): one page of rows already seen does not end the walk, two in a row do`, whose
+    message claims what the second disproves, and `fix(frontend): the page walk ends at pages that repeat the page
+    before, not at pages of rows already read`.
+  - One paragraph's line length is three commits:
+    - `docs: name the size limit's exception to the error-line rule, and correct the timer record again`;
+    - `docs(web): rewrap the error-line rule in ScanOutcome.of's doc to the line limit`;
+    - `docs(web): reflow the whole verdict-rule paragraph of ScanOutcome.of's doc to the line limit`, whose claim about
+      the file is false; `ANALYSIS-AUDIT.md` corrects it.
+- **`fix(web): a generation that ends without linking its pack logs a deletion only when it made one` is a `fix:`,**
+  since the log stated a deletion that had not happened. It changes no test, and no test captures that log.
+- **No new `!!`.** The pass's Kotlin adds none.
+- **Pass 4's one commit, `docs(frontend): the page walk's doc says a row deleted during the walk can be missed until the
+  next load`, changes comments and notes only.**
+- **Line length, measured by characters with Markdown table rows left out, re-runs as below.** Do not count with `awk`:
+  in a C locale its `length` counts bytes, so a line holding `→` or `—` reads as long too early.
+
+  ```
+  git diff -U0 <range> -- '*.kt' '*.kts' '*.ts' '*.vue' '*.md' '*.properties' '*.xml' '*.yml' '*.yaml' | python3 -c \
+    "import sys; print(sum(1 for l in sys.stdin.buffer.read().decode().splitlines() if l.startswith('+') and not
+    l.startswith('+++ ') and len(l) - 1 > 120 and not l[1:].lstrip().startswith('|')))"
+  git ls-tree -r --name-only <rev> | grep -E '^serverpackcreator-[a-z-]+/src/main/kotlin/.*\.kt$' | while read -r f; do
+    git show "<rev>:$f"; echo; done | python3 -c "import sys; print(sum(1 for l in
+    sys.stdin.buffer.read().decode().splitlines() if len(l) > 120 and not l.lstrip().startswith('|')))"
+  ```
+
+  The second pattern names main Kotlin. Use `src/test/kotlin` for test Kotlin, and
+  `^serverpackcreator-web-frontend/(src|test)/.*\.(ts|vue)$` for the frontend.
+
+# 2026-12-19 — audit of `5800acb1d..2680909f7` (the 10.0.0 clean-slate pass, 22 commits)
+
+Four read-only reviewers covered web paging, `-api`, clientside and GUI, and Docker and docs; every finding below was
+checked against the code at `2680909f7` before it was written here. Commits are cited by subject, since the fold rewrites
+their hashes. The fold-only items are collected in the session's fold manifest and will be applied when the range is
+folded into one commit per goal.
+
+## HIGH
+
+- **`fix: drop the global Java-path setting nothing read, and deprecate its API` removes ten public members of the
+  published `-api` without a deprecation cycle.** i18n4k generates `public object Translations` into the `-api` jar, and
+  the ten deleted keys (`settings.global.java.{tooltip,label,executable,chooser}`, `settings.check.java`,
+  `createserverpack.gui.buttonjavapath.tile`, four `createserverpack.gui.createserverpack.checkboxserver.*`) are no
+  longer generated (checked in `build/generated/sources/i18n4k/Translations.kt`). Nothing in the repository reads them;
+  the API compatibility policy still asks for a facade or a record. Open: a decision for Griefed (restore the keys until
+  11.0.0, or record the removal in `API-BEHAVIOUR-CHANGES.md`).
+
+## MEDIUM
+
+- **A repair committed beside the feature it repairs, four times** (one goal per commit; nothing shipped between):
+  `fix(clientside): a Modrinth search that found nothing is not repeated…` repairs `feat(clientside): a mod id nothing
+  else resolves is searched for on Modrinth…`; `docs(clientside): pickGrindTargets' doc points at selectGrindTargets…`
+  belongs to `fix(clientside): a report names every Minecraft line it could not grind, and why`; `test(api): the
+  fixture budget's doc sits on the fixture budget again…` and `docs: record start.fish's stop handling as a behaviour
+  change` belong to `fix(api): start.fish forwards a stop request…`. Fold.
+- **`fix(web): every list route pages by key…` repairs `breaking(web): every list route answers one page of at most 100
+  rows, with its total and links`, which is still unpushed, and the behaviour-change row it edits cites a subject no
+  commit has** (`…one window of at most 100 rows, paged by key…`). Fold the repair into the breaking commit and reword
+  its subject and the row together.
+- **`feat(clientside): a mod id nothing else resolves is searched for on Modrinth…` deleted a backlog heading with B37**:
+  `## 2026-10-16 — from the slashed-`-Pversion` fix` is gone and B48 now sits under the 2026-09-11 heading.
+
+## LOW
+
+- `fix(dev): the production image builds on an arm64 host` touches `docker/Dockerfile`, the shipped image's file, under
+  the `dev` scope. The scope is right (only the builder stage changes, the image does not), but the message must say so.
+- `docs: HELP.md shows how to limit read requests in nginx` says the example was not checked with `nginx -t`; it was,
+  afterwards, along with a live run. Correct the message at the fold.
+- `fix(api): an extracted modpack takes no versions from a launcher manifest…` claims the API suite green with no count.
+- `docs(web): the API description declares…` records no gate run for a commit that adds a dependency and an annotation
+  on 19 routes.
+- `fix(docker): the image builds again…` leaves one ~170-column line in `misc/dockerignore-inputs-check.py`'s docstring.
+
+## Verified clean — do not re-litigate
+
+- No module-boundary break: `SkippedLine` lives in clientside's `platform` package and is used only where the package
+  table allows; `-api` gained no Spring, Swing or frontend dependency.
+- `pickGrindTargets` stays as a one-line facade over `selectGrindTargets`; the existing selection tests are unchanged.
+- The deprecated `ApiProperties.javaPath`/`javaAvailable()` and `JavaConfig`'s twins carry a message-only
+  `@Deprecated` (no `ReplaceWith`, which would insert a name absent at the call site); the startup log line was the only
+  startup read, so a home's properties file no longer gets the system Java path written at every start.
+- The old three-argument `checkManifests` and one-argument `manifestCandidates` stay source- and binary-compatible;
+  the new overloads are additive and recorded.
+- `style(ide): the line limit is 125 columns…` changes `.editorconfig` only; PowerShell keeps 115, and no document
+  states the old 120.
+- Pin-first evidence is quoted in every behaviour commit's message (`feat(docker): SPC_JVM_OPTIONS…` names its red and
+  its glob mutation; `fix(docker): the image builds again…` names its two red tests of ten).
+- No commit body carries a bare `#<hex>` or `owner/repo#<n>`.
+
+# 2026-12-20 — resolution of the clean-slate convention findings
+
+- **HIGH, the ten removed `Translations` members:** recorded as breaking in `API-BEHAVIOUR-CHANGES.md` (Griefed's call,
+  2026-12-19) by `docs: correct what the clean-slate audit found the documents saying wrongly`. i18n4k cannot mark a
+  generated member `@Deprecated`, so no facade was possible.
+- **MEDIUM, the four repairs beside their features and the paging repair:** applied at the fold, one commit per goal,
+  with the breaking paging commit's subject and its behaviour-change row reworded together.
+- **MEDIUM, the deleted backlog heading:** moot. B37 and B48 have both closed, B48 by `chore: build-logic is an included
+  build, and the root check runs its tests`, and the empty date headings left behind were removed with B42's move to
+  `REFACTOR-LOG.md`.
+- **LOW, the docstring line:** rewrapped by the docs commit above. **LOW, the four messages** (the `dev` scope on
+  `docker/Dockerfile`, the nginx `-t` claim, the API suite's missing count, the API description's missing gate run):
+  corrected at the fold, where those messages are rewritten anyway.
