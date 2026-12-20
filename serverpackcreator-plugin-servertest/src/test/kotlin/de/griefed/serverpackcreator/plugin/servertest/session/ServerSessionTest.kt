@@ -50,7 +50,7 @@ internal class ServerSessionTest {
 
     @AfterEach
     fun tearDownEverythingStarted() {
-        started.forEach { runCatching { it.kill() } }
+        started.forEach { val _ = runCatching { it.kill() } }
         spawnedChildPid?.let { pid -> ProcessHandle.of(pid).ifPresent { it.destroyForcibly() } }
     }
 
