@@ -786,10 +786,17 @@ export default defineComponent({
           return;
         }
         this.scanning = false;
-        if (progress.state === 'STORED' && progress.answer) {
-          this.uploadStored(progress.answer);
-        } else {
-          this.uploadRefused(progress.answer ?? undefined, 'The upload was not accepted.');
+        // One decision for the report and for its failure: only a stored status carrying its answer is a stored upload.
+        const storedAnswer = progress.state === 'STORED' ? progress.answer ?? null : null;
+        try {
+          if (storedAnswer) {
+            this.uploadStored(storedAnswer);
+          } else {
+            this.uploadRefused(progress.answer ?? undefined, 'The upload was not accepted.');
+          }
+        } catch (failure) {
+          // Reporting the ended upload failed, not the upload, and the form has to be freed either way.
+          this.uploadUnreported(failure, storedAnswer !== null);
         }
       }, error => {
         if (this.follow.ended) {
@@ -822,6 +829,30 @@ export default defineComponent({
       this.progress = 0;
       this.resetForm();
       void this.allowance.refresh();
+    },
+    /**
+     * Frees the form after the report of an ended upload failed with [failure], then says how it ended: a [stored] upload
+     * is in the modpack list, and a refused one stored nothing. The form is freed first, so it is freed even when no
+     * notification can be shown, which leaves the console as the only place to say so.
+     */
+    uploadUnreported(failure: unknown, stored: boolean) {
+      this.progress = 0;
+      this.resetForm();
+      void this.allowance.refresh();
+      try {
+        this.$q.notify({
+          timeout: 10000,
+          progress: true,
+          position: 'center',
+          icon: 'warning',
+          color: 'warning',
+          message: this.$t(stored ? 'upload.unreported' : 'upload.unreportedRefused', {
+            reason: failure instanceof Error ? failure.message : String(failure)
+          })
+        });
+      } catch (notifyFailure) {
+        console.error('The result of an ended upload could not be shown:', failure, notifyFailure);
+      }
     },
     /** Reports a stored upload, and offers its modpack and run configuration for a regeneration. */
     uploadStored(answer: UploadAnswer) {
