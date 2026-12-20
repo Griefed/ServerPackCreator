@@ -39,7 +39,7 @@ Every list route on this page answers one window of rows at a time, newest first
     <response type="403">
         <sample>
         {
-            "message": "Uploads from this address are paused until 2026-12-07T08:01:00.589Z, after an earlier upload was discarded on security grounds.",
+            "message": "Requests from this address are refused until 2026-12-07T08:01:00.589Z, after an upload from it was discarded on security grounds.",
             "success": false,
             "modPackId": null,
             "runConfigId": null,
@@ -52,7 +52,7 @@ Every list route on this page answers one window of rows at a time, newest first
         </sample>
         <sample>
         {
-            "message": "Uploads from this address are not accepted.",
+            "message": "Requests from this address are not accepted.",
             "success": false,
             "modPackId": null,
             "runConfigId": null,
@@ -149,7 +149,7 @@ Every list route on this page answers one window of rows at a time, newest first
             "uploadId": "0b5c3a1e-7d2f-4c4e-9a51-2f1d0c3b8e77",
             "state": "REFUSED",
             "answer": {
-                "message": "The upload was discarded on security grounds. Uploads from this address are paused until 2026-12-07T08:01:00.589Z.",
+                "message": "The upload was discarded on security grounds. Requests from this address are refused until 2026-12-07T08:01:00.589Z.",
                 "success": false,
                 "modPackId": null,
                 "runConfigId": null,

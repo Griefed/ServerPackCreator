@@ -25,8 +25,9 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 /**
- * Upload bans: an address that uploaded a threat may not upload again for [DURATION], kept under the [ClientKey] its
- * uploads count against, and one the blacklist names may never upload. A whitelisted address is never banned nor held
+ * Address bans: an address that uploaded a threat is refused every API request for [DURATION], kept under the
+ * [ClientKey] its uploads count against, and one the blacklist names is refused for good; [AddressBanFilter] enforces
+ * both. A whitelisted address is never banned nor held
  * by a ban. Switched off, nothing creates or enforces a ban, whatever the store holds; the blacklist holds either way.
  */
 class UploadBans(
@@ -41,7 +42,7 @@ class UploadBans(
     fun whitelisted(remoteAddress: String): Boolean =
         addresses.standingOf(remoteAddress) == AddressLists.Standing.WHITELISTED
 
-    /** Whether the blacklist names [remoteAddress], which may therefore never upload, whether or not bans are on. */
+    /** Whether the blacklist names [remoteAddress], which is therefore refused every API request, bans on or off. */
     fun blacklisted(remoteAddress: String): Boolean =
         addresses.standingOf(remoteAddress) == AddressLists.Standing.BLACKLISTED
 

@@ -25,14 +25,11 @@ import de.griefed.serverpackcreator.app.web.RecordingChain
 import de.griefed.serverpackcreator.app.web.UntouchableRequest
 import de.griefed.serverpackcreator.app.web.crosssite.CrossSiteWriteFilter
 import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
-import de.griefed.serverpackcreator.app.web.scan.InMemoryBanStore
-import de.griefed.serverpackcreator.app.web.upload.AddressLists
 import de.griefed.serverpackcreator.app.web.upload.AdmissionStore
 import de.griefed.serverpackcreator.app.web.upload.HourlyLimiter
 import de.griefed.serverpackcreator.app.web.upload.InMemoryAdmissionStore
 import de.griefed.serverpackcreator.app.web.upload.MutableClock
 import de.griefed.serverpackcreator.app.web.upload.UnreachableAdmissionStore
-import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
 import de.griefed.serverpackcreator.app.web.upload.on27th
 import jakarta.servlet.FilterChain
@@ -297,12 +294,7 @@ class GenerationLimitFilterTest {
     @Test
     fun uploadsAndGenerationRequestsHaveBudgetsOfTheirOwn() {
         val uploads = InMemoryAdmissionStore()
-        val uploadLimit = UploadLimitFilter(
-            HourlyLimiter(true, 1, uploads, clock),
-            UploadBans(false, InMemoryBanStore(), clock, AddressLists.NONE),
-            true,
-            mapper
-        )
+        val uploadLimit = UploadLimitFilter(HourlyLimiter(true, 1, uploads, clock), true, mapper)
         val generationLimit = filter(limit = 1)
         fun throughBoth(path: String): Int {
             val response = MockHttpServletResponse()

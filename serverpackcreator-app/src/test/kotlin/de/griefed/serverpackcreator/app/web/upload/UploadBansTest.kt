@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test
 /**
  * [UploadBans] bars an address for a day from the moment it is banned, until exactly then and no longer, under the key
  * its uploads count against, and switched off neither creates a ban nor honours one the store still holds. A
- * whitelisted address is never banned and never held by a ban; a blacklisted one may never upload, whatever the switch
+ * whitelisted address is never banned and never held by a ban; a blacklisted one is refused for good, whatever the switch
  * says.
  */
 class UploadBansTest {

@@ -198,7 +198,7 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     val fallbackWebserviceBanUploaderIp: Boolean get() = webserviceConfig.fallbackBanUploaderIp
     /** The addresses and CIDR ranges whose uploads are never banned. */
     val fallbackWebserviceIpWhitelist: List<String> get() = webserviceConfig.fallbackIpWhitelist
-    /** The addresses and CIDR ranges that may never upload. */
+    /** The addresses and CIDR ranges the webservice refuses every API request from. */
     val fallbackWebserviceIpBlacklist: List<String> get() = webserviceConfig.fallbackIpBlacklist
     /** Whether regenerating a pack updates the existing directory instead of creating a new one. */
     val fallbackUpdateServerPack: Boolean get() = generationConfig.fallbackUpdateServerPack
@@ -794,7 +794,7 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
             webserviceConfig.ipWhitelist = value
         }
 
-    /** The addresses and CIDR ranges that may never upload. Facade for [WebserviceConfig.ipBlacklist]. */
+    /** The addresses and CIDR ranges the webservice refuses every API request from. Facade for [WebserviceConfig.ipBlacklist]. */
     var webserviceIpBlacklist: List<String>
         get() = webserviceConfig.ipBlacklist
         set(value) {

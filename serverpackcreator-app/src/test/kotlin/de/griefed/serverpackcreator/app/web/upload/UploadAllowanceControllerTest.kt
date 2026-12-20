@@ -31,8 +31,8 @@ import java.time.Instant
 
 /**
  * The allowance route answers the asking address under the key its uploads count against, with the JSON the upload page
- * reads, and uses none of the allowance. A whitelisted address is never told of a ban; a blacklisted one is told it
- * may not upload at all.
+ * reads, and uses none of the allowance. A whitelisted address is never told of a ban; a blacklisted one is told it is
+ * refused for good.
  */
 class UploadAllowanceControllerTest {
     private val clock = MutableClock(on27th("12:00:00"))

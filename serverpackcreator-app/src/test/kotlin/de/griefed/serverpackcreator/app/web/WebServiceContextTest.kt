@@ -32,6 +32,7 @@ import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
 import de.griefed.serverpackcreator.app.web.task.GenerationQueueCapacity
 import de.griefed.serverpackcreator.app.web.scan.UploadScanner
 import de.griefed.serverpackcreator.app.web.scan.UploadScreening
+import de.griefed.serverpackcreator.app.web.upload.AddressBanFilter
 import de.griefed.serverpackcreator.app.web.upload.UploadBans
 import de.griefed.serverpackcreator.app.web.upload.UploadLimitFilter
 import de.griefed.serverpackcreator.app.web.migration.MigrationStore
@@ -240,21 +241,26 @@ internal class WebServiceContextTest {
     }
 
     /**
-     * The upload limit filter must be in the servlet chain for every path, right behind the maintenance filter: an
-     * upload refused for maintenance must not use up a slot, and nothing that parses a body may run before it.
+     * The address ban must be in the servlet chain for every path, right behind the maintenance filter, and the upload
+     * limit right behind it: a request refused for maintenance or for its address must not use up a slot, and nothing
+     * that parses a body may run before either.
      */
     @Test
-    fun theUploadLimitFilterIsRegisteredForEveryPathRightBehindTheMaintenanceFilter() {
+    fun theAddressBanAndTheUploadLimitAreRegisteredForEveryPathRightBehindTheMaintenanceFilter() {
         val registrations = context.getBeansOfType(FilterRegistrationBean::class.java).values
+        val ban = registrations.filter { it.filter is AddressBanFilter }
         val limit = registrations.filter { it.filter is UploadLimitFilter }
+        Assertions.assertEquals(1, ban.size, "AddressBanFilter registrations: $ban")
         Assertions.assertEquals(1, limit.size, "UploadLimitFilter registrations: $limit")
+        Assertions.assertEquals(listOf("/*"), ban.single().urlPatterns.toList())
         Assertions.assertEquals(listOf("/*"), limit.single().urlPatterns.toList())
-        Assertions.assertEquals(MaintenanceFilter.ORDER + 1, limit.single().order)
+        Assertions.assertEquals(MaintenanceFilter.ORDER + 1, ban.single().order)
+        Assertions.assertEquals(MaintenanceFilter.ORDER + 2, limit.single().order)
         Assertions.assertEquals(
             emptyList<Any>(),
-            registrations.filter { it.order in MaintenanceFilter.ORDER..limit.single().order && it !in limit }
+            registrations.filter { it.order in MaintenanceFilter.ORDER..limit.single().order && it !in limit && it !in ban }
                 .filter { it.filter !is MaintenanceFilter },
-            "a filter sits between the maintenance filter and the upload limit"
+            "a filter sits between the maintenance filter, the address ban and the upload limit"
         )
     }
 
