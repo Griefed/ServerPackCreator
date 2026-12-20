@@ -1381,6 +1381,13 @@ An upload arriving beyond that is refused at once with `503`, `rejection` `SCANN
 `Retry-After` header. What an upload came to stays available for an hour after it ended. A restart loses it, along
 with any scan still running, and empties the quarantine, so such an upload has to be sent again.
 
+**The default of 10 scans at once has not been measured on a production host, and it can be too many for yours.** A
+scan keeps one processor core busy, and `MaxScanTime` counts wall-clock time, so scans beyond the cores clamd may use
+slow each other down. On one core, two scans at once each took twice as long as one alone. Two modpacks like the one
+above would then each pass the ten minutes and be refused as not scannable, although clean. On a host with few cores,
+set `max-concurrent-scans` to about the number of cores the clamav container may use. `claude-docs/SCAN-CAPACITY.md`, in
+ServerPackCreator's repository, describes how to measure a host and choose the value from it.
+
 **Behind a reverse proxy, the proxy has to accept large uploads, and wait while ServerPackCreator takes one in.** nginx
 refuses a request body over 1 MB by default. It also waits 60 seconds by default for ServerPackCreator's answer, which
 comes once the upload is in the quarantine. For an upload of several gigabytes on a slow disk that can take longer, so
