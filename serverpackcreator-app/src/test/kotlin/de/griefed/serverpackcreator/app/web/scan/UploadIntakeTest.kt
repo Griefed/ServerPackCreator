@@ -369,6 +369,6 @@ internal class UploadIntakeTest {
         assertEquals(part.size, asked)
         assertTrue(committed.isEmpty())
         assertQuarantineEmpty()
-        assertEquals(UploadRejection.SCANNER_UNAVAILABLE, (answer.body as ZipResponse).rejection)
+        assertEquals(UploadRejection.QUARANTINE_FULL, (answer.body as ZipResponse).rejection)
     }
 }

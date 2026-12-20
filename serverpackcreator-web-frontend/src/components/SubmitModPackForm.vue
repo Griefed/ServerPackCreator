@@ -930,6 +930,9 @@ export default defineComponent({
         case 'SCANNER_UNAVAILABLE':
           void this.allowance.refresh();
           return this.$t('upload.scannerUnavailable');
+        case 'QUARANTINE_FULL':
+          void this.allowance.refresh();
+          return this.$t('upload.quarantineFull');
         default:
           // Tomcat reads at most 2 MiB of a body it refused early and then closes the connection, so the browser
           // may never see the answer: only the allowance says whether the limit or a ban was the reason.

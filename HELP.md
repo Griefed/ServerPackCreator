@@ -1440,9 +1440,10 @@ says when it was stored, or why it was refused.
 As many uploads are scanned at once as `max-concurrent-scans` allows, at most 64, and four times as many may wait their
 turn in the quarantine; a value outside `1` to `64` is reported in the log, and the default of 10 applies instead.
 An upload arriving beyond that is refused at once with `503`, `rejection` `SCANNER_UNAVAILABLE` and a
-`Retry-After` header, and so is one that would push the uploads waiting in the quarantine over `quarantine.budget-mb`
-(`0`, the default, sets no budget) or leave less than `quarantine.free-space-floor-mb` free on its disk (5 GiB by
-default). The quarantine is `<home>/quarantine`, so the floor protects the disk ServerPackCreator's home is on.
+`Retry-After` header. One that would push the uploads waiting in the quarantine over `quarantine.budget-mb` (`0`, the
+default, sets no budget) or leave less than `quarantine.free-space-floor-mb` free on its disk (5 GiB by default) is
+refused the same way with `rejection` `QUARANTINE_FULL`, whether scanning is on or off: every upload waits in
+`<home>/quarantine`, so the floor protects the disk ServerPackCreator's home is on.
 What an upload came to stays available for an hour after it ended. A restart loses it, along
 with any scan still running, and empties the quarantine, so such an upload has to be sent again.
 
