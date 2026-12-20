@@ -770,6 +770,7 @@ You may edit the following container-properties if you wish to change some parts
 | `SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT`  | How many generations one address may request in any hour, `10` by default.                                                           |
 | `SPC_GENERATION_QUEUE_CAPACITY`               | How many generations may be queued or running at once, `50` by default.                                                              |
 | `SPC_MAX_UPLOAD_SIZE`                         | This sets the maximum upload size of modpacks.                                                                                       |
+| `SPC_JVM_OPTIONS`                             | Extra options for the application's JVM, split on whitespace and empty by default. `-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005` lets a debugger attach on port 5005, which you then publish, to `127.0.0.1` only. |
 | `SPC_CONFIGURATION_DIRECTORIES_MUSTINCLUDE`   | Directories which must be included in a server pack, if they are present in a modpack.                                               |
 | `SPC_CONFIGURATION_DIRECTORIES_SHOULDEXCLUDE` | Directories which should be excluded from a server pack.                                                                             |
 | `SPC_CONFIGURATION_FALLBACK_UPDATEURL`        | URL to a `.properties`-file which contains definitions for clientside-only mods.                                                     |

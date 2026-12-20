@@ -10,7 +10,7 @@
 # real container.
 #
 # Not wired into Gradle on purpose: the script lives outside every module and needs Docker, so a
-# Gradle -> Docker dependency would cost more than it returns. Run it by hand or from CI.
+# Gradle -> Docker dependency would cost more than it returns. test.yml's docker job runs it; so can you, by hand.
 #
 # Usage: docker/tests/init-spc-config-test.sh
 # Exit:  0 = all assertions passed, 1 = one or more failed, 2 = cannot run (no Docker)

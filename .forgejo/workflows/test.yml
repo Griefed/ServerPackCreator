@@ -315,3 +315,14 @@ jobs:
           file: docker/Dockerfile
           push: false
           tags: serverpackcreator:${{ github.sha }}
+
+      # The s6 scripts that configure and start the application, run in the image's base: what
+      # SPC_DATABASE_* composes into overrides.properties, and how SPC_JVM_OPTIONS reaches java. Both
+      # scripts run every case before failing. The pull is retried once for ghcr's burst limiter.
+      - name: Test the image's s6 scripts
+        run: |
+          docker pull ghcr.io/linuxserver/baseimage-ubuntu:noble || { sleep 30; docker pull ghcr.io/linuxserver/baseimage-ubuntu:noble; }
+          rc=0
+          bash docker/tests/init-spc-config-test.sh || rc=1
+          bash docker/tests/svc-spc-run-test.sh || rc=1
+          exit "$rc"
