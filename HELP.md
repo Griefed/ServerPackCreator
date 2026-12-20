@@ -1531,6 +1531,20 @@ from being rewritten at all. In either case check the archive before sharing it.
 
 ![java-updated](img/Javas-Updated.png)
 
+## Log Files
+
+ServerPackCreator writes `serverpackcreator.log`, and plugins write `plugins.log`, in the `logs` directory of its home,
+whichever way it runs: GUI, command line or webservice. Each log is rolled over into `logs/archive` whenever
+ServerPackCreator starts and whenever it reaches 50 MB, into an archive named after the date and time and an index,
+such as `serverpackcreator.12-14-2026-10-30-1.log`. Each rollover deletes that log's archives older than 30 days.
+It touches nothing else in `logs/archive`, so copy an archive elsewhere to keep it longer.
+
+This is the `log4j2.xml` ServerPackCreator ships. It writes that file into its home directory when none is there, and at
+every start of a development or pre-release build. An installation of an earlier release keeps the file it has, and
+with it the earlier behaviour: a log rolls over only at a start, and no archive is ever deleted. To switch, delete
+`log4j2.xml` from the home directory and start ServerPackCreator. The new file's first rollover then also deletes the
+archives already in `logs/archive` that are older than 30 days.
+
 ## Tips
 
 1. You can save the currently selected server pack configuration by pressing CTRL + S.
