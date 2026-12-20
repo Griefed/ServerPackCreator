@@ -56,6 +56,10 @@ property of a *build*; a per-loader axis re-asks the same era and never boots ol
   matches *every* loader, so one pass would hand it to NeoForge while Forge had a tagged file — a jar the loader
   ignores, which can boot cleanly and publish a false `CLEAR`. Hence `pickBootableCandidate`'s
   `untaggedFallback`: off in pass one, on in pass two.
+- **A line no loader can boot is reported, never silently dropped.** `selectGrindTargets` returns each such line as a
+  `SkippedLine` with its reason (only loaders no grind boots, or no installable build of the loaders it was offered
+  to at its versions); `ClientsideReport.skippedLines` carries them, the renderer lists them under the table, and the
+  grinder daemon's `Done` line names them, since a project with no row records no verdict.
 - **A file's *versions* are narrowed to the line, not just its files** — files are tagged across lines, and
   handing the whole set lets a 1.20 row boot at 1.21.
 - **`targetDisprovingTheCrash` asks for another *row*, not another loader** (`other !== verdict`): two rows may

@@ -31,6 +31,7 @@ import de.griefed.serverpackcreator.clientside.selection.MinecraftLinePolicy
 import de.griefed.serverpackcreator.clientside.platform.ModFile
 import de.griefed.serverpackcreator.clientside.platform.ModPlatform
 import de.griefed.serverpackcreator.clientside.platform.ProjectFiles
+import de.griefed.serverpackcreator.clientside.platform.SkippedLine
 
 /**
  * Pins that a report is one verdict per **Minecraft version-line**, not one per modloader — the axis itself,
@@ -145,5 +146,21 @@ internal class ClientsideVerifierLineAxisTest {
         )
 
         Assertions.assertEquals(emptyList<GrindTargetVerdict>(), report(noVersions, workDir).perTarget)
+    }
+
+    /** The report carries each line selection skipped, so a report with no rows still says why. */
+    @Test
+    fun theReportNamesEveryLineItSkippedAndWhy(@TempDir workDir: File) {
+        val pluginOnly = aetherFiles + ModFile(
+            "aether-26.1-paper.jar", setOf("Paper"), setOf("26.1"), "https://cdn/p", null, emptyList()
+        )
+
+        val report = report(pluginOnly, workDir)
+
+        Assertions.assertEquals(
+            listOf(SkippedLine("26.1", "published only for Paper, which no grind boots")),
+            report.skippedLines
+        )
+        Assertions.assertEquals(listOf("1.21", "1.20", "1.12"), report.perTarget.map { it.minecraftLine })
     }
 }

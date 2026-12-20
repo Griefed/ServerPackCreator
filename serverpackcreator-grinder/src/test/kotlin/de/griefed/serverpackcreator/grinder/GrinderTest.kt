@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.grinder
 
 import de.griefed.serverpackcreator.clientside.platform.DeclaredSupport
+import de.griefed.serverpackcreator.clientside.platform.SkippedLine
 import de.griefed.serverpackcreator.clientside.verdict.JarScan
 import de.griefed.serverpackcreator.clientside.verdict.Verdict
 import de.griefed.serverpackcreator.grinder.report.VerdictField
@@ -432,5 +433,75 @@ internal class GrinderTest {
     fun poolRejectsANonPositiveWorkerCount() {
         val grinder = Grinder({ clientsideReport("x", emptyList()) }, InMemoryVerdictStore())
         assertThrows<IllegalArgumentException> { GrindPool(grinder, workerCount = 0) }
+    }
+
+    /**
+     * A project with no row says in its log line which lines were skipped and why: the log line is where a reader
+     * of the daemon's output sees why.
+     */
+    @Test
+    fun theDoneLineNamesEveryLineThatWasNotGround() {
+        val report = clientsideReport("plugin", emptyList()).copy(
+            skippedLines = listOf(SkippedLine("1.21", "published only for Paper, which no grind boots"))
+        )
+
+        Assertions.assertEquals(
+            "no verdicts (not ground: 1.21: published only for Paper, which no grind boots)",
+            Grinder.outcomeOf(report)
+        )
+        Assertions.assertEquals(
+            "1.20/NeoForge=CONFIRMED(boot:none)",
+            Grinder.outcomeOf(clientsideReport("mod", listOf(targetVerdict("NeoForge", "mod-", Verdict.CONFIRMED))))
+        )
+    }
+
+    /**
+     * A project whose every line was skipped records one UNVERIFIABLE row per line, carrying the reason, so the
+     * freshness check sees it was ground and the next sweep does not grind it again.
+     */
+    @Test
+    fun aProjectWhoseEveryLineWasSkippedIsRememberedAndNotGroundAgainWhileFresh() {
+        val store = InMemoryVerdictStore()
+        var grinds = 0
+        val verifier = CandidateVerifier { c ->
+            grinds++
+            clientsideReport(c.slug, emptyList()).copy(
+                skippedLines = listOf(SkippedLine("1.21", "published only for Paper, which no grind boots"))
+            )
+        }
+        val now = Instant.parse("2026-12-19T12:00:00Z")
+        val grinder = Grinder(verifier, store, reverifyTtl = Duration.ofDays(30), clock = { now })
+
+        Assertions.assertEquals(GrindOutcome.VERIFIED, grinder.grind(candidate("plugin")))
+        Assertions.assertEquals(GrindOutcome.SKIPPED_FRESH, grinder.grind(candidate("plugin")))
+        Assertions.assertEquals(1, grinds)
+        val marker = store.all().single()
+        Assertions.assertEquals(Verdict.UNVERIFIABLE, marker.verdict)
+        Assertions.assertEquals("1.21", marker.minecraftLine)
+        Assertions.assertEquals("published only for Paper, which no grind boots", marker.detail)
+        Assertions.assertEquals(now, marker.verifiedAt)
+    }
+
+    /** A skipped line beside ground ones gets its own marker row and leaves the ground rows untouched. */
+    @Test
+    fun aSkippedLineBesideGroundLinesAddsOneMarkerRow() {
+        val store = InMemoryVerdictStore()
+        val verifier = CandidateVerifier { c ->
+            clientsideReport(
+                c.slug,
+                listOf(
+                    targetVerdict(
+                        "NeoForge", "${c.slug}-", Verdict.CLEAR, minecraftLine = "1.21", minecraftVersion = "1.21.1"
+                    )
+                )
+            ).copy(skippedLines = listOf(SkippedLine("1.7", "no Forge build can be installed for Minecraft 1.7.10")))
+        }
+
+        Grinder(verifier, store).grind(candidate("mod"))
+
+        Assertions.assertEquals(
+            setOf("1.21" to Verdict.CLEAR, "1.7" to Verdict.UNVERIFIABLE),
+            store.all().map { it.minecraftLine to it.verdict }.toSet()
+        )
     }
 }

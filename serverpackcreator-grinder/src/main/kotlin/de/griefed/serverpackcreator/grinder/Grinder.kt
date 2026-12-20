@@ -19,6 +19,8 @@
  */
 package de.griefed.serverpackcreator.grinder
 
+import de.griefed.serverpackcreator.clientside.verdict.ClientsideReport
+import de.griefed.serverpackcreator.clientside.verdict.Verdict
 import de.griefed.serverpackcreator.grinder.report.VerdictStore
 import de.griefed.serverpackcreator.grinder.source.RequeueStore
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
@@ -70,7 +72,7 @@ class Grinder(
      * what turns the suspicion into evidence: grind the dependency alone and see whether it crashes.
      * Failure here is logged and dropped, because a queueing problem must not cost the verdicts just earned.
      */
-    private fun queueBlamedDependencies(report: de.griefed.serverpackcreator.clientside.verdict.ClientsideReport, candidate: GrindCandidate) {
+    private fun queueBlamedDependencies(report: ClientsideReport, candidate: GrindCandidate) {
         // Not `store`: this class already has one, of a different type, and shadowing it here made the two
         // reads three lines apart look like the same collaborator.
         val queue = requeue ?: return
@@ -173,20 +175,57 @@ class Grinder(
                 )
             )
         }
+        // A line no loader can boot is still a line this grind looked at; without a row for it, a project whose every
+        // line was skipped records nothing and the freshness check grinds it again on every sweep.
+        for (skipped in report.skippedLines) {
+            store.record(
+                GrindVerdict(
+                    platform = report.platform,
+                    slug = report.slug,
+                    projectUrl = report.projectUrl,
+                    loader = SKIPPED_LINE_LOADER,
+                    suggestedEntry = null,
+                    verdict = Verdict.UNVERIFIABLE,
+                    detail = skipped.reason,
+                    verifiedAt = now,
+                    projectId = candidate.projectId,
+                    minecraftLine = skipped.minecraftLine
+                )
+            )
+        }
         queueBlamedDependencies(report, candidate)
         // Report the boot result alongside the verdict: a verdict reached *without* a boot is a much weaker
         // claim than one that booted, and only the log can tell them apart afterwards.
         log.info(
-            "Done ${candidate.platform}/${candidate.slug} → " +
-                report.perTarget
-                    .joinToString(", ") {
-                        "${it.minecraftLine ?: "?"}/${it.loader}=${it.verdict}(boot:${it.bootResult ?: "none"})"
-                    }
-                    .ifEmpty { "no verdicts" } +
+            "Done ${candidate.platform}/${candidate.slug} → ${outcomeOf(report)}" +
                 " after ${Duration.between(startedAt, clock()).seconds}s"
         )
         status?.endCandidate(GrindOutcome.VERIFIED)
         return GrindOutcome.VERIFIED
+    }
+
+    companion object {
+        /** The loader cell of a skipped line's row: no loader could boot it, so none is named. */
+        internal const val SKIPPED_LINE_LOADER = "none"
+
+        /**
+         * What one grind of a project came to, for its log line: each row's verdict and boot, then each line that was
+         * not ground and why. A skipped line is recorded as an UNVERIFIABLE row carrying its reason; this line names
+         * it as well, for a reader of the log.
+         */
+        internal fun outcomeOf(report: ClientsideReport): String {
+            val rows = report.perTarget
+                .joinToString(", ") {
+                    "${it.minecraftLine ?: "?"}/${it.loader}=${it.verdict}(boot:${it.bootResult ?: "none"})"
+                }
+                .ifEmpty { "no verdicts" }
+            if (report.skippedLines.isEmpty()) {
+                return rows
+            }
+            return rows + report.skippedLines.joinToString("; ", prefix = " (not ground: ", postfix = ")") {
+                "${it.minecraftLine}: ${it.reason}"
+            }
+        }
     }
 }
 

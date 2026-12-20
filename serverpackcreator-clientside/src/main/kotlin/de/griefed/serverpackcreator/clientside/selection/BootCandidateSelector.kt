@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.clientside.selection
 
 import de.griefed.serverpackcreator.clientside.version.LoaderCompatibility
 import de.griefed.serverpackcreator.clientside.platform.ModFile
+import de.griefed.serverpackcreator.clientside.platform.SkippedLine
 import de.griefed.serverpackcreator.clientside.platform.ReleaseChannel
 import de.griefed.serverpackcreator.clientside.version.VersionConstraint
 import de.griefed.serverpackcreator.clientside.boot.BootVerifier
@@ -156,8 +157,9 @@ object BootCandidateSelector {
      * The targets to grind for a project publishing [files]: one per Minecraft version-line [linePolicy]
      * selects, each under the first loader of [LOADER_PRIORITY] that line has a bootable build for.
      *
-     * A line no loader can boot is dropped rather than reported — there is nothing to run, so a verdict about
-     * it would be a verdict about our own selection. Newest line first, which is [linePolicy]'s ordering.
+     * A line no loader can boot yields no target — there is nothing to run, so a verdict about it would be a verdict
+     * about our own selection; [selectGrindTargets] names it and why. Newest line first, which is [linePolicy]'s
+     * ordering.
      *
      * **Two passes over the priority order, and the second is what keeps a stated loader winning.** An
      * untagged file (CurseForge published no modloader facet before Minecraft 1.13) matches every loader, so
@@ -170,14 +172,57 @@ object BootCandidateSelector {
         files: List<ModFile>,
         linePolicy: MinecraftLinePolicy = MinecraftLinePolicy(),
         loaderVersionAvailable: (loader: String, minecraftVersion: String) -> Boolean
-    ): List<GrindTarget> {
+    ): List<GrindTarget> = selectGrindTargets(files, linePolicy, loaderVersionAvailable).targets
+
+    /** What [selectGrindTargets] chose: the targets, and every selected line it could not boot, with the reason. */
+    data class GrindSelection(
+        /** One target per bootable line, newest line first. */
+        val targets: List<GrindTarget>,
+        /** The lines [MinecraftLinePolicy] selected that no loader could boot, newest first. */
+        val skipped: List<SkippedLine>
+    )
+
+    /** [pickGrindTargets], which also names each line it dropped and why. */
+    fun selectGrindTargets(
+        files: List<ModFile>,
+        linePolicy: MinecraftLinePolicy = MinecraftLinePolicy(),
+        loaderVersionAvailable: (loader: String, minecraftVersion: String) -> Boolean
+    ): GrindSelection {
         val lines = files.flatMap { it.minecraftVersions }.map { minecraftLine(it) }.distinct()
-        return linePolicy.select(lines).mapNotNull { line ->
+        val targets = mutableListOf<GrindTarget>()
+        val skipped = mutableListOf<SkippedLine>()
+        for (line in linePolicy.select(lines)) {
             val within = filesWithin(files, line)
-            targetFor(line, within, untaggedFallback = false, loaderVersionAvailable)
+            val target = targetFor(line, within, untaggedFallback = false, loaderVersionAvailable)
                 ?: targetFor(line, within, untaggedFallback = true, loaderVersionAvailable)
+            if (target != null) {
+                targets.add(target)
+            } else {
+                skipped.add(SkippedLine.of(line, whyNothingBoots(within)))
+            }
         }
+        return GrindSelection(targets, skipped)
     }
+
+    /**
+     * Why no loader could boot any of [files], all of one line: either they name only loaders outside
+     * [LOADER_PRIORITY], or no build of the loaders they were offered to can be installed at their versions. An
+     * untagged file is offered to every loader, as [targetFor]'s second pass does.
+     */
+    private fun whyNothingBoots(files: List<ModFile>): String {
+        val named = files.flatMap { it.loaders }.toSet()
+        val offeredTo = if (files.any { it.loaders.isEmpty() }) LOADER_PRIORITY else LOADER_PRIORITY.filter { it in named }
+        if (offeredTo.isEmpty()) {
+            return "published only for ${joinedWith(named.sorted(), "and")}, which no grind boots"
+        }
+        val versions = files.flatMap { it.minecraftVersions }.distinct()
+            .sortedWith { left, right -> minecraftComparator.compare(right, left) }
+        return "no ${joinedWith(offeredTo, "or")} build can be installed for Minecraft ${joinedWith(versions, "or")}"
+    }
+
+    /** [words] as prose: `a`, `a or b`, `a, b or c`. */
+    private fun joinedWith(words: List<String>, conjunction: String): String =
+        if (words.size < 2) words.joinToString() else "${words.dropLast(1).joinToString(", ")} $conjunction ${words.last()}"
 
     /** The first loader of [LOADER_PRIORITY] with a bootable build of [files] on [line], or `null`. */
     private fun targetFor(
