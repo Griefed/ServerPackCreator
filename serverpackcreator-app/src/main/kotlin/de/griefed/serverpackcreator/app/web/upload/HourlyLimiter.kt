@@ -27,26 +27,26 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * Admits at most [hourlyLimit] uploads per client key in any trailing hour: each upload counts from the moment it is
- * admitted until it is an hour old, and a slot is never handed back.
+ * Admits at most [hourlyLimit] requests per client key in any trailing hour: each counts from the moment it is admitted
+ * until it is an hour old, and a slot is never handed back.
  *
- * Checking the count and recording the admission happen under one lock per key, so two uploads cannot both take the
+ * Checking the count and recording the admission happen under one lock per key, so two requests cannot both take the
  * last slot. The lock is in-process, which is enough for the single instance ServerPackCreator runs as; a second
  * instance sharing the database would need the check made atomic in the database instead.
  */
-class UploadLimiter(
-    /** Whether uploads are limited at all; a disabled limiter admits everything and records nothing. */
+class HourlyLimiter(
+    /** Whether requests are limited at all; a disabled limiter admits everything and records nothing. */
     val enabled: Boolean,
-    /** How many uploads one client key may make in any trailing hour. */
+    /** How many requests one client key may make in any trailing hour. */
     val hourlyLimit: Int,
-    private val store: UploadAdmissionStore,
+    private val store: AdmissionStore,
     private val clock: Clock
 ) {
 
-    /** A fixed set of locks, picked by the key's hash, so memory stays bounded however many addresses upload. */
+    /** A fixed set of locks, picked by the key's hash, so memory stays bounded however many addresses there are. */
     private val locks = Array(LOCK_STRIPES) { ReentrantLock() }
 
-    /** Admits an upload counting against [clientKey], or says how long until one would be. */
+    /** Admits a request counting against [clientKey], or says how long until one would be. */
     fun admit(clientKey: String): Admission {
         if (!enabled) {
             return Admission.Admitted
@@ -83,12 +83,12 @@ class UploadLimiter(
     /** The current instant to the millisecond, the precision MongoDB keeps, so an admission compares as it reads back. */
     private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
-    /** When each of [clientKey]'s uploads that still count at [now] was admitted, oldest first. */
+    /** When each of [clientKey]'s requests that still count at [now] was admitted, oldest first. */
     private fun counted(clientKey: String, now: Instant): List<Instant> =
         store.admittedAfter(clientKey, now.minus(WINDOW)).sorted()
 
     /**
-     * When one more upload becomes possible: while fewer than the limit count, when the oldest stops counting; otherwise
+     * When one more request becomes possible: while fewer than the limit count, when the oldest stops counting; otherwise
      * when enough have stopped to drop below the limit.
      */
     private fun nextRelease(counted: List<Instant>): Instant =
@@ -96,19 +96,19 @@ class UploadLimiter(
 
     /** What [admit] decided. */
     sealed interface Admission {
-        /** The upload was admitted and counts against its client key from now on. */
+        /** The request was admitted and counts against its client key from now on. */
         data object Admitted : Admission
 
-        /** The upload was refused; another is admitted once [retryAfter] has passed. */
+        /** The request was refused; another is admitted once [retryAfter] has passed. */
         data class Rejected(val retryAfter: Duration) : Admission {
             /** [retryAfter] in whole seconds, rounded up, and never less than one. */
             val retryAfterSeconds: Long get() = wholeSecondsRoundedUp(retryAfter)
         }
     }
 
-    /** The window uploads are counted in, and how the locks are spread. */
+    /** The window requests are counted in, and how the locks are spread. */
     companion object {
-        /** How long an admitted upload counts against its client key. */
+        /** How long an admitted request counts against its client key. */
         val WINDOW: Duration = Duration.ofHours(1)
 
         private const val LOCK_STRIPES = 64

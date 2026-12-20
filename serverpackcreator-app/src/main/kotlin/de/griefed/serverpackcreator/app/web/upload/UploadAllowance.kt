@@ -20,7 +20,7 @@
 package de.griefed.serverpackcreator.app.web.upload
 
 /**
- * How many more uploads an address may make right now, as [UploadLimiter] counts them, and whether a ban or the
+ * How many more uploads an address may make right now, as [HourlyLimiter] counts them, and whether a ban or the
  * blacklist stops it altogether. Reading it uses none of them; the upload page asks for it before it enables its upload
  * control.
  */

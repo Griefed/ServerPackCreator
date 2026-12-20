@@ -42,7 +42,7 @@ import java.nio.file.Path
 import kotlin.io.path.writeText
 
 /**
- * How the [UploadLimiter] and the address lists behind [UploadBans] get their settings, asked of a real Spring application
+ * How the [HourlyLimiter] and the address lists behind [UploadBans] get their settings, asked of a real Spring application
  * over the property files the webservice reads: the shipped default limits every address to five uploads an hour and
  * lists no address, and a user's override reaches both.
  */
@@ -56,7 +56,7 @@ class UploadLimitWiringTest {
     @Import(UploadLimitConfiguration::class)
     class LimitOnly {
         @Bean
-        fun uploadAdmissionStore(): UploadAdmissionStore = InMemoryAdmissionStore()
+        fun uploadAdmissionStore(): AdmissionStore = InMemoryAdmissionStore()
 
         @Bean
         fun uploadBanStore(): UploadBanStore = InMemoryBanStore()
@@ -83,7 +83,7 @@ class UploadLimitWiringTest {
         start(locations(userHome)).use { context ->
             assertEquals("true", context.environment.getProperty(WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY))
             assertEquals("5", context.environment.getProperty(WebserviceConfig.UPLOAD_LIMIT_HOURLY_KEY))
-            val limiter = context.getBean(UploadLimiter::class.java)
+            val limiter = context.getBean(HourlyLimiter::class.java)
             assertTrue(limiter.enabled, "the shipped default left uploads unlimited")
             assertEquals(5, limiter.hourlyLimit)
         }
@@ -97,7 +97,7 @@ class UploadLimitWiringTest {
         )
 
         start(locations(userHome)).use { context ->
-            val limiter = context.getBean(UploadLimiter::class.java)
+            val limiter = context.getBean(HourlyLimiter::class.java)
             assertFalse(limiter.enabled, "the override did not switch the limit off")
             assertEquals(12, limiter.hourlyLimit)
         }
@@ -106,7 +106,7 @@ class UploadLimitWiringTest {
     @Test
     fun anInvalidLimitFallsBackToFive() {
         start("--${WebserviceConfig.UPLOAD_LIMIT_HOURLY_KEY}=0", "--${WebserviceConfig.UPLOAD_LIMIT_ENABLED_KEY}=ture").use { context ->
-            val limiter = context.getBean(UploadLimiter::class.java)
+            val limiter = context.getBean(HourlyLimiter::class.java)
             assertTrue(limiter.enabled, "a typo switched the limit off")
             assertEquals(5, limiter.hourlyLimit)
         }

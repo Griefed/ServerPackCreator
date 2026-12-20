@@ -84,11 +84,11 @@ class UploadLimitFilterTest {
         enabled: Boolean = true,
         limit: Int = 1,
         forwardedHeadersHandled: Boolean = true,
-        admissions: UploadAdmissionStore = store,
+        admissions: AdmissionStore = store,
         banning: Boolean = true,
         addresses: AddressLists = AddressLists.NONE
     ) = UploadLimitFilter(
-        UploadLimiter(enabled, limit, admissions, clock),
+        HourlyLimiter(enabled, limit, admissions, clock),
         UploadBans(banning, banStore, clock, addresses),
         forwardedHeadersHandled,
         mapper
