@@ -87,23 +87,15 @@ class FabricMeta(
 
     override fun releaseInstallerUrl() = fabricInstaller.releaseInstallerUrl()
 
-    override fun installerFor(version: String) =
-        if (isInstallerUrlAvailable(version)) {
-            val destination = File(installerDirectory, "$version.jar")
-            if (!destination.isFile) {
-                val url = fabricInstaller.installerUrlMeta[version]!!
-                val downloaded = utilities.webUtilities.downloadFile(destination, url)
-                if (downloaded) {
-                    Optional.of(destination)
-                } else {
-                    Optional.empty()
-                }
-            } else {
-                Optional.of(destination)
-            }
+    override fun installerFor(version: String): Optional<File> {
+        val url = fabricInstaller.installerUrlMeta[version] ?: return Optional.empty()
+        val destination = File(installerDirectory, "$version.jar")
+        return if (destination.isFile || utilities.webUtilities.downloadFile(destination, url)) {
+            Optional.of(destination)
         } else {
             Optional.empty()
         }
+    }
 
     /**
      * Download the improved Fabric launcher and store it in the launcher-cache directory.

@@ -52,7 +52,11 @@ internal class QuiltInstaller(
     @Volatile
     var installers: List<String> = emptyList()
         private set
-    val installerUrlMeta = HashMap<String, URL>(100)
+
+    /** Each listed installer version's download URL, published as a snapshot like [installers]. */
+    @Volatile
+    var installerUrlMeta: Map<String, URL> = emptyMap()
+        private set
     var latestInstaller: String? = null
         private set
     var releaseInstaller: String? = null
@@ -104,18 +108,20 @@ internal class QuiltInstaller(
             val item = children.item(0)
             nextInstallers.add(item.nodeValue)
         }
-        installerUrlMeta.clear()
-        for (version in installers) {
+        val nextUrls = HashMap<String, URL>(nextInstallers.size)
+        for (version in nextInstallers) {
             try {
-                installerUrlMeta[version] = installerUrl(version)
+                nextUrls[version] = installerUrl(version)
             } catch (ignored: MalformedURLException) {
                 // A version whose installer URL can't be parsed is omitted from the URL map.
             }
         }
-            // Published in one assignment each, as unmodifiable views: a `List`-typed field still
-        // holds an ArrayList at runtime, so a caller could otherwise cast and mutate our state.
+        // Published in one assignment each, as unmodifiable views: a `List`-typed field still holds an ArrayList at
+        // runtime, so a caller could otherwise cast and mutate our state. The URLs go first, so every installer a
+        // reader finds listed already has its URL.
+        installerUrlMeta = Collections.unmodifiableMap(nextUrls)
         installers = Collections.unmodifiableList(nextInstallers)
-}
+    }
 
     /**
      * Acquire the URL for the given Quilt version.
