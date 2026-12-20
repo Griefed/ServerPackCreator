@@ -1295,6 +1295,38 @@ The limit keeps one record per accepted request in the `generationAdmission` col
 lifetime as an upload's record in `uploadAdmission`, and it too survives a restart and a reset. To lift someone's limit
 early, delete their records there, matching on `clientKey`.
 
+## Limiting Reads
+
+ServerPackCreator limits uploads and generations itself, but not reads: the lists, the downloads and the statistics
+answer every request at any rate. Each list request answers at most 100 rows through an index, so one request stays
+cheap, but a client asking many times a second is still served. To bound that, limit `GET` requests in your reverse
+proxy. With nginx, one bucket per client address, and writes left to ServerPackCreator's own limits:
+
+```nginx
+# In the http block. Only GET and HEAD get a key; nginx does not count a request whose key is empty.
+map $request_method $spc_read_key {
+    GET     $binary_remote_addr;
+    HEAD    $binary_remote_addr;
+    default "";
+}
+# 10 MB holds about 160,000 addresses.
+limit_req_zone $spc_read_key zone=spc_reads:10m rate=10r/s;
+
+server {
+    location / {
+        proxy_pass http://localhost:8080;
+        proxy_set_header X-Forwarded-For $remote_addr;
+
+        # A page load fetches a few dozen files at once, and a download manager asks for several ranges.
+        limit_req zone=spc_reads burst=40 nodelay;
+        limit_req_status 429;
+    }
+}
+```
+
+The rate and the burst are examples: choose them from your own traffic. See nginx's
+[`limit_req`](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) documentation.
+
 ## Scanning Uploads
 
 ServerPackCreator can have [ClamAV](https://www.clamav.net) scan every uploaded modpack before it stores anything of
