@@ -1,7 +1,7 @@
 # The JDK here must be the Gradle toolchain's major (gradle/libs.versions.toml `java`): the launcher JVM serves as
 # the toolchain only when the majors match, and otherwise Gradle downloads one from foojay on every uncached build.
 # auto-download=false below turns that drift into a build failure instead.
-FROM eclipse-temurin:25-jdk-jammy@sha256:43d6f1775a0660b561c1c42edfdf8538a89672a040961acb3730c3ccc53c53de AS builder
+FROM eclipse-temurin:25-jdk-jammy@sha256:511b1bc3d37a73f53a66a5bb38f15ec4564214eb4db3ecc3dad364352e7429e5 AS builder
 
 ARG VERSION=dev
 
