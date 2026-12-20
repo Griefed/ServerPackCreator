@@ -984,6 +984,7 @@ components:
           - THREAT
           - NOT_SCANNABLE
           - SCANNER_UNAVAILABLE
+          - CROSS_SITE
         retryAfterSeconds:
           type:
           - integer
