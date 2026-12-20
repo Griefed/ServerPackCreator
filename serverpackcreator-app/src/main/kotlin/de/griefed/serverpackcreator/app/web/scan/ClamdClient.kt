@@ -35,18 +35,21 @@ import java.util.concurrent.TimeUnit
 
 /**
  * clamd's `INSTREAM` command over TCP: `zINSTREAM\0`, the stream in chunks each prefixed by its length as four
- * big-endian bytes, a zero length, then a NUL-terminated reply. The whole exchange is bounded by [timeout]: the socket is
- * closed when it runs out, which also ends a write clamd stopped reading.
+ * big-endian bytes, a zero length, then a NUL-terminated reply, and its `STATS` command. A scan is bounded by [timeout]
+ * and a `STATS` report by [statsTimeout]: the socket is closed when it runs out, which also ends a write clamd stopped
+ * reading.
  */
 class ClamdClient(
     private val host: String,
     private val port: Int,
-    private val timeout: Duration
+    private val timeout: Duration,
+    /** The longest a `STATS` exchange may take, never longer than [timeout]. */
+    private val statsTimeout: Duration = STATS_TIMEOUT
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
 
     /** clamd's reply to [input], for example `stream: OK`. */
-    fun scan(input: InputStream): ClamdReply = exchange("zINSTREAM") { socket, output ->
+    fun scan(input: InputStream): ClamdReply = exchange(timeout, "zINSTREAM") { socket, output ->
         val buffer = ByteArray(CHUNK_BYTES)
         var interrupted: IOException? = null
         while (true) {
@@ -82,22 +85,28 @@ class ClamdClient(
         reply ?: throw (interrupted ?: IOException("clamd closed the connection without a reply"))
     }
 
-    /** Opens a connection, sends [command] and hands both to [conversation], closing the socket once [timeout] runs out. */
-    private fun <T> exchange(command: String, conversation: (Socket, DataOutputStream) -> T): T {
+    /** clamd's `STATS` report, which names its thread pool's maximum on its `THREADS:` line. */
+    fun stats(): ClamdReply = exchange(minOf(timeout, statsTimeout), "zSTATS") { socket, output ->
+        output.flush()
+        readReply(socket) ?: throw IOException("clamd closed the connection without a reply")
+    }
+
+    /** Opens a connection, sends [command] and hands both to [conversation], closing the socket once [limit] runs out. */
+    private fun <T> exchange(limit: Duration, command: String, conversation: (Socket, DataOutputStream) -> T): T {
         val socket = Socket()
-        val deadline = DEADLINES.schedule({ socket.close() }, timeout.toMillis(), TimeUnit.MILLISECONDS)
+        val deadline = DEADLINES.schedule({ socket.close() }, limit.toMillis(), TimeUnit.MILLISECONDS)
         try {
-            socket.soTimeout = timeout.toMillis().coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+            socket.soTimeout = limit.toMillis().coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
             socket.connect(
                 InetSocketAddress(host, port),
-                timeout.toMillis().coerceIn(1, CONNECT_TIMEOUT.toMillis()).toInt()
+                limit.toMillis().coerceIn(1, CONNECT_TIMEOUT.toMillis()).toInt()
             )
             val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), CHUNK_BYTES + Int.SIZE_BYTES))
             output.write("$command\u0000".toByteArray(Charsets.US_ASCII))
             return conversation(socket, output)
         } catch (ex: IOException) {
             if (deadline.isDone) {
-                throw SocketTimeoutException("clamd did not finish within $timeout").apply { initCause(ex) }
+                throw SocketTimeoutException("clamd did not finish within $limit").apply { initCause(ex) }
             }
             throw ex
         } finally {
@@ -121,7 +130,7 @@ class ClamdClient(
                     return null
                 }
                 log.warn(
-                    "clamd at $host:$port ended its INSTREAM reply after ${reply.size()} bytes without the NUL that " +
+                    "clamd at $host:$port ended its reply after ${reply.size()} bytes without the NUL that " +
                             "terminates it. Those bytes are read as the reply, so the scan's outcome follows from them as " +
                             "from any other reply."
                 )
@@ -147,6 +156,15 @@ class ClamdClient(
 
         /** The longest a connection may take to open, whatever the scan's own timeout. */
         private val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(10)
+
+        /** How long a `STATS` exchange may take by default: it is asked once, on the path that answers an upload. */
+        val STATS_TIMEOUT: Duration = Duration.ofSeconds(10)
+
+        /** The maximum on a `STATS` report's `THREADS:` line. */
+        private val MAX_THREADS = Regex("""THREADS:[^\n]*\bmax (\d+)""")
+
+        /** clamd's `MaxThreads` as its `STATS` report [stats] names it; `null` when the report names none. */
+        fun maxThreadsIn(stats: String): Int? = MAX_THREADS.find(stats)?.groupValues?.get(1)?.toIntOrNull()
 
         /** Closes the sockets of exchanges that ran out of time; cancelled deadlines leave its queue at once. */
         private val DEADLINES = ScheduledThreadPoolExecutor(1) { task ->

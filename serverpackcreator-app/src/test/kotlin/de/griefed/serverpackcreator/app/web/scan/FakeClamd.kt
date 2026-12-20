@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
- * A clamd on a loopback port, speaking as much of its protocol as [ClamdClient] uses: `zINSTREAM`. What it
+ * A clamd on a loopback port, speaking as much of its protocol as [ClamdClient] uses: `zINSTREAM` and `zSTATS`. What it
  * does with an `INSTREAM` is scripted through [behaviour]; what it received is recorded, the stream's bytes counted and
  * discarded so a large stream costs no memory here either.
  */
@@ -71,6 +71,14 @@ internal class FakeClamd : AutoCloseable {
     /** What the next `INSTREAM` gets. */
     @Volatile
     var behaviour: Behaviour = Behaviour.Reply("stream: OK")
+
+    /** What `zSTATS` gets; `null` answers it as an unknown command. */
+    @Volatile
+    var stats: String? = null
+
+    /** Whether `zSTATS` is read and never answered, keeping the connection open until the fake is closed. */
+    @Volatile
+    var statsHang = false
 
     /** Every command received, without its NUL. */
     val commands: MutableList<String> = CopyOnWriteArrayList()
@@ -112,6 +120,9 @@ internal class FakeClamd : AutoCloseable {
         commands += command
         when (command) {
             "zINSTREAM" -> instream(input, output)
+            "zSTATS" ->
+                if (statsHang) closed.await()
+                else output.answer(stats ?: "UNKNOWN COMMAND")
             else -> output.answer("UNKNOWN COMMAND")
         }
     }

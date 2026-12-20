@@ -36,8 +36,9 @@
   conservative bound.
 - **Memory.** clamd held 1015 MiB with its signatures loaded (2026-12-06); what each concurrent scan adds is unmeasured.
   `ConcurrentDatabaseReload no` halves a reload's memory, at the price of blocking new scans while it runs.
-- **clamd's own limits.** `MaxThreads 10` caps concurrent scans, and `max-concurrent-scans` must not exceed it. Nothing
-  checks that, although clamd's `STATS` reports its `max`. `MaxQueue` is left at clamd's default and cannot bind while
+- **clamd's own limits.** `MaxThreads 10` caps concurrent scans, and `max-concurrent-scans` must not exceed it.
+  `UploadScanner.checkCapacity` asks clamd's `STATS` for that `max` once, after the first scan clamd answered, and warns
+  when `max-concurrent-scans` is higher. `MaxQueue` is left at clamd's default and cannot bind while
   the webservice opens at most `max-concurrent-scans` connections. The `clamd.conf` man page sets a file-descriptor rule,
   `MaxThreads × MaxRecursion + MaxQueue − MaxThreads + 6 < RLIMIT_NOFILE`, so raising `MaxThreads` far means checking
   `ulimit -n` inside the container.

@@ -1416,7 +1416,8 @@ an upload meets:
 - **`MaxScanTime` is ten minutes**, and a scan that runs out of it is refused as not scannable.
 - **`AlertExceedsMax` and `AlertEncrypted` are on**, so an upload that cannot be scanned in full, or is encrypted, is
   reported and refused rather than half-scanned.
-- **`MaxThreads` is 10**; `max-concurrent-scans` must not exceed it.
+- **`MaxThreads` is 10**; `max-concurrent-scans` must not exceed it. After the first scan clamd answers, ServerPackCreator
+  asks clamd's `STATS` for its `MaxThreads` once and logs a warning when `max-concurrent-scans` is higher.
 
 When you run your own clamd instead, it has to listen on TCP, and the same limits apply: clamd's defaults
 (`StreamMaxLength` and `MaxFileSize` of 100M, `MaxFiles` of 10,000, `MaxScanTime` of two minutes) refuse most

@@ -19,16 +19,21 @@
  */
 package de.griefed.serverpackcreator.app.web.scan
 
+import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.core.io.InputStreamSource
 import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Scans one upload, read from the request's part or from the file it waits in. */
 fun interface FileScanner {
     /** What scanning [upload] found. */
     fun scan(upload: InputStreamSource): ScanOutcome
+
+    /** Checks, once, that clamd can take as many scans at once as this scanner runs; the default checks nothing. */
+    fun checkCapacity() {}
 }
 
 /**
@@ -40,9 +45,12 @@ class UploadScanner(
     val enabled: Boolean,
     private val client: ClamdClient,
     private val maxConcurrent: Int,
-    private val slotWait: Duration
+    private val slotWait: Duration,
+    /** Where a capacity warning goes; the scanner's log unless a test listens. */
+    private val warn: (String) -> Unit = { message -> log.warn(message) }
 ) : FileScanner {
     private val slots = Semaphore(maxConcurrent, true)
+    private val capacityChecked = AtomicBoolean(false)
 
     override fun scan(upload: InputStreamSource): ScanOutcome {
         if (!enabled) {
@@ -64,5 +72,32 @@ class UploadScanner(
         } finally {
             slots.release()
         }
+    }
+
+    /**
+     * Asks clamd's `STATS` once, the first time it is called, and warns when this scanner runs more scans at once than
+     * clamd has threads. A clamd that cannot be asked, or names no maximum, is left unchecked.
+     */
+    override fun checkCapacity() {
+        if (!enabled || !capacityChecked.compareAndSet(false, true)) {
+            return
+        }
+        val maxThreads = try {
+            ClamdClient.maxThreadsIn(client.stats().text)
+        } catch (_: IOException) {
+            null
+        } ?: return
+        if (maxConcurrent > maxThreads) {
+            warn(
+                "max-concurrent-scans is $maxConcurrent, but clamd runs at most $maxThreads scans at once (its " +
+                    "MaxThreads). The scans beyond that wait inside clamd, and their waiting counts toward each " +
+                    "scan's timeout. Set max-concurrent-scans to at most $maxThreads, or raise clamd's MaxThreads."
+            )
+        }
+    }
+
+    /** The scanner's logger. */
+    companion object {
+        private val log by lazy { cachedLoggerOf(UploadScanner::class.java) }
     }
 }

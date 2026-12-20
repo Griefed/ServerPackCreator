@@ -306,6 +306,10 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   it is logged escaped (control and non-ASCII characters as `\r`, `\n`, `\t`, `\uXXXX`), cut at 256 characters and
   followed by its length in bytes, so it can neither forge a log line nor drive a terminal. A signature, a heuristic's
   name and the size limit's words are escaped and cut the same way, since they reach the log too.
+- **The first upload clamd answers waits for one `STATS` exchange** (`UploadScanner.checkCapacity`, which warns when
+  `max-concurrent-scans` exceeds clamd's `MaxThreads`). That exchange has its own deadline, `ClamdClient.STATS_TIMEOUT`,
+  never the scan's: a clamd whose threads are all busy may queue it, and the scan's `timeout-seconds` would hold that
+  upload's answer for up to fifteen minutes.
 - **LANDMINE — JUnit's `@Timeout` interrupts by default, and a blocked socket write ignores interrupts.** The client's
   two timeout tests carry `threadMode = SEPARATE_THREAD`; without it, a broken deadline hangs the run instead of failing.
 - **`AddressBanFilter` refuses every `/api/` request from a blacklisted or banned address (Griefed's call,
