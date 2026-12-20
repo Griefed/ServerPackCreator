@@ -9,8 +9,9 @@ RUN mkdir -p /tmp/serverpackcreator/java
 WORKDIR /tmp/serverpackcreator
 COPY / /tmp/serverpackcreator
 
+# libatomic1: the Node.js the frontend build downloads links it on arm64, and this image does not ship it.
 RUN \
-  apt-get update && apt-get install dos2unix -y && \
+  apt-get update && apt-get install dos2unix libatomic1 -y && \
   dos2unix gradlew && chmod +x gradlew && \
   sh gradlew -Pversion="$VERSION" -Porg.gradle.java.installations.auto-download=false \
     build --info --full-stacktrace \
