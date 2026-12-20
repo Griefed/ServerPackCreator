@@ -1438,9 +1438,11 @@ with any scan still running, and empties the quarantine, so such an upload has t
 
 **The default of 10 scans at once has not been measured on a production host, and it can be too many for yours.** A
 scan keeps one processor core busy, and `MaxScanTime` counts wall-clock time, so scans beyond the cores clamd may use
-slow each other down. On one core, two scans at once each took twice as long as one alone. Two modpacks like the one
-above would then each pass the ten minutes and be refused as not scannable, although clean. On a host with few cores,
-set `max-concurrent-scans` to about the number of cores the clamav container may use. `claude-docs/SCAN-CAPACITY.md`, in
+slow each other down. On one core, with the full signature database, a scan read about 0.6 MiB per second, and two
+scans at once each took twice as long as one alone: two 205 MiB packs scanned together both passed the ten minutes and
+were refused as not scannable, although clean, and a 464 MiB pack passed them even alone. On a host with few cores, set
+`max-concurrent-scans` to about the number of cores the clamav container may use, and expect a pack above roughly
+`600 s × 0.6 MiB/s × cores per scan` to be refused. `claude-docs/SCAN-CAPACITY.md`, in
 ServerPackCreator's repository, describes how to measure a host and choose the value from it.
 
 **Behind a reverse proxy, the proxy has to accept large uploads, and wait while ServerPackCreator takes one in.** nginx

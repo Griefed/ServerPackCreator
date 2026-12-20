@@ -1,0 +1,7 @@
+fixture,bytes,level,scans,p50_s,p95_s,max_s,mib_per_s,outcomes
+small-real-jars.zip,10027722,1,2,19.1,19.6,19.6,0.49,Clean=2
+small-real-jars.zip,10027722,2,4,37.9,38.0,38.0,0.50,Clean=4
+standin-real-jars.zip,214558555,1,2,334.8,353.6,353.6,0.59,Clean=2
+standin-real-jars.zip,214558555,2,2,602.2,602.2,602.2,0.00,NotScannable=2
+pack-real-jars-500.zip,486984170,1,1,602.8,602.8,602.8,0.00,NotScannable=1
+over-2000MiB.bin,2202009600,1,1,11.8,11.8,11.8,0.00,NotScannable=1

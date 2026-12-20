@@ -1,0 +1,13 @@
+fixture,level,seconds,outcome,detail
+small-real-jars.zip,1,19.6,Clean,""
+small-real-jars.zip,1,19.1,Clean,""
+small-real-jars.zip,2,38.0,Clean,""
+small-real-jars.zip,2,38.0,Clean,""
+small-real-jars.zip,2,37.9,Clean,""
+small-real-jars.zip,2,37.9,Clean,""
+standin-real-jars.zip,1,334.8,Clean,""
+standin-real-jars.zip,1,353.6,Clean,""
+standin-real-jars.zip,2,602.2,NotScannable,"Heuristics.Limits.Exceeded.MaxScanTime"
+standin-real-jars.zip,2,602.2,NotScannable,"Heuristics.Limits.Exceeded.MaxScanTime"
+pack-real-jars-500.zip,1,602.8,NotScannable,"Heuristics.Limits.Exceeded.MaxScanTime"
+over-2000MiB.bin,1,11.8,NotScannable,"INSTREAM size limit exceeded. ERROR"
