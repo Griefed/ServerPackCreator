@@ -21,7 +21,7 @@ one when none is installed.
 
 **[BUILD.md](https://github.com/Griefed/ServerPackCreator/blob/main/BUILD.md) is the map of the build**: the module layout, where dependency versions and
 repositories are declared, why `<module>/tests` exists, and the handful of things that surprise
-newcomers. Read it before changing anything under `buildSrc/` or a `build.gradle.kts`.
+newcomers. Read it before changing anything under `build-logic/` or a `build.gradle.kts`.
 
 ## Contributing via GitHub Forks
 

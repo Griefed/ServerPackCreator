@@ -9,11 +9,11 @@ import org.gradle.kotlin.dsl.getByType
  *
  * Exists because the three convention plugins that need it — the toolchain, the Kotlin `jvmTarget` and
  * Dokka's `jdkVersion` — cannot use the type-safe `libs` accessor. A precompiled script plugin that
- * references `libs` fails `:buildSrc:compilePluginsBlocks` with `Unresolved reference: libs`, so each of
+ * references `libs` fails `:build-logic:compilePluginsBlocks` with `Unresolved reference: libs`, so each of
  * them has to go through [VersionCatalogsExtension] instead. Three copies of that lookup is three places
  * for it to drift, which is the whole failure this centralisation exists to remove.
  *
- * The real build scripts — the root one and `buildSrc`'s own — use `libs.versions.java` directly and do
+ * The real build scripts — the root one and `build-logic`'s own — use `libs.versions.java` directly and do
  * not need this.
  */
 object JavaVersion {

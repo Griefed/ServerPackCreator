@@ -162,7 +162,7 @@ class LicenseAgreementRenderer(private val fileName: String = "LICENSE-AGREEMENT
     /**
      * [connection]'s body, read with both timeouts set, because the JDK defaults to waiting for ever.
      *
-     * This is `buildSrc`, a separate build that cannot reach `-api`'s `URL.timedConnection` - which is the
+     * This is `build-logic`, a separate build that cannot reach `-api`'s `URL.timedConnection` - which is the
      * same reason that function exists. Without the bounds a licence host that accepts the connection and
      * then says nothing stalls `generateLicenseReport`, and with it the whole build, silently.
      *

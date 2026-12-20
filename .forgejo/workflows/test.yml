@@ -85,17 +85,10 @@ jobs:
           docker pull alpine:latest
           docker pull mcr.microsoft.com/powershell:latest
 
-      # THE BUILD LOGIC'S OWN TESTS, and `help` is genuinely the way to reach them. Gradle 8.0 made
-      # buildSrc an included build and stopped running its lifecycle tasks from the main build -- a
-      # maintainer confirms that is intended -- and neither `:buildSrc:check` nor
-      # `gradle.includedBuild("buildSrc")` resolves from the root, while `-p buildSrc` fails outright
-      # because `buildSrc/settings.gradle.kts` declares the foojay resolver with no version and only
-      # the root build puts it on the classpath. What IS always built is buildSrc's jar, which
-      # `buildSrc/build.gradle.kts` finalizes with `test`, so any root invocation runs them. This one
-      # is here rather than left to the build below so a broken convention plugin fails in seconds
-      # instead of after the frontend.
+      # THE BUILD LOGIC'S OWN TESTS. build-logic is an included build, and the build below reaches them through the root
+      # `check`; running them here first means a broken convention plugin fails in seconds instead of after the frontend.
       - name: Verify the build logic
-        run: ./gradlew help
+        run: ./gradlew :build-logic:check
 
       # Seconds, and before the long build, for the same reason as the step above. The checks share one
       # step because they share the pyyaml install; each runs whatever the one before it concluded, and the
@@ -189,7 +182,7 @@ jobs:
         with:
           name: test-results
           path: |
-            buildSrc/build/test-results/test/TEST-*.xml
+            build-logic/build/test-results/test/TEST-*.xml
             serverpackcreator-api/build/test-results/test/TEST-*.xml
             serverpackcreator-app/build/test-results/test/TEST-*.xml
             serverpackcreator-clientside/build/test-results/test/TEST-*.xml
@@ -213,7 +206,7 @@ jobs:
           name: build-artifacts
           path: |
             build
-            buildSrc/build
+            build-logic/build
             serverpackcreator-api/build
             serverpackcreator-app/build
             serverpackcreator-web-frontend/dist

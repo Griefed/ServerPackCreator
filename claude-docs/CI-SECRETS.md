@@ -29,7 +29,7 @@ cannot push past branch protection — so the symptom is a permissions error a l
 **The env-var names inside a step are unrestricted**, which is why `release-build.yml` maps
 `FORGEJO_ACTOR: ${{ secrets.FJ_ACTOR }}`. That mismatch is deliberate:
 `serverpackcreator.publishing-conventions` reads `FORGEJO_ACTOR`/`FORGEJO_TOKEN` with `System.getenv`,
-and renaming the secrets must not force a buildSrc change. Do not "tidy" the two halves into
+and renaming the secrets must not force a build-logic change. Do not "tidy" the two halves into
 agreement.
 
 Nothing in `.forgejo/workflows` uses the automatic job token.
