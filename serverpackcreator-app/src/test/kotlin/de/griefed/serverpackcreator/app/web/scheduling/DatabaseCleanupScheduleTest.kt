@@ -207,7 +207,7 @@ class DatabaseCleanupScheduleTest {
 
         sweep(schedule)
 
-        verify(exactly = 1) { modpackService.removeServerPack(owner, gone) }
+        verify(exactly = 1) { modpackService.removeServerPack("packId", gone) }
         verify(exactly = 1) { serverPackRepository.delete(gone) }
     }
 }

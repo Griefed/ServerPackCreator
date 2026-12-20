@@ -168,10 +168,10 @@ class ModPackService @Autowired constructor(
             .matchedCount > 0
     }
 
-    /** Take [serverPack] off [modpack]'s server packs, field by field as [recordProgress] writes. */
-    fun removeServerPack(modpack: ModPack, serverPack: ServerPack) {
+    /** Take [serverPack] off the server packs of the modpack [modpackId] names, field by field as [recordProgress] writes. */
+    fun removeServerPack(modpackId: String, serverPack: ServerPack) {
         mongoOperations.updateFirst(
-            Query.query(Criteria.where("id").`is`(modpack.id)),
+            Query.query(Criteria.where("id").`is`(modpackId)),
             Update().pull("serverPacks", serverPack),
             ModPack::class.java
         )
