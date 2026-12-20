@@ -35,19 +35,6 @@ import org.springframework.data.mongodb.core.aggregation.AggregationResults
 import org.springframework.data.mongodb.core.aggregation.TypedAggregation
 
 /**
- * Tests for [AmountStatsService], which serves the public `/api/v2/stats` endpoint.
- *
- * The tallies are what the endpoint is for; the **cost** of producing them is what these pin. Every
- * `findAll()` here drags a whole collection into memory along with its eagerly-resolved `@DBRef`
- * graph — a `ServerPack` pulls its `RunConfiguration`, which pulls that config's start-arguments,
- * clientside mods (~550 on the default list) and whitelist. Doing it four times to answer one request
- * is four times that traffic, three of them only to learn a number the database can count itself.
- *
- * Repository call-shape is deliberately part of the contract here, unlike in `RunConfigurationServiceTest`
- * where lookup counts were left unpinned as an implementation detail: for this service the shape *is*
- * the defect being fixed.
- */
-/**
  * Tests for [AmountStatsService], serving the public `/api/v2/stats/packs` endpoint: the totals come from `count()`, the
  * tallies from one aggregation, and no repository loads a collection. AmountStatsIT holds the tallies to a real MongoDB.
  */
