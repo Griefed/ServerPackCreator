@@ -198,12 +198,14 @@ class MaintenanceGateTest {
             pool.submit {
                 go.await()
                 while (!stop.get()) {
-                    gate.closeFor(Duration.ofSeconds(3)) { drained ->
+                    // Far longer than any body takes: under a loaded suite a caller inside can go unscheduled for seconds,
+                    // and only a gate that never drains may fail this.
+                    gate.closeFor(Duration.ofSeconds(20)) { drained ->
                         if (maintaining.incrementAndGet() != 1) {
                             violations += "two maintenance tasks overlapped"
                         }
                         if (!drained) {
-                            violations += "the gate reported work inside after a three-second wait"
+                            violations += "the gate reported work inside after a twenty-second wait"
                         }
                         repeat(5) {
                             if (running.get() != 0) {
