@@ -61,8 +61,11 @@ import java.util.*
  * @author Griefed
  */
 @Suppress("unused")
-class MigrationManager(
-    private val apiProperties: ApiProperties, private val tomlParser: TomlParser
+class MigrationManager internal constructor(
+    private val apiProperties: ApiProperties,
+    private val tomlParser: TomlParser,
+    /** 10.0.0's rolling step; a parameter only so a test can make it fail. */
+    private val logRolling: (String) -> LogRollingMigration.Outcome = LogRollingMigration::migrate
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
     private val migrationMethods = MigrationMethods()
@@ -457,8 +460,10 @@ class MigrationManager(
         }
 
         /**
-         * Gives a home `log4j2.xml` written before `PluginsLogger` existed an entry for it, writing where its
-         * `AddonsLogger` writes: plugins log through `PluginsLogger`, and a home keeps the file it was first given.
+         * Brings a home `log4j2.xml` up to 10.0.0's, which a home never gets otherwise, since it keeps the file it was
+         * first given. It gains an entry for `PluginsLogger` where it has none, writing where its `AddonsLogger` writes,
+         * and ServerPackCreator's appenders move to rolling by size and age where their rolling is one a release shipped
+         * ([LogRollingMigration]). The file is written once, and every change and every appender left alone is reported.
          */
         private fun OneZeroPointZeroPointZero() {
             val log4j2Xml = File(apiProperties.homeDirectory, "log4j2.xml")
@@ -466,16 +471,72 @@ class MigrationManager(
                 if (!log4j2Xml.isFile) {
                     return
                 }
-                val migrated = withPluginsLogger(log4j2Xml.readText(Charsets.UTF_8)) ?: return
-                log4j2Xml.writeText(migrated, Charsets.UTF_8)
-                val change = Translations.migrationmanager_migration_tenpointzeropointzero_pluginslogger(
-                    log4j2Xml.absolutePath
-                )
-                migrationMessages.add(MigrationMessage(previous, current, mutableListOf(change)))
+                val original = log4j2Xml.readText(Charsets.UTF_8)
+                val changes = mutableListOf<String>()
+                var migrated = original
+                withPluginsLogger(migrated)?.let { withLogger ->
+                    migrated = withLogger
+                    changes.add(
+                        Translations.migrationmanager_migration_tenpointzeropointzero_pluginslogger(log4j2Xml.absolutePath)
+                    )
+                }
+                val rolling = rollingOrNull(log4j2Xml, migrated)
+                if (rolling == null) {
+                    changes.add(Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_failed(log4j2Xml.absolutePath))
+                } else {
+                    rolling.migrated?.let { withRolling -> migrated = withRolling }
+                    changes.addAll(rollingChanges(log4j2Xml, rolling))
+                }
+                if (migrated != original) {
+                    log4j2Xml.writeText(migrated, Charsets.UTF_8)
+                }
+                if (changes.isNotEmpty()) {
+                    migrationMessages.add(MigrationMessage(previous, current, changes))
+                }
             } catch (ex: IOException) {
                 log.error("Could not read or write $log4j2Xml.", ex)
             }
         }
+    }
+
+    /**
+     * [log4j2Xml]'s rolling moved by [logRolling], or `null` when that failed. A failure is logged and leaves the file's
+     * other 10.0.0 change standing; a stack overflow counts, since the step reads the file with regular expressions.
+     */
+    private fun rollingOrNull(file: File, log4j2Xml: String): LogRollingMigration.Outcome? = try {
+        logRolling(log4j2Xml)
+    } catch (ex: RuntimeException) {
+        log.error("Could not move the log rolling of $file. It was left as it is.", ex)
+        null
+    } catch (ex: StackOverflowError) {
+        log.error("Could not move the log rolling of $file. It was left as it is.", ex)
+        null
+    }
+
+    /** What moving [file]'s log rolling did, as reported to the user, and logged for a run without a window. */
+    private fun rollingChanges(file: File, outcome: LogRollingMigration.Outcome): List<String> {
+        val changes = mutableListOf<String>()
+        if (!outcome.readable) {
+            log.warn("$file is no well-formed XML, so its log rolling was left as it is.")
+            changes.add(Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_unreadable(file.absolutePath))
+        }
+        if (outcome.moved.isNotEmpty()) {
+            log.info("$file: ${outcome.moved} now roll over at 50 MB as well, and delete their archives older than 30 days.")
+            changes.add(
+                Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_moved(
+                    file.absolutePath, outcome.moved.joinToString(", ")
+                )
+            )
+        }
+        if (outcome.customised.isNotEmpty()) {
+            log.warn("$file: the log rolling of ${outcome.customised} matches no shipped configuration and was left as it is.")
+            changes.add(
+                Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_customised(
+                    file.absolutePath, outcome.customised.joinToString(", ")
+                )
+            )
+        }
+        return changes
     }
 
     /** The properties file as it is stored on disk, empty when there is none or it cannot be read. */

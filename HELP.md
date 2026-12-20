@@ -1592,10 +1592,18 @@ such as `serverpackcreator.12-14-2026-10-30-1.log`. Each rollover deletes that l
 It touches nothing else in `logs/archive`, so copy an archive elsewhere to keep it longer.
 
 This is the `log4j2.xml` ServerPackCreator ships. It writes that file into its home directory when none is there, and at
-every start of a development or pre-release build. An installation of an earlier release keeps the file it has, and
-with it the earlier behaviour: a log rolls over only at a start, and no archive is ever deleted. To switch, delete
-`log4j2.xml` from the home directory and start ServerPackCreator. The new file's first rollover then also deletes the
-archives already in `logs/archive` that are older than 30 days.
+every start of a development or pre-release build. An installation of an earlier release keeps the file it has, and the
+upgrade to 10.0.0 edits that file in place. Only the rolling of ServerPackCreator's two appenders, `ApplicationLogger`
+and `PluginsLogger`, changes, and only where it is still one a release shipped:
+- 6.0.0 to 7.2.7 rolled at 10 MB and kept five numbered archives, such as `serverpackcreator.log.1`;
+- 7.2.8 to 9.x rolled only at a start, into date-named archives it never deleted.
+
+Everything else in the file stays as it is. The first rollover afterwards deletes date-named archives older than 30
+days, those 7.2.8 to 9.x left included. Numbered archives are not deleted.
+
+An appender whose rolling was changed by hand is left as it is, and so is a file that is no well-formed XML, or one whose
+rolling the upgrade could not move. The upgrade says so, in the GUI's migration messages and in `serverpackcreator.log`. To take the shipped configuration instead,
+delete `log4j2.xml` from the home directory and start ServerPackCreator.
 
 ## Tips
 
