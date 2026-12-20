@@ -26,8 +26,8 @@
           <entry location=".idea" />
           <entry location=".kotlin" />
           <entry location="build" />
-          <entry location="buildSrc/.gradle" />
-          <entry location="buildSrc/build" />
+          <entry location="build-logic/.gradle" />
+          <entry location="build-logic/build" />
           <entry location="licenses" />
           <entry location="media" />
           <entry location="serverpackcreator-api/build" />

@@ -8,14 +8,16 @@ import java.time.LocalDate
 
 plugins {
     idea
-    kotlin("jvm")
+    // Puts build-logic's helper classes (BuildVersion and friends) on this script's classpath.
+    id("serverpackcreator.java-conventions") apply false
+    alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.nexusPublish)
-    id("com.github.jk1.dependency-license-report")
+    alias(libs.plugins.licenseReport)
     alias(libs.plugins.install4j)
 }
 
 // A real build script, so the type-safe accessor works here; the precompiled script plugins in
-// buildSrc have to read the same entry the long way round. One value either way.
+// build-logic have to read the same entry the long way round. One value either way.
 val javaLanguageLevel = IdeaLanguageLevel(libs.versions.java.get())
 
 // The root project applies no convention plugin, so it needs the same guard `java-conventions` gives
@@ -255,4 +257,9 @@ tasks.register<Install4jTask>("media") {
         "projectVersion" to version.toString(),
         "projectYear" to LocalDate.now().year.toString()
     ))
+}
+
+// build-logic is its own build, so nothing reaches its `check` unless asked; this makes `./gradlew build` run its tests.
+tasks.check {
+    dependsOn(gradle.includedBuild("build-logic").task(":check"))
 }

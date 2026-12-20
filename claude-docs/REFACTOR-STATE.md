@@ -16,7 +16,7 @@ The GUI `GlobalScope.launch` anti-pattern (app) is **resolved** — all 26 sites
 `gui.utilities.ComponentCoroutineScope` (lifecycle-cancelled), GUI-verified. The frontend's
 settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved**.
 
-**JDK floor: Java 25** since `milestone(java): ServerPackCreator requires and targets Java 25`, for the build, every bundled runtime and `-api`'s published class files; `misc/Java-References.md` maps every reference and buildSrc's `JavaReferencesTest` holds them to the catalog.
+**JDK floor: Java 25** since `milestone(java): ServerPackCreator requires and targets Java 25`, for the build, every bundled runtime and `-api`'s published class files; `misc/Java-References.md` maps every reference and build-logic's `JavaReferencesTest` holds them to the catalog.
 
 **Maintenance gate (web):** one `MaintenanceGate` serialises maintenance against the work it must not overlap, since `feat(web): a maintenance gate refuses uploads and generation requests with 503 and makes the cleanups wait`. The scheduled reset closes it; the cleanups and the upload and generation write sections run inside it; `MaintenanceFilter` refuses arriving uploads and generation requests before multipart parsing. The upload limiter and the scanner's ban build on the same filter chain. Detail in `serverpackcreator-app/CLAUDE.md`, *Maintenance*.
 

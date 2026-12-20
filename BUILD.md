@@ -40,7 +40,7 @@ tests. Reach for it when you want the jars refreshed quickly and for `buildPlugi
 verified.
 
 Every plugin jar is named `<module>-<version>_experimental.jar`. That is decided once, in
-`buildSrc/src/main/kotlin/serverpackcreator.plugin-conventions.gradle.kts`, for the same reason
+`build-logic/src/main/kotlin/serverpackcreator.plugin-conventions.gradle.kts`, for the same reason
 `misc/build-appimage.sh` owns the AppImages' `_experimental`: a user picking a download should be able
 to see from the filename alone that these are newer and less travelled than the application they plug
 into. The workflows glob the suffix rather than repeating it, so the name stays a single decision.
@@ -65,15 +65,11 @@ points at, because `gradle/gradle-daemon-jvm.properties` asks for it; regenerate
 
 Gradle downloads a JDK 25 for you if you have none: the
 [foojay toolchain resolver](https://github.com/gradle/foojay-toolchains) is registered in
-`settings.gradle.kts` **and** in `buildSrc/settings.gradle.kts`, and the daemon criteria carry a download
+`settings.gradle.kts` **and** in `build-logic/settings.gradle.kts`, and the daemon criteria carry a download
 URL per platform from it.
 
-> Both are needed and they are declared differently — the root with an explicit version, buildSrc
-> **without** one. buildSrc is a separate build that does not inherit the root's toolchain
-> repositories (verified: it fails with *"Toolchain download repositories have not been configured"*),
-> but by the time its settings are evaluated the plugin is already on the classpath, so asking for a
-> version there fails with *"already on the classpath with an unknown version"*. If you touch either,
-> check both.
+> Both are needed, with the same version: build-logic is an included build whose settings are evaluated on their
+> own, before the root build has put the resolver on any classpath. If you bump one, bump the other.
 
 **Nothing else.** Node.js is downloaded and managed by the build. Docker is needed only outside the
 build itself: for the grinder's gated integration tests, and for the webservice's MongoDB (see
@@ -115,7 +111,7 @@ reading before changing that module — several document incidents that cost rea
 ## How the build is assembled
 
 There is very little logic in the module build files. Almost everything lives in **convention
-plugins** under `buildSrc/src/main/kotlin/`, applied by name:
+plugins** under `build-logic/src/main/kotlin/`, applied by name:
 
 ```
 serverpackcreator.java-conventions          Java toolchain, test setup, jar manifest, test-home isolation
@@ -133,7 +129,7 @@ serverpackcreator.publishing-conventions    Maven publishing + signing  ← -api
 So `serverpackcreator-clientside/build.gradle.kts` is 25 lines, and what it does not say is inherited
 from `kotlin-conventions` → `java-conventions`.
 
-`buildSrc` also holds a little compiled Kotlin under `de/griefed/common/gradle/` —
+`build-logic` also holds a little compiled Kotlin under `de/griefed/common/gradle/` —
 `LicenseAgreementRenderer`, `SubprojectLicenseFilter`, `TestHome`. Code lands there rather than in a
 convention script when a *task action* needs to call it; see [configuration cache](#configuration-cache).
 
@@ -148,11 +144,12 @@ break this build subtly, so each is enforced or documented:
 |---|---|---|
 | **Repositories** | `settings.gradle.kts` | `RepositoriesMode.FAIL_ON_PROJECT_REPOS` — a project-level `repositories { }` fails the build. |
 | **Dependency versions** | `gradle/libs.versions.toml` | Convention. Use `libs.someLibrary`, never a hardcoded `"group:artifact:version"`. |
-| **Java version** | `gradle/libs.versions.toml`, the `java` entry | Convention. The toolchain, the Kotlin `jvmTarget`, Dokka's JDK and the IDEA language level all read it; the only other copy in the build is the generated `gradle/gradle-daemon-jvm.properties`. Everything OUTSIDE Gradle is mapped in `misc/Java-References.md` and checked by buildSrc's `JavaReferencesTest`. |
+| **Java version** | `gradle/libs.versions.toml`, the `java` entry | Convention. The toolchain, the Kotlin `jvmTarget`, Dokka's JDK and the IDEA language level all read it; the only other copy in the build is the generated `gradle/gradle-daemon-jvm.properties`. Everything OUTSIDE Gradle is mapped in `misc/Java-References.md` and checked by build-logic's `JavaReferencesTest`. |
 | **Publishing** | `publishing-conventions`, applied by `-api` alone | CI publishes only `:serverpackcreator-api`. |
 
-`buildSrc` is a **separate build** and cannot see the root settings, so it declares its own
-repositories and points at the same version catalog explicitly. That duplication is deliberate and
+`build-logic` is a **separate build** (an included build, wired in `settings.gradle.kts`'s `pluginManagement`)
+and cannot see the root settings, so it declares its own repositories and points at the same version catalog
+explicitly. That duplication is deliberate and
 commented; removing it fails with `Unresolved reference: libs`.
 
 ---
@@ -277,7 +274,7 @@ If you add build logic, two rules keep it compatible:
 
 1. **A task action must not capture the build script.** Calling *any* function declared in a
    `.gradle.kts` file from inside `doFirst { }`, `doLast { }` or a `filter { }` captures the whole
-   script. Put the function in `buildSrc/src/main/kotlin/de/griefed/common/gradle/` and call it there.
+   script. Put the function in `build-logic/src/main/kotlin/de/griefed/common/gradle/` and call it there.
 2. **A task action must not touch `project`.** No `projectDir`, no `project.mkdir(...)`. Capture what
    you need into a local `File` at configuration time and close over that.
 
@@ -309,8 +306,8 @@ surfaces as a bare `EOFException` on the *test* task with no result files writte
 the real cause. `./gradlew clean` fixes it. Seen going 8.14.4 → 9.7.1: identical trees passed from a
 fresh checkout and failed in 6 s from a used one.
 
-**Changes to a `buildSrc` convention plugin seem to have no effect** — `buildSrc` is compiled before
-the main build; if it fails to compile, Gradle reports that failure and never reaches your module.
+**Changes to a `build-logic` convention plugin seem to have no effect** — `build-logic` is compiled before
+the main build is configured; if it fails to compile, Gradle reports that failure and never reaches your module.
 Read the *first* error, not the last.
 
 ---

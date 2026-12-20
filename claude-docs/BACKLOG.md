@@ -76,7 +76,7 @@ as a failed build.
 - **Options weighed:**
   - Upgrade: no release carries a fix.
   - Upstream fix: the two-line change above, as an issue or a PR to `comahe-de/i18n4k`. Posting it is Griefed's call.
-  - Replace the plugin with a `buildSrc` convention that calls `i18n4k-generator` directly for the JVM target: generate,
+  - Replace the plugin with a `build-logic` convention that calls `i18n4k-generator` directly for the JVM target: generate,
     add the directory to `main`, make compilation depend on it. That is the plugin's whole job in this build; it is
     feasible, but it keeps a copy of upstream logic.
   - Fork: heavier than replacing, for the same result.
@@ -84,7 +84,7 @@ as a failed build.
   the wrapper bump's own build fails at configuration, and nothing on 9.x is affected. Reporting it now gives an upstream
   release the most time.
 - **Deadline:** the first Gradle 10.0 release candidate, when `https://services.gradle.org/versions/release-candidate`
-  names a 10.x. By then either an i18n4k release carries the fix, or the `buildSrc` replacement lands, before the
+  names a 10.x. By then either an i18n4k release carries the fix, or the `build-logic` replacement lands, before the
   wrapper moves.
 - **The build test that goes with either fix:** a unit test in `-api` that resolves one message key through the
   generated `Translations` under `en_GB` and under `pt_BR` and gets the two different texts. That fails if generation
@@ -104,8 +104,8 @@ as a failed build.
   2. Otherwise write the translation test first: in `-api`, one message key through the generated `Translations` under
      `en_GB` and under `pt_BR`, two different texts. Keep a copy of today's generated
      `build/generated/sources/i18n4k/Translations.kt` from both `-api` and `-plugin-example` for step 6.
-  3. Add `de.comahe.i18n4k:i18n4k-generator` at the `i18n4k` catalog version to buildSrc's dependencies.
-  4. Write a `serverpackcreator.i18n4k-conventions` plugin in buildSrc: a cacheable task that runs the generator over
+  3. Add `de.comahe.i18n4k:i18n4k-generator` at the `i18n4k` catalog version to build-logic's dependencies.
+  4. Write a `serverpackcreator.i18n4k-conventions` plugin in build-logic: a cacheable task that runs the generator over
      `src/main/i18n/*.properties` into `build/generated/sources/i18n4k`, that directory added to the `main` Kotlin source
      set, and `compileKotlin` (and Dokka's source collection) depending on the task.
   5. Carry over what the plugin is told today: `-api` uses its defaults, `-plugin-example` sets
@@ -452,26 +452,3 @@ uploads: `feat(web): a ban or the blacklist refuses every API request from its a
     - Settings: `generation-ip-restriction.enabled`/`.hourly-limit` and `generation-queue.capacity`, in
       `WebserviceConfig`, every properties copy, both compose files and the s6 mapping, with `init-spc-config-test.sh`
       Case 7b run against the local base image.
-
-## 2026-10-16 — from the slashed-`-Pversion` fix
-
-### B48 — move `buildSrc/` to a `build-logic` included build
-
-**What:** convert `buildSrc/` into an ordinary included build (`pluginManagement { includeBuild("build-logic") }`)
-so the root `check` can depend on `gradle.includedBuild("build-logic").task(":check")` and the build logic's
-tests become part of one honest gate.
-
-**Why it waited.** The present wiring works and is pinned — `buildSrc/build.gradle.kts` finalizes `jar` with
-`test`, and `./gradlew help` runs the suite in ~3 s — but it is a *workaround* for Gradle 8.0 having stopped
-running buildSrc's lifecycle tasks ([gradle#25439](https://github.com/gradle/gradle/issues/25439), closed as
-intended). Hanging a test off a jar is not what either edge is for, and the obvious alternatives are all dead
-ends on 9.8.1: `:buildSrc:check` is inert, `gradle.includedBuild("buildSrc")` does not resolve, and
-`-p buildSrc check` fails in buildSrc's own settings, which declare the foojay resolver with no version
-because only the root build puts it on the classpath. The conversion touches `settings.gradle.kts`, both
-settings files' catalog and toolchain wiring, and anything that reaches buildSrc classes directly — far
-beyond the one-goal commit that introduced the sanitiser.
-
-**Pick it up when** buildSrc grows a second kind of verification (a TestKit harness, or a check that must run
-on its own in CI), at which point the workaround stops carrying its weight. Note the foojay asymmetry is the
-first thing to re-solve: an included build evaluates its settings standalone, so the resolver needs a version
-there, which is exactly what fails today under the root build.

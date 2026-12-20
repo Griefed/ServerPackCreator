@@ -5,7 +5,7 @@ import java.io.File
 /**
  * The per-module test home ServerPackCreator's suites run against — `<module>/tests`.
  *
- * Lives in `buildSrc`'s Kotlin sources rather than in the convention script on purpose. A task action
+ * Lives in `build-logic`'s Kotlin sources rather than in the convention script on purpose. A task action
  * that calls a function declared *in* a build script closes over the script object, which the
  * configuration cache cannot serialize; calling into a compiled class here closes over nothing.
  */

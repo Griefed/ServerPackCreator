@@ -4,7 +4,7 @@
 # belonging to a build that has its own context.
 #
 # Patterns are `**/`-prefixed on purpose. A single-level `*/build` matches
-# `serverpackcreator-api/build` but not `buildSrc/build`.
+# `serverpackcreator-api/build` but not `build-logic/build`.
 
 # History. Nothing in the build reads it -- `docker/Dockerfile` passes `-Pversion` explicitly.
 .git
@@ -25,8 +25,8 @@ media/
 # Editor state, and what of `.github/` nothing in the build reads.
 #
 # `.forgejo/`, `.github/scripts/`, `.github/workflows/` and the one run configuration are deliberately NOT here:
-# `buildSrc/build.gradle.kts` declares `.forgejo/actions/resolve-version/action.yml`, the workflows directory and
-# `.run/Debug Fat Jar.run.xml` as inputs of `:buildSrc:test`, and `serverpackcreator-clientside/build.gradle.kts`
+# `build-logic/build.gradle.kts` declares `.forgejo/actions/resolve-version/action.yml`, the workflows directory and
+# `.run/Debug Fat Jar.run.xml` as inputs of `:build-logic:test`, and `serverpackcreator-clientside/build.gradle.kts`
 # declares `.github/scripts/clientside-verification.js` as an input of `:serverpackcreator-clientside:test`, whose
 # `ClientsideReportRendererTest` reads it. Excluding any of them fails the image build outright with "Input file does
 # not exist". `misc/dockerignore-inputs-check.py` (run by test.yml) checks every path an `inputs.file`, `inputs.files`

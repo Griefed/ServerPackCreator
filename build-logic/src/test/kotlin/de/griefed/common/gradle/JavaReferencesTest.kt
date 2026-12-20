@@ -14,7 +14,7 @@ import kotlin.test.fail
  * It also pins that every launcher enables native access, which Java 24+ otherwise warns about (JEP 472): the boot
  * jar's manifest for `java -jar`, the `--enable-native-access` flag where a main class is started instead.
  *
- * Paths resolve against the buildSrc project directory, which is Gradle's working directory for this task.
+ * Paths resolve against the build-logic project directory, which is Gradle's working directory for this task.
  */
 class JavaReferencesTest {
 
@@ -125,7 +125,7 @@ class JavaReferencesTest {
 
     @Test
     fun `every test JVM enables native access`() = assertMatches(
-        "buildSrc/src/main/kotlin/serverpackcreator.java-conventions.gradle.kts", """jvmArgs\([^)]*"$nativeAccessFlag""""
+        "build-logic/src/main/kotlin/serverpackcreator.java-conventions.gradle.kts", """jvmArgs\([^)]*"$nativeAccessFlag""""
     )
 
     private fun read(path: String): String {

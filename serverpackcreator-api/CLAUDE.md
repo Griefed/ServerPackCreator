@@ -16,7 +16,7 @@
   snapshot** (`src/main/resources/de/griefed/resources/manifests`, seeded into the home by `ApiWrapper.setup()`); a
   newer version costs one `mcserver/<version>.json` fetch. Keep the snapshot in step with its parent: the release in
   `minecraft-manifest.json`'s `latest.release` must have a matching `mcserver/` file.
-  `TestHome.prepare` (a compiled buildSrc class in the java-conventions plugin) wipes the test home before every run
+  `TestHome.prepare` (a compiled build-logic class in the java-conventions plugin) wipes the test home before every run
   but **spares `manifests/`**, so that cache persists.
 
 - **LANDMINE — dependency optionality has two spellings; read both or every dependency becomes required.**

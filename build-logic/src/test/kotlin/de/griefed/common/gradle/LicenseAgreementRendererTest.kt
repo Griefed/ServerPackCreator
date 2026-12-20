@@ -18,7 +18,7 @@ import java.time.Duration
  * and then says nothing would otherwise stall the whole build: the JDK's default connect- and
  * read-timeout is infinite. The `catch` around the call cannot help, because a hang never throws.
  *
- * `buildSrc` is a separate build and cannot reach `-api`'s `URL.timedConnection`, which is the same
+ * `build-logic` is a separate build and cannot reach `-api`'s `URL.timedConnection`, which is the same
  * reason that function exists — so this is its own bounded read, and this is what keeps it bounded.
  */
 internal class LicenseAgreementRendererTest {

@@ -6,7 +6,7 @@
 # `gradle/gradle-daemon-jvm.properties`: run `./gradlew updateDaemonJvm --jvm-version=<this>` with every
 # bump. Everything Gradle CANNOT reach — the CI runner JDKs, install4j, the Dockerfiles, the AppImage
 # script, Qodana's linter, the grinder host — is enumerated in `misc/Java-References.md`, which is the
-# file to open before bumping this, and buildSrc's `JavaReferencesTest` fails until they agree. It is
+# file to open before bumping this, and build-logic's `JavaReferencesTest` fails until they agree. It is
 # deliberately NOT read by the server-pack script templates: those track Mojang's per-Minecraft
 # requiredJavaVersion and have nothing to do with what SPC compiles to.
 java = "25"
@@ -92,7 +92,7 @@ swaggerAnnotations = "3.0.0"
 springmockk = "5.0.1"
 
 # ---- build-time constraints ----
-# No module depends on these. `buildSrc/build.gradle.kts` raises them on the plugin classpath, where a plugin
+# No module depends on these. `build-logic/build.gradle.kts` raises them on the plugin classpath, where a plugin
 # with no newer release asks for a version with an open advisory.
 freemarker = "2.3.35"
 commonsLang3 = "3.22.0"
@@ -177,9 +177,9 @@ orgJson = { module = "org.json:json", version.ref = "orgJson" }
 #
 # Two consumption routes, because Gradle only supports one of them everywhere:
 #   * a real build script uses `plugins { alias(libs.plugins.x) }`;
-#   * a PRECOMPILED SCRIPT PLUGIN (buildSrc/src/main/kotlin/*.gradle.kts) CANNOT — `alias(...)` there
+#   * a PRECOMPILED SCRIPT PLUGIN (build-logic/src/main/kotlin/*.gradle.kts) CANNOT — `alias(...)` there
 #     fails with `Unresolved reference: libs` (verified, not assumed). Those apply a versionless
-#     `id("...")` and get the version from the plugin marker that buildSrc/build.gradle.kts puts on
+#     `id("...")` and get the version from the plugin marker that build-logic/build.gradle.kts puts on
 #     its own compile classpath, derived from the entry here.
 # Either way the version comes from this file. See CLAUDE.md for the landmine.
 
@@ -188,7 +188,7 @@ i18n4k = { id = "de.comahe.i18n4k", version.ref = "i18n4k" }
 nexusPublish = { id = "io.github.gradle-nexus.publish-plugin", version.ref = "nexusPublish" }
 
 # Applied by versionless `id("...")` from the convention plugins, which cannot use `alias(...)`.
-# buildSrc/build.gradle.kts puts each of these on its own compile classpath via the plugin MARKER
+# build-logic/build.gradle.kts puts each of these on its own compile classpath via the plugin MARKER
 # derived from the entry below, so the id and the version are declared exactly once, here, and the
 # convention plugin only ever names the id.
 kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

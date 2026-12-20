@@ -87,7 +87,7 @@ class BuildVersionTest {
      * Bash and Kotlin cannot share the expression, so this asserts they still spell it the same -- the
      * duplicated-knowledge drift this repository has already paid for four times.
      *
-     * Resolved against the buildSrc project directory, which is Gradle's working directory for this task
+     * Resolved against the build-logic project directory, which is Gradle's working directory for this task
      * and always sits one level below the repository root.
      */
     @Test
@@ -109,7 +109,7 @@ class BuildVersionTest {
      * asserting it answers what [BuildVersion.sanitize] answers for every case this class pins.
      *
      * SKIPS, never passes, where `sed` is not on the path -- a Windows developer running `./gradlew`,
-     * which reaches this suite through buildSrc's jar. A check that cannot run must not read as one that
+     * whose `check` runs this suite. A check that cannot run must not read as one that
      * did. No Windows CI job here invokes Gradle, so this skips on no runner.
      */
     @Test
