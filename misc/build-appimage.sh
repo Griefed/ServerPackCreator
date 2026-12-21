@@ -532,15 +532,15 @@ LAUNCHER_EOF
 
     # Create Desktop Entry
     cat > "$APP_DIR/usr/share/applications/${APP_NAME}.desktop" << EOF
-    [Desktop Entry]
-    Type=Application
-    Name=${APP_NAME}
-    Comment=${APP_COMMENT}
-    Exec=${APP_NAME}
-    Icon=${APP_NAME}
-    Categories=${APP_CATEGORIES}
-    Terminal=false
-    StartupWMClass=${APP_MAIN_CLASS}
+[Desktop Entry]
+Type=Application
+Name=${APP_NAME}
+Comment=${APP_COMMENT}
+Exec=${APP_NAME}
+Icon=${APP_NAME}
+Categories=${APP_CATEGORIES}
+Terminal=false
+StartupWMClass=${APP_MAIN_CLASS}
 EOF
 
     # Copy icons and metadata
