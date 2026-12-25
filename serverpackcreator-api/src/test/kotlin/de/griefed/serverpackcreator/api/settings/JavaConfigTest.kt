@@ -94,6 +94,7 @@ internal class JavaConfigTest {
      * invalid, that invalid assignments are rejected, and valid assignments stored.
      */
     @Test
+    @Suppress("DEPRECATION")
     fun javaPathFallsBackToSystemAndRejectsInvalidAssignment() {
         val store = PropertyStore()
         val javaConfig = JavaConfig(store)
@@ -190,7 +191,7 @@ internal class JavaConfigTest {
         val survivors = ProcessHandle.current().descendants()
             .filter { child -> child.info().command().map { File(it).canonicalPath == probePath }.orElse(false) }
             .toList()
-        survivors.forEach { child -> runCatching { child.onExit().get(10, TimeUnit.SECONDS) } }
+        survivors.forEach { child -> val _ = runCatching { child.onExit().get(10, TimeUnit.SECONDS) } }
         val alive = survivors.filter { it.isAlive }
         alive.forEach { it.destroyForcibly() }
         Assertions.assertTrue(alive.isEmpty(), "the probe process must not outlive the check")

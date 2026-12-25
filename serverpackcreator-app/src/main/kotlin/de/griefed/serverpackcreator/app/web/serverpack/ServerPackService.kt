@@ -19,13 +19,19 @@
  */
 package de.griefed.serverpackcreator.app.web.serverpack
 
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.storage.SavedFile
 import de.griefed.serverpackcreator.app.web.storage.StorageSystem
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
+import org.springframework.data.mongodb.core.FindAndModifyOptions
+import org.springframework.data.mongodb.core.MongoOperations
+import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
 import org.springframework.data.mongodb.gridfs.GridFsOperations
 import org.springframework.data.mongodb.gridfs.GridFsTemplate
 import org.springframework.http.ResponseEntity
@@ -44,6 +50,7 @@ import java.util.*
 class ServerPackService @Autowired constructor(
     private val serverPackRepository: ServerPackRepository,
     private val serverPackDownloadRepository: ServerPackDownloadRepository,
+    private val mongoOperations: MongoOperations,
     gridFsTemplate: GridFsTemplate,
     gridFsOperations: GridFsOperations,
     messageDigestInstance: MessageDigest,
@@ -63,77 +70,34 @@ class ServerPackService @Autowired constructor(
     }
 
     /**
-     * Increment the download counter for a given server pack entry in the database identified by the
-     * database id.
-     *
-     * @author Griefed
+     * Count one download of the server pack with [id] and record it, answering the counted pack; empty when there is
+     * none. The count is one atomic increment that never inserts, so concurrent downloads are all counted and a pack
+     * deleted meanwhile, by a reset say, stays deleted.
      */
     fun updateDownloadStats(id: String): Optional<ServerPack> {
-        val request = serverPackRepository.findById(id)
-        if (request.isPresent) {
-            val pack = request.get()
-            pack.downloads++
-            serverPackDownloadRepository.save(ServerPackDownload(pack))
-            return Optional.of(serverPackRepository.save(pack))
-        } else {
-            return Optional.empty()
-        }
+        val counted = mongoOperations.findAndModify(
+            byId(id), Update().inc("downloads", 1), FindAndModifyOptions.options().returnNew(true), ServerPack::class.java
+        ) ?: return Optional.empty()
+        serverPackDownloadRepository.save(ServerPackDownload(counted))
+        return Optional.of(counted)
     }
 
     /**
-     * Increment the download counter for a given server pack entry in the database identified by the
-     * database id.
-     *
-     * [serverPack] — The server pack for which to update the download counter.
-     *
-     * @author Griefed
-     */
-    @Suppress("unused")
-    fun updateDownloadStats(serverPack: ServerPack) {
-        serverPack.downloads++
-        serverPackRepository.save(serverPack)
-    }
-
-    /**
-     * Either upvote or downvote a given server pack.
-     *
-     * [id] — The database id of the server pack. [vote] — Either "up" or "down". Returns returns ok if the vote
-     * went through, bad request if the passed vote was malformed, or not found if the server pack could not be
-     * found.
-     *
-     * @author Griefed
+     * Up- or downvote the server pack with [id]: 200 when the vote counted, 400 for a [vote] that is neither `up` nor
+     * `down`, 404 when there is no such pack. Like a download, a vote is one atomic increment that never inserts.
      */
     fun voteForServerPack(id: String, vote: String): ResponseEntity<Any> {
-        val pack = serverPackRepository.findById(id)
-        return if (pack.isPresent) {
-            if (vote.equals("up", ignoreCase = true)) {
-                pack.get().confirmedWorking++
-                serverPackRepository.save(pack.get())
-                ResponseEntity.ok().build()
-            } else if (vote.equals("down", ignoreCase = true)) {
-                pack.get().confirmedWorking--
-                serverPackRepository.save(pack.get())
-                ResponseEntity.ok().build()
-            } else {
-                ResponseEntity.badRequest().build()
-            }
-        } else {
-            ResponseEntity.notFound().build()
+        val change = when {
+            vote.equals("up", ignoreCase = true) -> 1
+            vote.equals("down", ignoreCase = true) -> -1
+            mongoOperations.exists(byId(id), ServerPack::class.java) -> return ResponseEntity.badRequest().build()
+            else -> return ResponseEntity.notFound().build()
         }
+        val counted = mongoOperations.updateFirst(byId(id), Update().inc("confirmedWorking", change), ServerPack::class.java)
+        return if (counted.matchedCount > 0) ResponseEntity.ok().build() else ResponseEntity.notFound().build()
     }
 
-    /** Every server pack, newest first by default. */
-    fun getServerPacks(sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")): List<ServerPack> {
-        return serverPackRepository.findAll(sort)
-    }
-
-    /** One page of server packs, as a `Page` so the caller learns the total. */
-    fun getServerPacks(
-        sizedPage: PageRequest,
-        sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")
-    ): Page<ServerPack> {
-        return serverPackRepository.findAll(sizedPage.withSort(sort))
-    }
+    private fun byId(id: String): Query = Query.query(Criteria.where("id").`is`(id))
 
     /**
      * Save a server pack to the database.
@@ -203,5 +167,15 @@ class ServerPackService @Autowired constructor(
     @Suppress("unused")
     fun getServerPackView(id: String): Optional<ServerPack> {
         return serverPackRepository.findById(id)
+    }
+
+    /** One window of the server packs, as [scroll] names it. */
+    fun getServerPackPage(scroll: Scroll): Rows<ServerPack> =
+        Paging.read(mongoOperations, ServerPack::class.java, null, scroll)
+
+    /** The order server packs are listed in. */
+    companion object {
+        /** Newest first, ties broken by id so that neighbouring pages neither overlap nor skip a row. */
+        val ORDER: Sort = Sort.by(Sort.Direction.DESC, "dateCreated").and(Sort.by(Sort.Direction.DESC, "id"))
     }
 }

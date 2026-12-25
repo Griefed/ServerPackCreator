@@ -20,6 +20,7 @@
 package de.griefed.serverpackcreator.app.web.scheduling
 
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
@@ -35,7 +36,7 @@ import kotlin.io.path.listDirectoryEntries
  * Removes database rows whose file is gone — the opposite direction from `FileCleanupSchedule`.
  * 
  * Runs on a cron, disabled in tests: a suite running at the scheduled minute against an unreachable database
- * should not get to find out what this does.
+ * should not get to find out what this does. It skips while maintenance holds the [MaintenanceGate].
  */
 @Suppress("unused")
 @Service
@@ -43,6 +44,7 @@ class DatabaseCleanupSchedule @Autowired constructor(
     private val modpackRepository: ModPackRepository,
     private val modpackService: ModPackService,
     private val serverPackRepository: ServerPackRepository,
+    private val maintenanceGate: MaintenanceGate,
     apiProperties: ApiProperties
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
@@ -51,6 +53,10 @@ class DatabaseCleanupSchedule @Autowired constructor(
 
     @Scheduled(cron = $$"${de.griefed.serverpackcreator.spring.schedules.database.cleanup}")
     private fun cleanDatabase() {
+        maintenanceGate.runUnlessClosed { sweepAll() } ?: log.info("Skipping the database cleanup while maintenance runs.")
+    }
+
+    private fun sweepAll() {
         log.info("Cleaning database...")
         val modpackFiles = modPackRoot.listDirectoryEntries().map { it.toFile() }
         for (modpack in modpackRepository.findAll()) {
@@ -60,7 +66,10 @@ class DatabaseCleanupSchedule @Autowired constructor(
             val fileID = modpack.fileID
             val archiveIsGone = fileID == null ||
                     modpackFiles.none { modpackFile -> modpackFile.name.contains(fileID, ignoreCase = true) }
-            if (modpack.status == ModPackStatus.ERROR || archiveIsGone) {
+            // A failed build marks its modpack ERROR, and anyone may request a regeneration, so one that fails must not
+            // condemn an upload whose earlier builds left server packs.
+            val failedWithNothingToShow = modpack.status == ModPackStatus.ERROR && modpack.serverPacks.isEmpty()
+            if (failedWithNothingToShow || archiveIsGone) {
                 modpackService.deleteModpack(modpack.id!!)
                 log.info("Deleted Modpack: ${modpack.id}-${modpack.name}")
             }
@@ -74,10 +83,8 @@ class DatabaseCleanupSchedule @Autowired constructor(
             if (serverPackFiles.any { serverPackFile -> serverPackFile.name.contains(fileID, ignoreCase = true) }) {
                 continue
             }
-            val modpack = modpackService.getByServerPack(serverpack)
-            if (modpack.isPresent) {
-                modpack.get().serverPacks.removeIf { pack -> pack.id == serverpack.id }
-                modpackService.saveModpack(modpack.get())
+            modpackService.getByServerPack(serverpack).map { owner -> owner.id }.ifPresent { ownerId ->
+                modpackService.removeServerPack(ownerId, serverpack)
             }
             serverPackRepository.delete(serverpack)
             log.info("Deleted Server Pack ${serverpack.id}, whose archive is gone.")

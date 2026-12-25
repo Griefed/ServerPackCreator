@@ -1,6 +1,9 @@
 package de.griefed.serverpackcreator.app.web.task
 
+import de.griefed.serverpackcreator.app.web.Scroll
+import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
+import de.griefed.serverpackcreator.app.web.pageOf
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
@@ -35,11 +38,31 @@ internal class EventControllerTest {
      */
     @Test
     fun allEventsAreServedAsList() {
-        every { eventService.loadAll() } returns mutableListOf(queueEvent("modpack1", ModPackStatus.QUEUED))
+        every { eventService.loadPage(any()) } answers { pageOf(firstArg(), 1) { queueEvent("modpack1", ModPackStatus.QUEUED) } }
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/events/all"))
             .andExpect(MockMvcResultMatchers.status().isOk)
             .andExpect(MockMvcResultMatchers.jsonPath("$[0].modPackId").value("modpack1"))
             .andExpect(MockMvcResultMatchers.jsonPath("$[0].status").value("QUEUED"))
+    }
+
+    /** Every event list route, filtered or not, answers one page at a time, newest first, and never reads its events whole. */
+    @Test
+    fun everyEventListRouteIsPaged() {
+        val asked = mutableListOf<Scroll>()
+        every { eventService.loadPage(capture(asked)) } answers { pageOf(firstArg(), 250) { queueEvent("m$it", ModPackStatus.QUEUED) } }
+        every { eventService.loadPageByModPackId("modpack1", capture(asked)) } answers
+                { pageOf(secondArg(), 250) { queueEvent("modpack1", ModPackStatus.QUEUED) } }
+        every { eventService.loadPageByServerPackId("serverpack1", capture(asked)) } answers
+                { pageOf(secondArg(), 250) { queueEvent("modpack1", ModPackStatus.QUEUED) } }
+        every { eventService.loadPageByStatus(ModPackStatus.ERROR, capture(asked)) } answers
+                { pageOf(secondArg(), 250) { queueEvent("modpack1", ModPackStatus.ERROR) } }
+
+        for (path in listOf(
+            "/api/v2/events/all", "/api/v2/events/allpaginated", "/api/v2/events/modpack/modpack1",
+            "/api/v2/events/serverpack/serverpack1", "/api/v2/events/status/ERROR"
+        )) {
+            mockMvc.assertListRoute(path, asked, EventService.ORDER)
+        }
     }
 
     /**
@@ -47,9 +70,10 @@ internal class EventControllerTest {
      */
     @Test
     fun eventsAreServedByModPackAndServerPackId() {
-        every { eventService.loadAllByModPackId("modpack1") } returns
-                mutableListOf(queueEvent("modpack1", ModPackStatus.CHECKING))
-        every { eventService.loadAllByServerPackId("serverpack1") } returns mutableListOf()
+        every { eventService.loadPageByModPackId("modpack1", any()) } answers
+                { pageOf(secondArg(), 1) { queueEvent("modpack1", ModPackStatus.CHECKING) } }
+        every { eventService.loadPageByServerPackId("serverpack1", any()) } answers
+                { pageOf(secondArg(), 0) { queueEvent("modpack1", ModPackStatus.CHECKING) } }
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/events/modpack/modpack1"))
             .andExpect(MockMvcResultMatchers.status().isOk)
             .andExpect(MockMvcResultMatchers.jsonPath("$[0].modPackId").value("modpack1"))
@@ -63,8 +87,8 @@ internal class EventControllerTest {
      */
     @Test
     fun eventsAreServedByStatus() {
-        every { eventService.loadAllByStatus(ModPackStatus.GENERATED) } returns
-                mutableListOf(queueEvent("modpack1", ModPackStatus.GENERATED))
+        every { eventService.loadPageByStatus(ModPackStatus.GENERATED, any()) } answers
+                { pageOf(secondArg(), 1) { queueEvent("modpack1", ModPackStatus.GENERATED) } }
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/events/status/GENERATED"))
             .andExpect(MockMvcResultMatchers.status().isOk)
             .andExpect(MockMvcResultMatchers.jsonPath("$[0].status").value("GENERATED"))

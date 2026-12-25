@@ -19,6 +19,8 @@
  */
 package de.griefed.serverpackcreator.app.web
 
+import org.springframework.mock.env.MockEnvironment
+import org.springframework.boot.webmvc.error.DefaultErrorAttributes
 import jakarta.servlet.RequestDispatcher
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
@@ -36,7 +38,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
  * a 200) rendered as one empty row per character.
  */
 internal class ErrorRedirectTest {
-    private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(ErrorRedirect()).build()
+    private fun mockMvc(vararg settings: Pair<String, String>): MockMvc = MockMvcBuilders.standaloneSetup(
+        ErrorRedirect(DefaultErrorAttributes(), MockEnvironment().apply { settings.forEach { setProperty(it.first, it.second) } })
+    ).build()
+
+    private val mockMvc: MockMvc = mockMvc()
 
     private fun forwardedError(originalUri: String, status: Int) =
         MockMvcRequestBuilders.get("/error")
@@ -64,5 +70,25 @@ internal class ErrorRedirectTest {
         mockMvc.perform(forwardedError("/no/such/page", 404))
             .andExpect(MockMvcResultMatchers.status().isFound)
             .andExpect(MockMvcResultMatchers.redirectedUrl("/#/error"))
+    }
+
+    /**
+     * With `spring.web.error.include-message=always`, as the shipped configuration sets it, a failed API request's
+     * `ProblemDetail` carries the error's message as its `detail`, which is what the SPA can show the user.
+     */
+    @Test
+    fun aFailedApiRequestCarriesItsMessageWhenTheSettingsIncludeIt() {
+        mockMvc("spring.web.error.include-message" to "always")
+            .perform(forwardedError("/api/v2/modpacks/upload", 413).requestAttr(RequestDispatcher.ERROR_MESSAGE, "Maximum upload size exceeded"))
+            .andExpect(MockMvcResultMatchers.status().isContentTooLarge)
+            .andExpect(MockMvcResultMatchers.jsonPath("$.detail").value("Maximum upload size exceeded"))
+    }
+
+    /** Without the setting, Spring Boot's default, the message stays out of the body. */
+    @Test
+    fun aFailedApiRequestCarriesNoMessageByDefault() {
+        mockMvc.perform(forwardedError("/api/v2/modpacks/upload", 413).requestAttr(RequestDispatcher.ERROR_MESSAGE, "Maximum upload size exceeded"))
+            .andExpect(MockMvcResultMatchers.status().isContentTooLarge)
+            .andExpect(MockMvcResultMatchers.jsonPath("$.detail").doesNotExist())
     }
 }

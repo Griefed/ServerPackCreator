@@ -20,6 +20,6 @@ export default defineConfig({
     environment: 'happy-dom',
     globals: true,
     include: ['test/**/*.{test,spec}.{js,ts}'],
-    setupFiles: ['./test/install-quasar.ts'],
+    setupFiles: ['./test/install-quasar.ts', './test/install-i18n.ts'],
   },
 })

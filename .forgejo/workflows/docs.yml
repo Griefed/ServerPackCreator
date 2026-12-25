@@ -238,9 +238,8 @@ jobs:
 
       # `dokkaGenerateHtml`, not `dokkaJavadocJar`: the HTML publication is what the site serves -- the
       # published site is Dokka HTML, not the Javadoc format. Around 1411 files / 20 MB.
-      # Note the task WIPES `build/dokka` before writing, so
-      # the Javadoc publication's `build/dokka/javadoc` does not survive alongside it -- which is why the
-      # upload below can take the whole directory without picking up a second, differently-shaped tree.
+      # Only the HTML publication writes to `build/dokka` (the Javadoc one has `build/dokka-javadoc`), and
+      # the task empties it before writing, so the upload below can take the whole directory.
       # `-Pversion` is not optional here. Without it the tree is built at `gradle.properties`'
       # `version=dev`, so the 9.2.1 build shipped an API reference labelled `dev`.
       # `pages.yml` and `artifacts-reusable.yml` have always passed it; this job had not.

@@ -1,13 +1,17 @@
 package de.griefed.serverpackcreator.api
 
+import Translations
 import com.electronwill.nightconfig.core.CommentedConfig
+import de.griefed.serverpackcreator.api.config.ConfigCheck
 import de.griefed.serverpackcreator.api.config.InclusionSpecification
 import de.griefed.serverpackcreator.api.config.PackConfig
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
 import java.nio.file.Paths
+import net.lingala.zip4j.ZipFile
 
 internal class ConfigurationHandlerTest {
     private val apiProperties =
@@ -663,7 +667,7 @@ internal class ConfigurationHandlerTest {
                 includeZipCreation = true,
                 scriptSettings = HashMap<String, String>(10),
                 pluginsConfigs = HashMap<String, ArrayList<CommentedConfig>>(10)
-            ).save(File("tests/serverpackcreatorfabric.conf"))
+            ).save(File("tests/serverpackcreatorfabric.conf"), apiProperties)
         )
         Assertions.assertTrue(File("tests/serverpackcreatorfabric.conf").exists())
     }
@@ -734,7 +738,7 @@ internal class ConfigurationHandlerTest {
                 includeZipCreation = true,
                 scriptSettings = HashMap<String, String>(10),
                 pluginsConfigs = HashMap<String, ArrayList<CommentedConfig>>(10)
-            ).save(File("tests/serverpackcreatorforge.conf"))
+            ).save(File("tests/serverpackcreatorforge.conf"), apiProperties)
         )
         Assertions.assertTrue(File("tests/serverpackcreatorforge.conf").exists())
     }
@@ -785,7 +789,7 @@ internal class ConfigurationHandlerTest {
         packConfig.modloader = "Forge"
         packConfig.modloaderVersion = "36.1.2"
         packConfig.javaArgs = "tf3g4jz89agz843fag8z49a3zg8ap3jg8zap9vagv3z8j"
-        Assertions.assertNotNull(packConfig.save(File("tests/somefile.conf")))
+        Assertions.assertNotNull(packConfig.save(File("tests/somefile.conf"), apiProperties))
         Assertions.assertTrue(File("tests/somefile.conf").exists())
     }
 
@@ -1096,5 +1100,69 @@ internal class ConfigurationHandlerTest {
                 )
                 .isNotEmpty()
         )
+    }
+
+    /**
+     * An empty modpack directory names nothing, so the check reports it as not specified rather than checking the
+     * working directory: on Java 25 `File("")` is the working directory, which `isDirectory` accepts.
+     */
+    @Test
+    fun anEmptyModpackDirectoryIsReportedAsNotSpecified() {
+        val packConfig = PackConfig()
+        packConfig.modloader = "Forge"
+        packConfig.modloaderVersion = "36.1.2"
+        packConfig.minecraftVersion = "1.16.5"
+        Assertions.assertEquals("", packConfig.modpackDir)
+
+        val check = configurationHandler.checkConfiguration(packConfig)
+
+        Assertions.assertFalse(check.modpackChecksPassed, "Modpack errors: ${check.modpackErrors}")
+        Assertions.assertTrue(
+            check.modpackErrors.contains(Translations.configuration_log_error_checkmodpackdir.toString()),
+            "Modpack errors: ${check.modpackErrors}"
+        )
+    }
+
+    /**
+     * Every archive is extracted into the same modpacks directory, so a launcher-instance manifest lying there belongs
+     * to no upload in particular, and an archive carrying no manifest of its own must not take its versions from it.
+     * The forced check on the same directory shows the planted manifest is readable there.
+     */
+    @Test
+    fun anArchiveTakesNoVersionsFromAManifestInTheSharedExtractionDirectory(@TempDir scratch: File) {
+        val tree = File(scratch, "tree")
+        File(tree, "mods").mkdirs()
+        File(tree, "config").mkdirs()
+        File(tree, "mods/example.jar").writeText("not a jar")
+        File(tree, "config/example.cfg").writeText("key=value")
+        val archive = File(scratch, "manifestless.zip")
+        ZipFile(archive).use { zip ->
+            zip.addFolder(File(tree, "mods"))
+            zip.addFolder(File(tree, "config"))
+        }
+        val planted = File(apiProperties.modpacksDirectory, "mmc-pack.json")
+        check(!planted.exists()) { "precondition: $planted must not exist before the test" }
+        File("src/test/resources/testresources/multimc/fabric_mmc-pack.json").copyTo(planted)
+        try {
+            val packConfig = PackConfig()
+            packConfig.modpackDir = archive.absolutePath
+            configurationHandler.isZip(packConfig, ConfigCheck())
+
+            Assertions.assertEquals("", packConfig.minecraftVersion, "read the shared directory's mmc-pack.json")
+            Assertions.assertEquals("", packConfig.modloader, "read the shared directory's mmc-pack.json")
+
+            val control = PackConfig()
+            configurationHandler.checkManifests(
+                File(apiProperties.modpacksDirectory, "manifestless").absolutePath,
+                control,
+                ConfigCheck(),
+                true
+            )
+            Assertions.assertEquals("1.18.1", control.minecraftVersion, "the planted manifest is not readable at that place")
+            Assertions.assertEquals("Fabric", control.modloader, "the planted manifest is not readable at that place")
+        } finally {
+            planted.delete()
+            File(apiProperties.modpacksDirectory, "manifestless").deleteRecursively()
+        }
     }
 }

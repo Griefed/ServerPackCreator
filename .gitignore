@@ -477,7 +477,7 @@ serverpackcreator-help/Writerside/topics/SECURITY.md
 # ServerPackCreator
 media
 appimage
-jdk-21-*
+jdk-[0-9]*-*
 ServerPackCreator-*.AppImage
 appimagetool
 /serverpackcreator-web-frontend/.frontend-gradle-plugin/

@@ -391,7 +391,7 @@ class InclusionsEditor(
      */
     fun destinationWasEdited() {
         if (inclusionList.model.size > 0 && !inclusionList.isSelectionEmpty) {
-            if (StringUtilities.checkForInvalidPathCharacters(destination.text)) {
+            if (!StringUtilities.containsInvalidPathCharacters(destination.text)) {
                 inclusionList.selectedValue.destination = destination.text
                 destinationIcon.info()
                 inclusionList.updateUI()
@@ -411,7 +411,7 @@ class InclusionsEditor(
     fun inclusionFilterWasEdited() {
         if (inclusionList.model.size > 0 && !inclusionList.isSelectionEmpty) {
             try {
-                inclusionFilter.text.toRegex()
+                val _ = inclusionFilter.text.toRegex()
                 inclusionList.selectedValue.inclusionFilter = inclusionFilter.text
                 tipUpdateTimer.restart()
                 inclusionIcon.info()
@@ -437,7 +437,7 @@ class InclusionsEditor(
     fun exclusionFilterWasEdited() {
         if (inclusionList.model.size > 0 && !inclusionList.isSelectionEmpty) {
             try {
-                exclusionFilter.text.toRegex()
+                val _ = exclusionFilter.text.toRegex()
                 inclusionList.selectedValue.exclusionFilter = exclusionFilter.text
                 tipUpdateTimer.restart()
                 exclusionIcon.info()

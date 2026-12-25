@@ -44,7 +44,7 @@ internal class RunConfigurationServiceTest {
     private val runConfigurationRepository: RunConfigurationRepository = mockk()
     private val apiProperties: ApiProperties = mockk()
 
-    private val service = RunConfigurationService(runConfigurationRepository, apiProperties)
+    private val service = RunConfigurationService(runConfigurationRepository, apiProperties, mockk())
 
     /**
      * The fall-back sources for blank input, plus a repository that knows no existing configuration and

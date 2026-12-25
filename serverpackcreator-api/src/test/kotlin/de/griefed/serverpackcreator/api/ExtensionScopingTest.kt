@@ -58,7 +58,7 @@ class ExtensionScopingTest {
 
     @BeforeEach
     fun installTwoPlugins() {
-        runCatching { File("src/test/resources/testresources/plugins").copyRecursively(pluginsDir, true) }
+        val _ = runCatching { File("src/test/resources/testresources/plugins").copyRecursively(pluginsDir, true) }
         val original = pluginsDir.listFiles { file -> file.name.endsWith(".jar") && file != clone }
             ?.firstOrNull()
             ?: error("No plugin jar to clone; the example plugin should have been copied into $pluginsDir.")
@@ -70,7 +70,7 @@ class ExtensionScopingTest {
     @AfterEach
     fun removeTheClone() {
         // Left behind it would follow every other test in this JVM into its own plugins directory.
-        apiPlugins.plugins.firstOrNull { it.pluginId == CLONE_ID }?.let { runCatching { apiPlugins.unloadPlugin(CLONE_ID) } }
+        apiPlugins.plugins.firstOrNull { it.pluginId == CLONE_ID }?.let { val _ = runCatching { apiPlugins.unloadPlugin(CLONE_ID) } }
         clone.delete()
     }
 

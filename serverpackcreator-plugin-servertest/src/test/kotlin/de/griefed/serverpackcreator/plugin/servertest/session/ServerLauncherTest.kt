@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.plugin.servertest.session
 
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.core.LogEvent
@@ -223,7 +224,9 @@ internal class ServerLauncherTest {
         properties.delete()
         File(properties, "occupied").apply { parentFile.mkdirs() }.writeText("")
 
-        val errors = capturingErrorsOf("AddonsLogger") { requireNotNull(wiredClose).invoke() }
+        val errors = capturingErrorsOf(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME) {
+            requireNotNull(wiredClose).invoke()
+        }
 
         Assertions.assertTrue(backup.isFile, "the original must still be there to be restored by hand")
         Assertions.assertTrue(

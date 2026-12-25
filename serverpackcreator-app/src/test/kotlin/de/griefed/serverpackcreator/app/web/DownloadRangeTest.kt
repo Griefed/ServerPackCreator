@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.app.web
 
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackController
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
@@ -73,7 +74,7 @@ class DownloadRangeTest {
                 every { modpackService.getModpack("known") } returns Optional.of(modpack)
                 every { modpackService.getModPackArchive(modpack) } returns Optional.of(archive)
                 every { modpackService.updateDownloadStats(any()) } returns Optional.of(modpack)
-                ModPackController(modpackService, mockk(), mockk())
+                ModPackController(modpackService, mockk(), mockk(), MaintenanceGate(), mockk())
             }
 
             Route.SERVER_PACK -> {

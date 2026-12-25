@@ -59,7 +59,7 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
     via `peter-evans/create-pull-request` — it stays **standalone** (a reusable workflow is a separate job,
     so it cannot share the build job's working-tree edits with the PR step), with its own least-privilege
     `permissions` (verify needs only `issues:write`; accept needs `contents`/`pull-requests:write`).
-  - The `report` job installs only the JDK 21 Gradle and the grinder run on; servers boot on the runtime image's
+  - The `report` job installs only the JDK 25 Gradle and the grinder run on; servers boot on the runtime image's
     JDKs (8, 16, 17, 21, 25). CurseForge links need the `CURSEFORGE_API_KEY` repo secret; without it CurseForge
     is not a registered platform at all. The job never puts the secret in the verification step's `env:` — it
     writes it to `CURSEFORGE_API_KEY_FILE`, which `CurseForgeApiKey` reads once and deletes.
@@ -102,7 +102,8 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   appends `--spring.config.location=` with eight locations, `overrides.properties` **last** (later
   locations win). The s6 script `init-spc-config/run` composes `SPC_DATABASE_*` into that file, under `spring.mongodb.uri`; it is
   pinned by `docker/tests/init-spc-config-test.sh`, which runs the real script in the production base
-  image. See `claude-docs/DOCKER-MONGO-INVESTIGATION.md`.
+  image. `svc-spc/run`, which starts the JVM, passes `SPC_JVM_OPTIONS` before `-jar`, split into words and never
+  globbed, and is pinned the same way by `docker/tests/svc-spc-run-test.sh`. See `claude-docs/DOCKER-MONGO-INVESTIGATION.md`.
 - **LANDMINE — Spring Boot reads `overrides.properties` as ISO-8859-1 and expands `\` escapes**
   (`OriginTrackedPropertiesLoader`), so a value the s6 script copies in from the environment arrives altered
   unless it is plain ASCII without `\`: a UTF-8 `ß` becomes `Ã` + U+009F, and `\t` becomes a TAB. That is why
@@ -113,9 +114,240 @@ stem(s), assess server-safety, and — once accepted — open the PR. **All thre
   forward: page URLs go to the SPA's `/#/error`, `/api/` URLs keep their status with a `ProblemDetail` body. A
   redirect ends in `index.html` with a 200, and the SPA's tables bind that string as rows — an unreachable
   database showed as "1–25 of 1179" empty entries (1179 = the size of `index.html`). Pinned by `ErrorRedirectTest`.
+- **`ErrorRedirect` replaces Boot's `BasicErrorController`, so Boot's error settings act only where it reads them.**
+  It reads `spring.web.error.include-message` (shipped `always`: the message becomes the `ProblemDetail`'s `detail`)
+  and never adds a stack trace; `spring.web.error.whitelabel.enabled=false` removes Boot's unused `error` view.
+  Boot 4 binds only `spring.web.error.*`, never `server.error.*`. `WebServiceContextTest` asks the running context,
+  and the shipped and test `application.properties` must set both alike.
+- **Every list route pages through `Paging`, by key, and none reads a collection whole.** `size` from 1 to 100 (default
+  100) and `after`, the opaque cursor a previous answer's `next` link named, each given at most once, are checked before
+  a query runs; `page`, a cursor that does not name exactly the route's sort keys, and anything else are a 400 that
+  `ErrorRedirect` answers as a `ProblemDetail`. "Once" counts the container's decoded names, so `Paging.request` takes
+  the request, and a link compares decoded names too, or it would repeat a percent-encoded `%73ize`. `Paging.read` asks
+  for the rows past the cursor's keys in each sort key's own direction, one row long to learn whether another follows,
+  so a row added or deleted during a walk moves no other row. **It does not use Spring Data's keyset scrolling**, which
+  forces the id ascending (`KeysetScrollDirector.getSortObject`), against every list's newest-first order and its
+  index; `ListPagingIT` pins the order and `ListIndexIT` the index, and both were red under it. The id key stays a
+  string because the query mapper converts it to an ObjectId inside `$lt`/`$gt`. The answer is a bare JSON array with
+  `X-Total-Count` and an RFC 8288 `Link` naming `first` and, while rows remain, `next`, both listed in the controllers'
+  `@CrossOrigin(exposedHeaders)`. The links are query-only (`<?after=…&size=…>`), so they hold behind a proxy that
+  strips a path prefix; `java.net.URI.resolve` follows RFC 2396 and drops the last path segment for such a reference, so
+  a Java client resolves it as `ListPagingIT.walk` does. Each list has a fixed order ending on the document's id
+  (`ModPackService.ORDER` and its siblings; `DownloadRowMappingTest` holds every one to its document), so equal dates
+  still order. Each route's filter and order is a `@CompoundIndex` on its entity, which `DeclaredIndexCreator` creates at
+  startup: `ListOrderIndexTest` holds the declarations to the orders, and `ListIndexIT` profiles the query `Paging.read`
+  sends after a cursor and asks for an index scan with no sort stage. A new list route declares its index the same way,
+  takes the same parameters, answers through `Paging.answer` and carries `@PagedList`, which declares the parameters, headers
+  and 400 to springdoc; its service offers a windowed method only, through `Paging.read`. Counts per day (`/stats/downloads/*`, `/stats/creation/*`)
+  are counted in MongoDB by `DailyCounts`, a `$group` on each document's ISO date, newest day first; `DailyCountsIT`
+  holds them equal to `AmountPerDate.perDay` over the same collection. Their `...paginated` twins page by
+  downloads: the total counts downloads, and a day that straddles two pages appears on both, each with part of its
+  count; each page is counted through `AmountPerDate.perDay`. Both count in the JVM's default zone, which `TZ` or
+  `-Duser.timezone` sets; nothing in the image sets it.
 - **Already MVC-layered:** controllers delegate to services (`ModPackService`, `ServerPackService`,
   `RunConfigurationService`, `EventService`, the stats services); no controller is bloated;
   scheduling isolated in `web/scheduling`. No restructuring warranted here.
+
+## Maintenance: the gate, the reset and its countdown
+
+- **One `MaintenanceGate` (`web/maintenance`) serialises maintenance against the work it must not overlap.** The
+  reset closes it with `closeFor(drainTimeout)`; the file and database cleanups and the upload and generation write
+  sections in `ModPackController` run inside `runUnlessClosed` and are refused while it is closed. Entry is counted
+  *before* the closed flag is read, so a closer that sees nobody inside cannot miss work that slipped past the check.
+  Do not replace it with the scheduler's single thread: the exclusion has to hold whatever the pool size.
+- **`MaintenanceFilter` refuses an arriving upload or generation request before multipart parsing**, registered for
+  `/*` at `MaintenanceFilter.ORDER`, ahead of Spring's own filters. It decides on the container's normalised servlet
+  path, reads neither the body nor a parameter, writes 503 + `Retry-After` + a `ZipResponse` itself through
+  `EarlyRefusal` and never calls `sendError` (whose `/error` forward `ErrorRedirect` would answer with a
+  `ProblemDetail`), and passes everything else through unwrapped. `MaintenanceFilterTest`'s request fails on any body
+  or parameter read. `AddressBanFilter` and then `UploadLimitFilter` run right behind it and keep all of those
+  properties.
+- **`CrossSiteWriteFilter` names the routes it guards**: a `POST` to the upload, the generation and the vote prefix.
+  `CrossSiteCoverageIT` reads every non-safe `/api/` mapping from `RequestMappingHandlerMapping` and requires each to
+  refuse a cross-site write, so a new write route fails the build until the filter names it.
+- **A refusal written by a filter never reaches Spring's CORS handling**, so `EarlyRefusal` sets the
+  `Access-Control-Allow-Origin` that `ModPackController`'s `@CrossOrigin` declares; `EarlyRefusalTest` reads the
+  annotation. Without it a browser on another origin sees status 0 instead of the refusal.
+- **The reset (`web/reset`, triggered by `web/scheduling/ResetSchedule`) wipes an allow-list, never "everything".**
+  `ResetCollections.WIPE` and `.KEEP` must between them name every `@Document` class exactly once:
+  `ResetCollectionsTest` scans the classpath and fails on an undecided one. Records that must survive a reset (the
+  limiter's, the ban's) go on `KEEP`. `MongoResetStore` *removes* documents and never drops a collection, because
+  `DeclaredIndexCreator` creates the declared indexes only at startup.
+- **Database first, files second, and a database failure touches no file.** Files without rows are exactly what
+  `FileCleanupSchedule`'s "no rows but files present" guard refuses to sweep, so the reset never relies on it to
+  finish a job. `StorageWipe` empties a directory only when it is a real directory strictly inside SPC's home that
+  neither is nor contains the user's home, and deletes links as links.
+- **No step of a reset may end it unreported.** Inside the gate every step is attempted whatever an earlier one did,
+  and a step that throws becomes part of `ResetOutcome` (`failures`, or a directory's `failures`), so the summary is
+  always logged and the queue always resumed. Work still inside the gate when the drain runs out does not stop the
+  reset; the summary is then a warning, because what that work stores afterwards stays until the next reset.
+  `ResetServiceTest` pins a throwing file step, an unpausable queue and a gate that does not drain.
+- **The nightly cleanup deletes an `ERROR` modpack only while it holds no server pack (Griefed's call, 2026-12-18).** A
+  failed build writes `ERROR` onto the modpack all its builds share, and `/generate` is anonymous, so the old rule let one
+  bad request delete another person's upload. A missing archive still deletes. `DatabaseCleanupScheduleTest` holds both.
+  **The server packs of a modpack it deletes stay (Griefed's call, 2026-12-19):** they were linked and downloadable, and
+  deleting them would be a retention rule, which stays with the operator. `deleteModpack` removes the row and the archive
+  only; do not make it delete the packs.
+- **Cancellation in the generation queue is cooperative, on purpose.** The worker runs plugin code, the servertest
+  plugin boots a server, and the worker loop ends on an interrupt, so `cancelRunning()` only marks the task: it runs
+  to its end, its writes (`record`, `save`, the next step's submission) are skipped, and it deletes what it built.
+  Admission is decided under one lock that the worker also takes after `take()`, so a task taken just before
+  `pause()` is dropped rather than started unseen.
+- **A build, one modpack with one run configuration, is queued once.** `TaskExecutionServiceImpl.admit`, which only
+  `/generate` calls, refuses it while it is in flight, from its admission until its last step ends, and the controller
+  answers that with `409`. In flight is an identity set under the same lock: a `TaskDetail`'s `equals` covers fields its
+  steps fill in, so an equality set or `blockingQueue.contains` loses the entry and refuses that build for good. Every
+  way out of the queue must release the task: its last step's end, a drop at `take()`, a pause's drain, a failed or
+  paused admission, and an admission whose `isBuilt` check finds the pack or fails. The controller's "already exists"
+  check reads the modpack before `admit`, so `admit` asks again (`isBuilt`, a fresh read) once the build's place is
+  reserved. A build that left the queue in between has left its pack by then, and the answer is the same 400.
+- **`ResetTimer` must compute the next reset exactly as the scheduler does.** On Spring 7 `@Scheduled` builds a
+  zone-less `CronTrigger`, which takes its zone from the clock it is asked with, and the scheduler's clock is
+  `Clock.systemDefaultZone()`. A trigger with an explicit zone disagrees on the days the clocks change.
+  `ResetScheduleWiringTest.theTimerAgreesWithTheSchedulersOwnTriggerAcrossDaylightSavingTime` asks the scheduler's
+  real trigger, not a copy of it.
+- **`ResetScheduleWiringTest` boots a minimal application over `WebService.configLocationArgument`**, which is how
+  it shows that the `@ConditionalOnProperty` sees the shipped default and a user-home override exactly as the
+  `@Scheduled` placeholder does. Copy it for any new conditional schedule.
+
+## The upload limit (`web/upload`)
+
+- **`UploadLimitFilter` refuses an upload over the hourly limit before multipart parsing**, registered for `/*` at
+  `MaintenanceFilter.ORDER + 1`, so an upload refused for maintenance never uses a slot. `UploadLimitMultipartTest` is
+  the guard that the check sits before `resolveMultipart`: a counting resolver in a plain MVC context with the real
+  controller, and raw multipart requests, because **MockMvc's `multipart()` arrives already resolved and skips the
+  resolver**, which would let the guard pass whatever the order. An upload the controller then turns down keeps its
+  slot.
+- **The key is the container's resolved remote address, never `X-Forwarded-For` read by hand**, which anyone can send.
+  `ClientKey` reads an IPv4-mapped address as IPv4 and any other IPv6 address as its /64, and never resolves a name.
+  Behind a reverse proxy the container's forwarded-header handling has to be on
+  (`server.request.header.forwarded.strategy`). `ForwardedHeaderHandling` decides whether it is, as Boot 4.2 does
+  (strategy, deprecated strategy, cloud platform), and only to warn once about a loopback or private peer. **Never
+  exempt loopback**: behind a misconfigured proxy that switches the limit off for everyone.
+- **The `framework` forwarded-header strategy stops the webservice starting** (`ForwardedHeaderHandling.refuseFramework`,
+  called where the upload filter is built). Spring's `ForwardedHeaderFilter` takes the leftmost `Forwarded` or
+  `X-Forwarded-For` value and checks no peer, so a client could choose its address behind the documented nginx block
+  too. Only `web-server`, Tomcat's `RemoteIpValve`, which believes the header only from internal proxies, is safe.
+  `UploadLimitWiringTest` starts the real configuration under both properties.
+- **One `UploadAdmission` document per admitted upload, with a one-hour TTL from `@Indexed(expireAfter = "1h")`**, which
+  `UploadAdmissionIndexTest` holds equal to `HourlyLimiter.WINDOW`. The TTL is housekeeping only: every count filters
+  by time itself, strictly after `now - WINDOW`, so an upload exactly an hour old no longer counts. Admission times are
+  truncated to the millisecond, the precision MongoDB keeps, or that boundary moves after a round trip.
+- **Check and record run under one in-process lock per key (64 stripes).** Enough for one instance; a second instance
+  sharing the database would need the check made atomic in MongoDB. Pinned with 32 concurrent uploads in memory and 16
+  against the embedded `mongod`.
+- **The settings are Spring's resolved values read through `WebserviceConfig`** (`UploadLimitConfiguration`), so the
+  accessors and the limiter cannot disagree: only `false` disables, and an invalid hourly limit falls back to 5 with a
+  WARN. The test properties carry `hourly-limit=1000`, high rather than off.
+- **An unreachable database refuses the upload with 503** rather than admitting it unchecked. The collection is on the
+  reset's `KEEP` list. `GET /api/v2/modpacks/upload/allowance` is read-only, feeds the upload page, and is where the
+  scanner's ban state and the blacklist are added.
+
+## The generation limit (`web/generation`)
+
+- **`GenerationLimitFilter` sits at `UploadLimitFilter.ORDER + 1`**, so a request refused across sites, for maintenance,
+  for its address or by the upload limit spends none of its budget. It decides on the normalised path, the method and the remote address
+  only, writes through `EarlyRefusal`, and refuses a full queue (`QueueOccupancy.isFull`) *before* it counts the request.
+  The controller asks again, atomically, through `TaskExecutionServiceImpl.admit`, and both answer `503` `QUEUE_FULL` with
+  `Retry-After: 60`. `GenerationLimitFilterTest` holds the order, both budgets apart, and the cross-site refusal spending
+  nothing.
+- **The capacity counts builds in flight, the running one included, and only `admit` refuses for it.** An upload's
+  build goes through `submitTaskInQueue`, is never refused for a full queue, and counts.
+- **The generation limiter and its store are deliberately not beans.** `GenerationLimitConfiguration` builds them inside
+  the filter's registration, because a second `HourlyLimiter` or `AdmissionStore` bean would make every by-type
+  injection of the upload limit's ambiguous. `GenerationQueueCapacity` is the bean the queue takes its capacity from.
+- **`GenerationAdmission` is on the reset's `KEEP` list** for the upload limit's reason: a reset must not hand out a fresh
+  hour. The test properties carry `generation-ip-restriction.hourly-limit=1000`, high rather than off.
+
+## The virus scan (`web/scan`) and bans
+
+- **An upload is scanned in the background, never inside its request.** `ModPackController.uploadModPack` checks the
+  form and hands the upload to `UploadIntake`, which lands it in `<home>/quarantine`, answers 202 with an
+  `UploadProgress`, and runs `UploadScreening` and then `UploadCommit` on a worker. A scan of a large modpack takes
+  minutes (214 MiB, 238 jars: 323 s on one core), so it holds neither the request nor the maintenance gate; only
+  `UploadCommit` enters the gate. `UploadIntakeTest.theScanRunsOutsideTheMaintenanceGate` pins it.
+  - **The quarantine is outside the modpacks root on purpose:** the 00:30 file sweep deletes every file there no row
+    names, landing copies included. Each quarantined file belongs to its task, which deletes it in a `finally`
+    whatever the outcome; startup empties the directory (`UploadQuarantine.prepare`), and the reset leaves in-flight
+    files to their tasks. So a landing name is unique (`<millis>-<uuid>-orig-<name>`, the name cut to 150 bytes), a
+    failed landing deletes what it wrote and is answered 500, and a task ends its upload whatever it throws, an
+    `Error` included, before rethrowing: an upload left SCANNING is polled forever and never forgotten.
+  - **The workers are as many as `max-concurrent-scans` (1 to `WebserviceConfig.MAX_SCAN_CONCURRENCY`, 64), with room
+    for four times as many to wait** (`UploadIntakeConfiguration.WAITING_PER_WORKER`). A full queue refuses at once
+    with 503 `SCANNER_UNAVAILABLE`, which bounds the disk waiting uploads hold. `QuarantineRoom` refuses one with 503
+    `QUARANTINE_FULL` before it lands, scanning on or off, when it would pass `quarantine.budget-mb` or leave less than
+    `quarantine.free-space-floor-mb` free. Arrivals at one moment are decided apart, so each can pass the budget by its
+    own size; the floor protects the disk. The pool is an `Executor` bean, which alone makes Boot drop its
+    `applicationTaskExecutor`; `spring.task.execution.mode=force` in `application.properties`
+    keeps it, and `WebServiceContextTest` checks that both exist.
+  - **What an upload came to lives in memory for an hour after it ended** (`UploadIntake.KEPT`) and is read through
+    `GET /api/v2/modpacks/upload/{uploadId}`. A restart loses it and any scan in flight, so the page reports a 404 as
+    an upload to send again. One instance, like the upload limit. The route's id pattern `[0-9a-f-]+` is what keeps
+    `upload/allowance` from being read as an id; `ModPackUploadRouteTest` pins both.
+- **`UploadScreening` decides from a scan whether an upload may be stored**, and its refusal is the upload's `answer`.
+- **Six outcomes, and a signature is the only threat.** `ScanOutcome.of` reads clamd's reply:
+  - a signature is `Threat`;
+  - any `Heuristics.*` name, or clamd's size-limit `ERROR` even cut off after `INSTREAM size`, is `NotScannable`;
+  - a reply that begins `stream:`, or is cut off within those letters, and is neither `stream: OK`, a whole `FOUND` line
+    nor an `ERROR` line may be naming a threat: cut off it is `IncompleteVerdict`, whole `UnrecognisedVerdict`. An
+    `ERROR` line that also says ` FOUND` counts as such a reply, since clamd's errors name no signature; only the size
+    limit's answer, read first, stays `NotScannable`;
+  - anything else is `Unavailable`.
+
+  Only a threat bans. Fail-open lets only `Unavailable` through, never either verdict that may have been naming a threat;
+  all three are refused as `SCANNER_UNAVAILABLE`. Never report a scanner that failed as a malicious file.
+- **`ClamdClient` is in-house `INSTREAM` over TCP, with no dependency.** It sends chunks of at most 64 KiB as it reads
+  them (`aLargeStreamIsSentWhileItIsReadNeverHeldWhole` withholds the last chunk until clamd has the first). It checks
+  for an early reply before every chunk, because clamd answers and closes once a stream exceeds `StreamMaxLength`, and
+  a reset after that close can lose the answer. A deadline closes the socket after `timeout-seconds`, since
+  `SO_TIMEOUT` does not cover a write clamd stopped reading. A reply cut off before its NUL is read by its text, so it
+  decides as before, and comes back with `ClamdReply.complete` false: the client logs a WARN with its length. A cut-off
+  reply that reads as a recognised answer, a whole `FOUND` line or the size limit's words, decides as it would complete
+  and is logged the same way, escaped and capped. Any other cut-off reply is `IncompleteVerdict` when it began a verdict
+  and `Unavailable` otherwise, named by its length alone, so no log carries the bytes of a reply nothing recognised,
+  which are whatever answered on that port. A complete unexpected reply is clamd's own diagnostic:
+  it is logged escaped (control and non-ASCII characters as `\r`, `\n`, `\t`, `\uXXXX`), cut at 256 characters and
+  followed by its length in bytes, so it can neither forge a log line nor drive a terminal. A signature, a heuristic's
+  name and the size limit's words are escaped and cut the same way, since they reach the log too.
+- **The first upload clamd answers waits for one `STATS` exchange** (`UploadScanner.checkCapacity`, which warns when
+  `max-concurrent-scans` exceeds clamd's `MaxThreads`). That exchange has its own deadline, `ClamdClient.STATS_TIMEOUT`,
+  never the scan's: a clamd whose threads are all busy may queue it, and the scan's `timeout-seconds` would hold that
+  upload's answer for up to fifteen minutes.
+- **LANDMINE — JUnit's `@Timeout` interrupts by default, and a blocked socket write ignores interrupts.** The client's
+  two timeout tests carry `threadMode = SEPARATE_THREAD`; without it, a broken deadline hangs the run instead of failing.
+- **`AddressBanFilter` refuses every `/api/` request from a blacklisted or banned address (Griefed's call,
+  2026-12-14)**, writes and reads alike. It sits at `MaintenanceFilter.ORDER + 1`, ahead of both limits, so a refused
+  address spends no budget and the generation queue is never asked about it. Three things stay open:
+  - `GET .../upload/allowance`, which says until when the ban holds;
+  - `GET .../upload/{uploadId}`, the poll that carries the threat answer which created the ban; refusing it would leave
+    a newly banned uploader polling an upload the page then reports as unknown;
+  - `OPTIONS` preflights.
+
+  The page outside `/api/` loads. With bans on, an unreachable database refuses with 503, since the ban cannot be
+  checked; the blacklist is in memory and still answers 403. One `UploadBan` per key (unique index), a TTL at its own
+  `until` (`expireAfter = "0s"`), every check by time. `UploadBans` is the switch: off, it neither creates nor enforces a
+  ban. On the reset's `KEEP` list.
+- **`UploadBans` also holds the whitelist and the blacklist (`AddressLists`, read once at startup), and takes the
+  client's remote address, deriving the `ClientKey` itself.** A whitelisted address is never banned nor held by a stored
+  ban, but is still scanned and still limited. A blacklisted one is refused by `AddressBanFilter` before its ban is
+  looked up, with 403 `BLACKLISTED` and no `Retry-After`, whatever the limit's and the bans' switches say. The narrower
+  entry decides between the lists, and a tie blacklists. An entry is matched against the whole address, never widened
+  to the /64, and only a full dotted quad is an IPv4 entry: `InetAddress.ofLiteral` reads `10.8` as `10.0.0.8`. Nothing
+  carries the client key on the request; whatever needs it derives it from `request.remoteAddr`.
+- **`ClamdIT` runs only against a real clamd named by `SPC_TEST_CLAMD=host:port`, and skips otherwise. Nobody supplies
+  it in CI.** Start one with the dev compose profile, which publishes `127.0.0.1:3310` and needs about 1 GB:
+  `docker compose -f docker/docker-compose-dev.yml --profile clamav up -d clamav`, then
+  `SPC_TEST_CLAMD=127.0.0.1:3310 ./gradlew :serverpackcreator-app:test --tests '*ClamdIT'`. It builds the EICAR file
+  from two halves at runtime: never commit the whole string, which trips antivirus on developer machines and CI hosts.
+- **`ClamdCapacityIT` measures clamd's scan capacity on a host, through the webservice's own scanner, and runs only when
+  `SPC_MEASURE_CLAMD` names a clamd.** `claude-docs/SCAN-CAPACITY.md` has the procedure and how to read it; size
+  `max-concurrent-scans` from that, never from a laptop. Run it with `--rerun`: the environment is not a task input.
+  The measured clamd needs `DisableCache yes`, or every repeat of a fixture is answered from clamd's clean-file cache;
+  the runner stops at the first level that looks answered from it. `ScanCapacityMeasurementTest` pins the harness's own
+  mechanics against `FakeClamd`.
+- **A Mac that sleeps distorts clamd's time limits.** clamd's `MaxScanTime` runs on the Docker VM's wall clock, which
+  jumps forward on wake, so a scan measured across a sleep reports `Heuristics.Limits.Exceeded.MaxScanTime` early.
+  Measure under `caffeinate`, with a monotonic clock on the client side.
 
 ## Indexes are created after startup, never during it
 
@@ -194,6 +426,22 @@ Keep the return type.
   without `Range`, or whose first range starts at byte 0, counts; a resume, a further segment, `HEAD`, a
   malformed or unsatisfiable range, and a `bytes=0-0` size probe do not (unless that byte is the whole archive).
   Pinned in `DownloadRangeTest`.
+- **A count is one atomic `$inc` that never inserts: never `findById`, change, `save`.** Downloads go through
+  `findAndModify` (which hands back the pack to record), votes through `updateFirst`. Saving a whole document read
+  earlier loses concurrent counts, and since neither entity has `@Version`, re-inserts a pack a reset deleted in
+  between. `CountingIT` casts a hundred concurrent votes and downloads against a real MongoDB.
+- **After its creation a modpack is written field by field, never saved whole.** The generation queue holds a copy read
+  when the build was requested, and the cleanup one read a moment earlier. So `ModPackService.recordProgress` and
+  `removeServerPack` update only their fields, with `updateFirst`, which never inserts:
+  - `recordProgress` does a `$set` of the status, a `$set` of the project fields only when a check found a project, and an
+    `$addToSet` of a generated server pack. It answers whether the modpack was still there. A generation whose last write
+    is not made deletes the server pack it stored, which nothing would refer to, and ends; that happens when its modpack
+    was deleted, or when its task was cancelled before that write. A cancel after the write keeps the linked pack;
+  - `removeServerPack` does a `$pull`.
+
+  The status stays the last build's. A whole-document save of such a copy dropped another build's
+  server pack and the downloads counted meanwhile, and brought back a modpack the nightly cleanup had deleted. `ModPackFieldUpdatesIT`
+  pins all three against a real MongoDB; there is no `saveModpack` to reach for.
 - **Nothing may wrap the response stream.** There is no `ShallowEtagHeaderFilter` (it buffers the whole
   body in memory to hash it), no `server.compression.*`, and no `WebMvcConfigurer` anywhere in the module.
   Adding any of the three silently undoes the streaming the test above thinks it is guarding — the body
@@ -279,7 +527,7 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
 - **`WebServiceContextTest` boots the real application context, and needs no database.** The MongoDB driver
   connects lazily, so every bean is constructed and every injection point resolved without a server; it catches
   wiring breaks (a new constructor parameter, a misplaced annotation — removing `@Service` from `EventService`
-  fails it). **Landmine:** the three schedules are disabled in it via Spring's `CRON_DISABLED` (`-`) —
+  fails it). **Landmine:** every schedule is disabled in it via Spring's `CRON_DISABLED` (`-`) —
   `FileCleanupSchedule` deletes modpack files whose IDs are absent from the database, and a suite running at
   midnight against an unreachable database must not find out what that does. Keep them disabled if you add cases.
 - **`web/storage` and `web/scheduling` have their own tests; copy their patterns.** `StorageSystemTest` drives the
@@ -313,6 +561,25 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
 
 ## Landmines & verified quirks (durable)
 
+- **A migration edits a home's `log4j2.xml` only where it recognises what a release wrote, and edits it in place.** A
+  home keeps the file it was first given, so `MigrationMethods.OneZeroPointZeroPointZero` is the only way 10.0.0's
+  `PluginsLogger` entry and rolling reach it. `LogRollingMigration` touches `ApplicationLogger` and `PluginsLogger` alone,
+  and only when their rolling is exactly one shipped shape. It compares with whitespace between and inside tags reduced,
+  and skips anything inside a comment. A hand-changed rolling, or a file that does not parse (a DOCTYPE is refused), is
+  left byte for byte and reported. If the rolling step throws, `rollingOrNull` logs it, and the `PluginsLogger` change is
+  still written and reported beside the failure. The step is a constructor parameter, so a test can make it throw. Its fixtures under `src/test/resources/migration/log4j2/` are the files 6.0.0, 9.1.0
+  and the 10.0.0 development line shipped. The 10.0.0 one must migrate to the shipped file byte for byte, so a change to
+  the shipped rolling has to change the migration too.
+
+- **Every launcher enables native access; a new one must too.** FlatLaf (GUI) and JLine (`-cli`) load native
+  libraries, and Java 24+ prints a JEP 472 restricted-method warning for that, which a future release turns into
+  a failure. The boot jar's manifest carries `Enable-Native-Access: ALL-UNNAMED` for every `java -jar` launch;
+  anything that starts a main class instead passes `--enable-native-access=ALL-UNNAMED` (install4j's
+  `vmParameters`, the jpackage image's `$JavaOptions`, `bootRun`, the test JVMs, the grinder's start script).
+- **An empty path is the working directory on Java 25** (the landmine is in `serverpackcreator-api/CLAUDE.md`).
+  The CLI's directory prompt, `-scan`, `-cgen`, the interactive generator, the GUI's "open modpack" item and the
+  modpack chooser test emptiness before they ask `File`; keep that order in any new path check. The chooser's start
+  folder is `ConfigEditor.modpackChooserStart`, pinned by `ModpackChooserStartTest`.
 - **LANDMINE — never construct a `Scanner` over `System.in`; prompt through `cli/ConsolePrompt`.**
   `Scanner.close()` closes its source, `System.in` cannot be reopened, and JLine's POSIX terminal holds that
   *same* descriptor as its pty slave (`OsXNativePty`/`LinuxNativePty.current()` pass fd 0; `getSize()` calls
@@ -348,6 +615,11 @@ test fixture production-shaped (a real path with suffix): a fixture that cannot 
 - **`@get:JsonProperty` on Boolean settings fields:** Jackson drops the `is` prefix otherwise, so
   the frontend (`setting-store.js`) reads `undefined`. Keep the annotation on Boolean web-entity
   getters.
+- **Responses go through Boot's Jackson 3 mapper, which finds the Kotlin module on the classpath**
+  (`runtimeOnly(libs.jackson3ModuleKotlin)`, versioned by Boot's BOM). springdoc learns Kotlin's nullability through
+  it, which is where `api-docs.yaml` takes its `required` lists from. `ResponseShapesTest` pins the JSON of every
+  response type through that same mapper, so a module or mapper change that moves a field fails there, by name. The
+  filters' early refusals are written with the API's Jackson 2 mapper instead (`BeanConfiguration.objectMapper`).
 - Stats download-history routes: server packs are `/downloads/serverpacks/{id}` (must not collide
   with the modpack-history route `/downloads/modpacks/{id}`).
 - **Settings dirty-check normalizes on store/read, so the GUI must reload after save.** Several

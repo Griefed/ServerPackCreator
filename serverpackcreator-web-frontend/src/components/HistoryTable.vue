@@ -96,6 +96,7 @@
 <script lang="ts">
 import {defineComponent, ref} from 'vue';
 import {events} from '@/boot/axios';
+import {everyPage} from '@/utils/pages';
 import {date, type QTableColumn} from 'quasar';
 import ModPackCard from '@/components/ModPackCard.vue';
 import ServerPackCard from '@/components/ServerPackCard.vue';
@@ -145,7 +146,7 @@ export default defineComponent({
           showSimulatedReturnData.value = true;
         }, 3000);
       },
-      rows: ref([]),
+      rows: ref<Record<string, unknown>[]>([]),
       columns,
       visibleColumns: ref([ 'modPackId', 'serverPackId', 'status', 'message', 'timestamp', 'errors' ]),
       initialPagination: {
@@ -159,9 +160,8 @@ export default defineComponent({
   },
   methods: {
     loadData() {
-      events.get('all').then(response => {
-        this.rows = [];
-        this.rows = response.data;
+      everyPage<Record<string, unknown>>(events, 'all').then(rows => {
+        this.rows = rows;
         this.visible = false;
         this.showSimulatedReturnData = true;
       }).catch(error => {

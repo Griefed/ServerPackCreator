@@ -28,7 +28,7 @@ import org.springframework.data.mongodb.core.mapping.MongoMappingContext
 import org.springframework.stereotype.Component
 
 /**
- * Creates the indexes the web module's entities declare with `@Indexed`, once the application is up.
+ * Creates the indexes the web module's entities declare with `@Indexed` or `@CompoundIndex`, once the application is up.
  *
  * **Why this exists rather than `spring.data.mongodb.auto-index-creation=true`.** That property makes
  * `MongoTemplate`'s own bean creation create the indexes, during context refresh — measured, an absent
@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component
  * instead means an unreachable database delays the indexes rather than blocking the boot — the same trade
  * `RunConfigurationListMigrationRunner` makes, for the same reason.
  *
- * **`@Indexed` stays the single declaration.** The definitions are resolved from the mapping context with
+ * **The annotation stays the single declaration.** The definitions are resolved from the mapping context with
  * Spring Data's own [MongoPersistentEntityIndexResolver], so no index is restated here and adding one to an
  * entity needs no change to this class.
  */

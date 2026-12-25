@@ -24,7 +24,4 @@ import org.springframework.stereotype.Repository
 
 /** Recorded server-pack downloads. */
 @Repository
-interface ServerPackDownloadRepository : MongoRepository<ServerPackDownload, String> {
-    /** Every recorded download of one server pack. */
-    fun findAllByServerPack(serverPack: ServerPack): List<ServerPackDownload>
-}
+interface ServerPackDownloadRepository : MongoRepository<ServerPackDownload, String>

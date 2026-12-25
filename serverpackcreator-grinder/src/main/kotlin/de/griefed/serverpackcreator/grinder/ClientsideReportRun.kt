@@ -116,7 +116,7 @@ class ClientsideReportRun(
             val resources = ContainerResources.forLimits(config.containerCpus, config.containerMemoryGiB)
             val containerUser = ContainerUser.forDirectory(workDir, config.containerUser)
             val engine = DockerJavaContainerEngine()
-            Runtime.getRuntime().addShutdownHook(Thread { runCatching { engine.close() } })
+            Runtime.getRuntime().addShutdownHook(Thread { val _ = runCatching { engine.close() } })
             return ClientsideReportRun(engine, config.image) {
                 val apiWrapper = ApiWrapper.api(GrinderApplication.resolveSpcPropertiesFile(config.spcProperties, home))
                 val imageJava = ImageJavaRuntimes.from(apiWrapper.versionMeta.minecraft)

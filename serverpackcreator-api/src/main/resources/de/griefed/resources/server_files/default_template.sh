@@ -190,10 +190,13 @@ downloadIfNotExist() {
 # Without this the signal dies here. A pack run under docker or systemd has this script as PID 1, and the
 # kernel discards a signal aimed at PID 1 unless a handler is installed for it -- so the request is lost,
 # the stop window expires, and the server is SIGKILLed with its world unsaved.
+#
+# A stop that arrives while the server is being launched, before its pid has been stored, still reaches it.
 stopServer() {
-  if [[ -n "${SERVER_PID}" ]]; then
-    kill -TERM "${SERVER_PID}" 2>/dev/null
-    wait "${SERVER_PID}" 2>/dev/null
+  local pid="${SERVER_PID:-$!}"
+  if [[ -n "${pid}" ]]; then
+    kill -TERM "${pid}" 2>/dev/null
+    wait "${pid}" 2>/dev/null
   fi
   exit 143
 }

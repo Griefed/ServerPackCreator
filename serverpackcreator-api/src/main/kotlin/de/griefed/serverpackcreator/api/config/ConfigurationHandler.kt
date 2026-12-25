@@ -302,7 +302,8 @@ class ConfigurationHandler(
             log.error("No read-permission for ${packConfig.serverPropertiesPath}")
         }
 
-        if (modpack.isDirectory) {
+        // Java 25 reads an empty path as the working directory.
+        if (packConfig.modpackDir.isNotEmpty() && modpack.isDirectory) {
             isDir(packConfig, configCheck)
         } else if (modpack.isFile && modpack.name.endsWith("zip")) {
             packConfig.source = ModpackSource.ZIP
@@ -365,7 +366,8 @@ class ConfigurationHandler(
      */
     fun checkForProjectInformation(packConfig: PackConfig) {
         val modpackDirectory = File(packConfig.modpackDir)
-        if (!modpackDirectory.isDirectory) {
+        // Java 25 reads an empty path as the working directory.
+        if (packConfig.modpackDir.isEmpty() || !modpackDirectory.isDirectory) {
             log.info("Modpack is not a directory. Skipping project information gathering.")
             return
         }
@@ -580,7 +582,8 @@ class ConfigurationHandler(
         val modpack = File(packConfig.modpackDir)
         log.info("Performing security scans")
         log.info("Performing Nekodetector scan")
-        if (modpack.isDirectory) {
+        // Java 25 reads an empty path as the working directory.
+        if (packConfig.modpackDir.isNotEmpty() && modpack.isDirectory) {
             configCheck.otherErrors.addAll(nekodetectorFindings(modpack.toPath(), scan))
         } else {
             log.warn("Nekodetector scan skipped: ${packConfig.modpackDir} is not a directory.")
@@ -727,8 +730,9 @@ class ConfigurationHandler(
         // here: an `assert` is disabled at runtime outside tests, and `!!` inside a catch for the
         // NullPointerException it produces yields an empty suggestion list and a
         // log line about "copy dirs" that described a different problem, so an unreadable modpack
-        // silently produced a server pack with no directories in it.
-        val entriesInModpack = File(modpackDir).listFiles()
+        // silently produced a server pack with no directories in it. An empty path is treated the same way,
+        // because Java 25 lists it as the working directory.
+        val entriesInModpack = if (modpackDir.isEmpty()) null else File(modpackDir).listFiles()
         val dirsInModpack: ArrayList<InclusionSpecification> = ArrayList(100)
         if (entriesInModpack == null) {
             log.error(
@@ -760,12 +764,28 @@ class ConfigurationHandler(
         manifestParser.checkManifests(destination, packConfig, configCheck)
 
     /**
+     * [checkManifests], reading the parent's launcher-instance manifests only when [parentIsInstanceFolder] says the
+     * parent is an instance; see [ModpackManifestParser.manifestCandidates]. The shorter overload decides that through
+     * [ModpackManifestParser.parentIsInstanceFolder].
+     */
+    fun checkManifests(
+        destination: String,
+        packConfig: PackConfig,
+        configCheck: ConfigCheck,
+        parentIsInstanceFolder: Boolean
+    ): String? = manifestParser.checkManifests(destination, packConfig, configCheck, parentIsInstanceFolder)
+
+    /**
      * Every launcher-manifest [checkManifests] looks for in [destination], existing or not. Reads
      * [ModpackManifestParser.manifestCandidates] rather than holding its own copy, so the published
      * facade and the list actually consulted cannot drift apart.
      */
     fun manifestCandidates(destination: String): List<File> =
         manifestParser.manifestCandidates(destination)
+
+    /** [manifestCandidates] for a [destination] whose parent may not be a launcher instance. */
+    fun manifestCandidates(destination: String, parentIsInstanceFolder: Boolean): List<File> =
+        manifestParser.manifestCandidates(destination, parentIsInstanceFolder)
 
     /**
      * Prints all passed fields to the console and serverpackcreator.log. Used to show the user the
@@ -878,6 +898,12 @@ class ConfigurationHandler(
         manifestParser.updatePackName(packConfig, *childNodes)
 
     /**
+     * Downloads the icon the modpack's launcher manifest names and points [PackConfig.serverIconPath] at it, as
+     * [ModpackManifestParser.downloadModpackIcon] describes. Nothing in [checkConfiguration] calls it.
+     */
+    fun downloadModpackIcon(packConfig: PackConfig): Boolean = manifestParser.downloadModpackIcon(packConfig)
+
+    /**
      * Update the given PackConfig with values from a CurseForge minecraftinstance.json.
      */
     @Throws(IOException::class)
@@ -980,6 +1006,7 @@ class ConfigurationHandler(
                 val files = modpackDirectory.listFiles()
 
                 packConfig.name = checkManifests(modpackDirectory.absolutePath, packConfig)
+                downloadModpackIcon(packConfig)
 
                 if (files != null && files.isNotEmpty()) {
                     for (file in files) {

@@ -90,11 +90,11 @@ jobs:
           persist-credentials: false
 
       # The JDK Gradle and the grinder run on. Servers boot on the JDKs inside the runtime image.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
-          java-version: '21'
+          java-version: '25'
           check-latest: true
 
       # Read-only: mod code runs in this job, and clientside-accept.yml (contents: write) must never restore

@@ -3,9 +3,10 @@
 
 `docker/Dockerfile` runs a full Gradle build on the repository root as its context. A task input that
 `.dockerignore` keeps out of that context fails the image build with "Input file does not exist", and the
-only other safeguard is a comment. This finds every `inputs.file(...)` in the build scripts, names the task
-declaring it, and checks the path against `.dockerignore` with Docker's rules (`**`, a directory pattern
-excluding its contents, the last matching line winning, `!` re-including). Inputs of a task the Dockerfile
+only other safeguard is a comment. This finds every path an `inputs.file(...)`, `inputs.files(...)` or
+`inputs.dir(...)` in the build scripts names, names the task declaring it, and checks the path against
+`.dockerignore` with Docker's rules (`**`, a directory pattern excluding its contents, the last matching
+line winning, `!` re-including). Inputs of a task the Dockerfile
 skips with `-x :project:task` are reported as exempt rather than as findings.
 
 Usage: python3 misc/dockerignore-inputs-check.py [repository-root]
@@ -16,7 +17,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-INPUT = re.compile(r"""inputs\.file\(\s*(rootProject\.file|file)\(\s*"([^"]+)"\s*\)""")
+INPUT_CALL = re.compile(r"inputs\.(?:file|files|dir)\(")
+PATH = re.compile(r'(rootProject\.file\(\s*)?"([^"]+)"')
 TASK_OPENER = re.compile(r"""^\s*tasks\.(?:named(?:<[^>]*>)?\(\s*"([^"]+)"|(\w+))""")
 SKIPPED = re.compile(r"-x\s+(:[\w:.-]+)")
 
@@ -67,8 +69,19 @@ def is_excluded(path: str, rules: list) -> bool:
     return excluded
 
 
+def call_arguments(text: str, start: int) -> str:
+    """The text between the parenthesis opening at `start - 1` and the one closing it."""
+    depth, index = 1, start
+    while index < len(text) and depth:
+        depth += {"(": 1, ")": -1}.get(text[index], 0)
+        index += 1
+    return text[start:index - 1]
+
+
 def declared_inputs(root: Path) -> list:
-    """`(task path, repository-relative input path)` for every `inputs.file(...)` in a build script."""
+    """`(task path, repository-relative input path)` for every path an `inputs.file`, `inputs.files` or `inputs.dir`
+    call in a build script names. A path is the project's, as Gradle resolves a string, unless `rootProject.file`
+    wraps it."""
     found = []
     for script in sorted(root.rglob("build.gradle.kts")):
         relative = script.relative_to(root)
@@ -80,13 +93,17 @@ def declared_inputs(root: Path) -> list:
             continue
         module_dir = script.parent
         project = module_dir.relative_to(root).as_posix()
-        task = None
-        for line in script.read_text().splitlines():
+        text = script.read_text()
+        task_by_line, task = [], None
+        for line in text.splitlines():
             opener = TASK_OPENER.match(line)
             if opener:
                 task = opener.group(1) or opener.group(2)
-            for kind, value in INPUT.findall(line):
-                base = root if kind == "rootProject.file" else module_dir
+            task_by_line.append(task)
+        for call in INPUT_CALL.finditer(text):
+            task = task_by_line[text.count("\n", 0, call.start())]
+            for wrapper, value in PATH.findall(call_arguments(text, call.end())):
+                base = root if wrapper else module_dir
                 target = (base / value).resolve().relative_to(root.resolve()).as_posix()
                 found.append((f":{project}:{task}" if project != "." else f":{task}", target))
     return found

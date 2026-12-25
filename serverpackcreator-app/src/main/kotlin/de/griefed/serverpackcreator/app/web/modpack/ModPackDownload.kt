@@ -20,14 +20,24 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
 import org.springframework.data.annotation.PersistenceCreator
+import org.springframework.data.mongodb.core.index.CompoundIndex
+import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.mapping.DBRef
 import org.springframework.data.mongodb.core.mapping.Document
 import org.springframework.data.mongodb.core.mapping.FieldType
 import org.springframework.data.mongodb.core.mapping.MongoId
 import java.util.*
 
-/** One recorded modpack download, kept as a row for the same reason as `ServerPackDownload`: a counter cannot answer "when". */
+/**
+ * One recorded modpack download, kept as a row for the same reason as `ServerPackDownload`: a counter cannot answer
+ * "when". The indexes serve the history in `DownloadStatsService.HISTORY_ORDER`, whole and per pack, which
+ * `ListOrderIndexTest` keeps them in step with.
+ */
 @Document
+@CompoundIndexes(
+    CompoundIndex(name = "newestFirst", def = "{'downloadedAt': -1, '_id': -1}"),
+    CompoundIndex(name = "modPackNewestFirst", def = "{'modPack': 1, 'downloadedAt': -1, '_id': -1}")
+)
 class ModPackDownload {
 
     /**

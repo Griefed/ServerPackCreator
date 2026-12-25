@@ -19,27 +19,28 @@
  */
 package de.griefed.serverpackcreator.api
 
+import com.electronwill.nightconfig.core.CommentedConfig
+import de.griefed.serverpackcreator.api.plugins.swinggui.ExtensionConfigPanel
 import de.griefed.serverpackcreator.api.plugins.swinggui.ExtensionTab
+import io.mockk.mockk
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.core.Logger
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.util.Optional
 
 /**
- * Pins that the logger name plugins actually log through reaches `plugins.log`.
+ * Pins that plugin output reaches `plugins.log`: the API hands plugins `PluginsLogger`, and `AddonsLogger`, the name
+ * older plugins ask log4j for themselves, is routed to the same appender.
  *
- * [ExtensionTab] and `ExtensionConfigPanel` hand every plugin a logger named `AddonsLogger`, and the example
- * plugin's KDoc tells third parties that ServerPackCreator "configures that appender for plugins specifically".
- * It did not: `log4j2.xml` declared only `PluginsLogger`, so `AddonsLogger` fell through to Root and every
- * plugin's output landed in `serverpackcreator.log` instead — the one file a user is told *not* to read when a
- * plugin misbehaves. Nothing failed, which is why it survived: a logger with no configuration is a working
- * logger pointed at the wrong file.
+ * A logger name with no configuration behind it still works: it inherits Root and writes `serverpackcreator.log`,
+ * the one file a user is told *not* to read when a plugin misbehaves. So the extension points are asserted to hand
+ * out the name, and the log4j configurations to route it.
  *
- * Two assertions rather than one, because the runtime check alone would pin the *test* configuration.
- * `src/test/resources/log4j2.xml` shadows the shipped file on the test classpath, so a green runtime assertion
- * says nothing about what users get. The shipped resource is therefore read from disk as well, and both copies
- * are asserted so they cannot drift apart.
+ * The runtime check alone would pin the *test* configuration: `src/test/resources/log4j2.xml` shadows the shipped
+ * file on the test classpath, so a green runtime assertion says nothing about what users get. The shipped resource
+ * is therefore read from disk as well, and both copies are asserted so they cannot drift apart.
  */
 internal class PluginLoggingRoutingTest {
 
@@ -48,8 +49,17 @@ internal class PluginLoggingRoutingTest {
         .firstOrNull { File(it, ".gitignore").isFile && File(it, ".git").exists() }
         ?: File("..").absoluteFile
 
-    /** The logger name `ExtensionTab` hands every plugin. Changing it is a published-API behaviour change. */
-    private val pluginLoggerName = "AddonsLogger"
+    /** The shipped log4j configuration and the one this JVM reads. */
+    private val configurations = listOf(
+        "serverpackcreator-api/src/main/resources/log4j2.xml",
+        "serverpackcreator-api/src/test/resources/log4j2.xml"
+    )
+
+    /** The logger name every plugin logs through. Changing it is a published-API behaviour change. */
+    private val pluginLoggerName = "PluginsLogger"
+
+    /** The name plugins written before [pluginLoggerName] existed ask log4j for themselves. */
+    private val legacyPluginLoggerName = "AddonsLogger"
 
     /** The appender that writes `plugins.log`, and the only appender a plugin's output belongs in. */
     private val pluginsAppenderName = "PluginsLogger"
@@ -67,7 +77,7 @@ internal class PluginLoggingRoutingTest {
         Assertions.assertTrue(
             appenders.contains(pluginsAppenderName),
             "Logger '$pluginLoggerName' must write '$pluginsAppenderName', but resolved to $appenders. " +
-                    "A plugin logging through ExtensionTab.log lands in serverpackcreator.log instead of plugins.log."
+                    "A plugin logging through it lands in serverpackcreator.log instead of plugins.log."
         )
     }
 
@@ -79,10 +89,7 @@ internal class PluginLoggingRoutingTest {
      */
     @Test
     fun bothLog4jConfigurationsDeclareThePluginLogger() {
-        for (relativePath in listOf(
-            "serverpackcreator-api/src/main/resources/log4j2.xml",
-            "serverpackcreator-api/src/test/resources/log4j2.xml"
-        )) {
+        for (relativePath in configurations) {
             val configuration = File(repositoryRoot, relativePath)
             Assertions.assertTrue(configuration.isFile, "$relativePath must exist.")
             val declaration = Regex(
@@ -95,8 +102,51 @@ internal class PluginLoggingRoutingTest {
                         "falls through to Root and lands in serverpackcreator.log."
             )
             Assertions.assertTrue(
-                declaration!!.value.contains("""ref="$pluginsAppenderName""""),
+                declaration?.value.orEmpty().contains("""ref="$pluginsAppenderName""""),
                 "$relativePath declares '$pluginLoggerName' but does not route it to '$pluginsAppenderName'."
+            )
+        }
+    }
+
+    /** Both Swing extension points hand a plugin the logger every other part of a plugin logs through. */
+    @Test
+    fun theSwingExtensionPointsHandAPluginThePluginLogger() {
+        val tab = object : ExtensionTab(mockk(), mockk(), mockk(), Optional.empty(), Optional.empty()) {
+            val handedOut: String get() = log.name
+        }
+        val panel = object : ExtensionConfigPanel(
+            mockk(), mockk(), mockk(), mockk(), Optional.empty(), "Logging test", "logging-test"
+        ) {
+            val handedOut: String get() = pluginsLog.name
+            override fun serverPackExtensionConfig() = ArrayList<CommentedConfig>()
+            override fun setServerPackExtensionConfig(serverPackExtensionConfig: ArrayList<CommentedConfig>) {}
+            override fun clear() {}
+        }
+
+        Assertions.assertEquals(pluginLoggerName, tab.handedOut, "ExtensionTab.log")
+        Assertions.assertEquals(pluginLoggerName, panel.handedOut, "ExtensionConfigPanel.pluginsLog")
+    }
+
+    /**
+     * A plugin that asks log4j for [legacyPluginLoggerName] itself, as plugins written before [pluginLoggerName]
+     * existed do, still writes the plugins appender, at runtime and in both configurations.
+     */
+    @Test
+    fun theLegacyPluginLoggerNameWritesThePluginsAppender() {
+        val appenders = (LogManager.getLogger(legacyPluginLoggerName) as Logger).appenders.keys
+        Assertions.assertTrue(
+            appenders.contains(pluginsAppenderName),
+            "Logger '$legacyPluginLoggerName' must write '$pluginsAppenderName', but resolved to $appenders."
+        )
+        for (relativePath in configurations) {
+            val declaration = Regex(
+                """<Logger\s+name="$legacyPluginLoggerName".*?</Logger>""",
+                setOf(RegexOption.DOT_MATCHES_ALL)
+            ).find(File(repositoryRoot, relativePath).readText())
+            Assertions.assertTrue(
+                declaration?.value.orEmpty().contains("""ref="$pluginsAppenderName""""),
+                "$relativePath must route '$legacyPluginLoggerName' to '$pluginsAppenderName', or a plugin " +
+                        "asking for it by name lands in serverpackcreator.log."
             )
         }
     }

@@ -47,15 +47,20 @@ one a careless import silently destroys.
 
 ## The grind axis is the Minecraft version-line
 
-`ClientsideVerifier.report` asks `BootCandidateSelector.pickGrindTargets` for one `GrindTarget` per Minecraft
+`ClientsideVerifier.report` asks `BootCandidateSelector.selectGrindTargets` for one `GrindTarget` per Minecraft
 version-line `MinecraftLinePolicy` selects, each under the first of `LOADER_PRIORITY`
 (`NeoForge, Forge, Fabric, Quilt, LegacyFabric`) that line publishes a bootable build for. **Why:** sideness is a
 property of a *build*; a per-loader axis re-asks the same era and never boots old, separate codebases.
 
-- **`pickGrindTargets` runs the priority order twice, and the second pass is load-bearing.** An untagged file
+- **`selectGrindTargets` runs the priority order twice, and the second pass is load-bearing** (`pickGrindTargets` is its
+  facade, keeping the targets only). An untagged file
   matches *every* loader, so one pass would hand it to NeoForge while Forge had a tagged file — a jar the loader
   ignores, which can boot cleanly and publish a false `CLEAR`. Hence `pickBootableCandidate`'s
   `untaggedFallback`: off in pass one, on in pass two.
+- **A line no loader can boot is reported, never silently dropped.** `selectGrindTargets` returns each such line as a
+  `SkippedLine` with its reason (only loaders no grind boots, or no installable build of the loaders it was offered
+  to at its versions); `ClientsideReport.skippedLines` carries them, the renderer lists them under the table, and the
+  grinder daemon's `Done` line names them, since a project with no row records no verdict.
 - **A file's *versions* are narrowed to the line, not just its files** — files are tagged across lines, and
   handing the whole set lets a 1.20 row boot at 1.21.
 - **`targetDisprovingTheCrash` asks for another *row*, not another loader** (`other !== verdict`): two rows may
@@ -93,9 +98,13 @@ property of a *build*; a per-loader axis re-asks the same era and never boots ol
   gets no such guard.
 - **The version range lives in the jar, never in the platform ref.** `PlatformDependencyDemand.demandedConstraint`
   finds it through the same fuzzy id-to-slug match `isDemanded` uses — one matcher, not two.
-- **Never resolve an unknown mod id by platform text search** — it returns other people's mods. Unresolvable ids
-  get **verified** `KnownModIds` entries (Modrinth ref checked by reading the id from that project's jar,
-  CurseForge id by its file names), never a smarter guess.
+- **A platform text search proposes, the jar decides.** A search returns other people's mods whose names resemble
+  the id, so `askSearchHits` (Modrinth's `/v2/search`, faceted by loader and Minecraft version) only feeds candidates
+  to the same probe `askLinkedProjects` uses: each is downloaded outside `mods/`, read, learned, and staged only
+  when its own `id`/`provides` names the id. Never stage, learn or map a hit by its name. It runs last, after the
+  linked projects, at most `MAX_SEARCH_PROBES` downloads per id; `LearnedMappingStagingTest` pins the order, the cost
+  and the decoy. Ids that stay unresolvable get **verified** `KnownModIds` entries (Modrinth ref checked by reading
+  the id from that project's jar, CurseForge id by its file names), never a smarter guess.
 - **Known not-ours failures** (upstream-unsatisfiable ranges, the Sinytra Connector placeholder, non-dependency
   failures) are listed in the archive so they are not re-opened.
 
@@ -299,10 +308,11 @@ ships unused into server packs — cheaper than a false positive stripping a wor
 - **The jar is the authority on what it needs.** A platform-declared dependency the descriptor never names goes to
   `unmapped` and never refuses (`PlatformDependencyDemand`; fuzzy slug-vs-id by necessity). `null` declared-ids
   leaves the platform in charge; an empty set is a read descriptor asking for nothing.
-- **`askLinkedProjects`** is the last step for a required, jar-declared id nothing else resolves: probe the page's
+- **`askLinkedProjects`** is the step for a required, jar-declared id nothing cheaper resolves: probe the page's
   linked projects (required + optional, never `incompatible`/`embedded`), learn everything probed, track a per-jar
   `probed` set, probe outside `mods/` and delete, stage a match via the ordinary path.
-  `nothingIsProbedWhileTheIdStillResolves` pins the cost.
+  `nothingIsProbedWhileTheIdStillResolves` pins the cost. The search above is the step after it, through the same
+  `probeFor`.
 - **Manifest dependencies and Fabric API / QSL modules.** `KnownModIds` bridges vocabularies.
   - **LANDMINE — Fabric API modules are mapped by RULE, not table**: `fabric-<x>-v<digits>`, plus `fabric-api-base`
     and `fabric-renderer-indigo`. `notFabricApi` holds only **observed** collisions (lucko's

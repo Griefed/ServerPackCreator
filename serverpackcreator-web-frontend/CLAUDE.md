@@ -12,10 +12,12 @@
   `quasar prepare`/`dev`/`build`).
 - `npm test` — Vitest (`vitest run`).
 - **`package.json`'s `packageManager` is enforced, not a note.** The Gradle build
-  (`serverpackcreator.quasar-conventions`, the siouan frontend plugin) installs its pinned Node and then has
-  Corepack download and activate exactly the npm that `packageManager` names, so `./gradlew build` — locally,
-  in CI and in the Docker builder stage — runs that npm. Bumping it is a build-tool change: check that the new
-  npm supports the plugin's `nodeVersion`. A plain `npm` on your PATH is not that version, so regenerate the
+  (`serverpackcreator.quasar-conventions`, the siouan frontend plugin) installs its pinned Node, installs its
+  pinned Corepack (`corepackVersion`; Node 25 and later no longer bundle one), and then has Corepack download
+  and activate exactly the npm that `packageManager` names, so `./gradlew build` — locally, in CI and in the
+  Docker builder stage — runs that npm. Bumping it is a build-tool change: check that the new npm supports the
+  plugin's `nodeVersion`. **Renovate manages neither `nodeVersion` nor `corepackVersion`**: both are strings
+  in a build script, so check them by hand when the frontend's dependencies are updated. A plain `npm` on your PATH is not that version, so regenerate the
   lockfile with `npx npm@<packageManager version> install` to match what the build runs.
 
 ## Path aliases
@@ -55,6 +57,47 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   `test/components/AboutItem.test.ts` (smoke), `test/components/ErrorsCard.test.ts` (props→rows).
   Just `mount(Component, { props })`; pass plugins like Notify via
   `global: { plugins: [[Quasar, { plugins: { Notify } }]] }` when a component needs them.
+- **Strings live in `src/i18n/en-US`, the only locale,** and templates read them with `$t` (the boot file sets
+  `globalInjection`). `test/install-i18n.ts` installs the same messages for every component test, so a test needs no
+  i18n setup of its own.
+- **A component that reads the settings store needs a Pinia, and a layout test that does not care should stub it.**
+  `MainLayout.test.ts` stubs `ResetCountdown`, which refreshes the store on mount, and pins only that the toolbar
+  carries it. `test/components/ResetCountdown.test.ts` is the template for a timer-driven component: fake timers,
+  `vi.setSystemTime`, `advanceTimersByTimeAsync`, and answers built when they are fetched.
+- **The countdown never polls.** It counts against the server's clock (`serverTime` and the offset the store
+  measures) and fetches the settings again only at zero, backing off for as long as that fetch fails, whatever the
+  failure. A periodic settings fetch would put every open tab on a timer against the backend.
+- **An accepted upload is followed, which is the one poll the page makes.** The upload route answers 202 with an
+  `uploadId` before the virus scan runs; `SubmitModPackForm.followUpload` asks `upload/{id}` every 3 s while the state
+  is `SCANNING`, and hands the ended upload's `answer` to the same success or refusal path a synchronous answer took.
+  Unmounting aborts the request in flight and ends the follow, so a late answer is dropped unreported. A 404 means the
+  server forgot or lost the upload and is reported as one to send again. Any other failed poll is retried at the same
+  interval, and five in a row say the state is unknown: a poll that fails never reports the upload as failed, because
+  the server goes on to store it. An error while reporting the ended upload is caught: the page frees the form, which
+  would otherwise wait for good, then says the upload has ended but its result could not be shown: `upload.unreported`
+  for a stored upload, and `upload.unreportedRefused` for a refused one, which stored nothing and so is not sent to the
+  modpack list. When not even that notification can be shown, the console says so.
+- **The list routes answer 100 rows at a time, and the SPA walks them by link.** `utils/pages.everyPage` asks for the
+  first window, then follows each answer's `rel="next"` link, whose query (`?after=…&size=100`) it asks of the same
+  path, until an answer has none. The server pages by key, so a row added or deleted during a walk moves no other row.
+  An answer with no `Link` header that holds fewer rows than its `X-Total-Count` means a proxy stripped the links, and
+  the walk fails rather than show part of a list; so does a next link that is not query-only, or one already followed,
+  which would loop. The modpack and history tables and the upload form's two selectors load through it, so they hold
+  every row and sort and search across all of them. Server-side pagination (`QTable`'s `@request` with `rowsNumber`
+  from `X-Total-Count`) is the next step for large instances, but it confines sorting and the search box to one window
+  unless the API learns server-side sort and search.
+- **Neither does the upload allowance.** `upload-allowance-store` asks the allowance route when the upload form opens,
+  after every upload and after every failure but a 429, whose `retryAfterSeconds` it takes from the body;
+  `UploadAllowanceNotice` asks again only once `availableAt` has come. A failure to ask offers the upload, because the
+  server enforces the limit whatever the page believes. `SubmitModPackForm.test.ts`'s axios mock routes `get` by URL so
+  the allowance route answers.
+- **A ban outlasts the hour, and the page claims one only when an answer names its end.**
+  `SubmitModPackForm.answerRefusal` turns each scan outcome and a 403 into the page's own en-US words and records a ban
+  from `bannedUntil`; a threat without one says nothing about a pause. Pinned by "a threat that paused nothing claims
+  no pause", which fails when the page claims one anyway.
+- **A blacklisted address has no time at which it may upload again**, so the store's `exhausted` holds with
+  `availableAt` null and the notice's ticker never asks for it. `blacklisted` comes from the allowance or a
+  `BLACKLISTED` refusal, outranks a ban, and is cleared by a failure to ask like the rest.
 
 ## OPEN ISSUES — flagged, NOT yet fixed
 
@@ -89,6 +132,9 @@ exist. In `.vue` templates the asset form is `~@/assets/x`, and in SCSS it is `u
   only non-presentational logic is trivial column `format` lambdas (`.length`, `date.formatDate`);
   pinning them means mounting the full QTable with mocked rows and asserting slot-rendered cells —
   high brittleness, near-zero logic density. Not worth it (same call as `LarsonScanner`).
+  **One exception: `ServerPacksTable`'s vote.** Its HTTP method is a contract with the backend, which takes a vote as
+  POST only, so `test/components/ServerPacksTable.test.ts` casts one through the component instance and asserts
+  `post`, never `get`; the cells stay untested.
 - 4f (done): **MainLayout + AboutPage**, suite 23→31. `MainLayout` holds the last real uncovered logic: its
   drawer `linksList` is compared against `src/router/routes` **in both directions** (a page with no link is
   unreachable; a link with no route goes nowhere) rather than against a copy of itself, and `drawerClick` is

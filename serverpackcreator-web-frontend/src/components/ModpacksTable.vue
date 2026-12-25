@@ -89,6 +89,8 @@
 import {defineComponent, ref} from 'vue';
 import {modpacks} from '@/boot/axios';
 import {formatBytes} from '@/utils/format';
+import {everyPage} from '@/utils/pages';
+import type {ModPack} from '@/types/api';
 import {date, type QTableColumn} from 'quasar';
 import ServerPacksTable from '@/components/ServerPacksTable.vue';
 
@@ -146,7 +148,7 @@ export default defineComponent({
           showSimulatedReturnData.value = true;
         }, 3000);
       },
-      rows: ref([]),
+      rows: ref<ModPack[]>([]),
       columns,
       visibleColumns: ref([ 'id', 'name', 'download', 'downloads', 'status', 'size', 'serverPacks', 'sha256', 'dateCreated' ]),
       initialPagination: {
@@ -159,9 +161,8 @@ export default defineComponent({
   },
   methods: {
     loadData() {
-      modpacks.get('all').then(response => {
-        this.rows = [];
-        this.rows = response.data;
+      everyPage<ModPack>(modpacks, 'all').then(rows => {
+        this.rows = rows;
         this.visible = false;
         this.showSimulatedReturnData = true;
       }).catch(error => {

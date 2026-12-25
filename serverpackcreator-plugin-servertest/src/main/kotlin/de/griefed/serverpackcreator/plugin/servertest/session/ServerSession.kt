@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.plugin.servertest.session
 
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import java.io.File
@@ -75,7 +76,7 @@ class ServerSession(
     /** Set by the first line the listener failed to take, so that failure is logged once. */
     private val listenerFailed = AtomicBoolean(false)
 
-    private val log: Logger = LogManager.getLogger("AddonsLogger")
+    private val log: Logger = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
 
     /** The current state, also pushed to [onState] on every change. */
     @Volatile

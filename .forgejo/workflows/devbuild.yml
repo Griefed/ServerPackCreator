@@ -275,20 +275,3 @@ jobs:
         run: |
           wget -O continuous/source.zip    https://git.griefed.de/Griefed/ServerPackCreator/archive/continuous.zip
           wget -O continuous/source.tar.gz https://git.griefed.de/Griefed/ServerPackCreator/archive/continuous.tar.gz
-
-      - name: Cleanup continuous on server
-        uses: https://github.com/tiyee/action-ssh@v1.0.1
-        with:
-          host: ${{ secrets.SPCUPLOAD_HOST }}
-          username: ${{ secrets.SPCUPLOAD_USERNAME }}
-          privateKey: ${{ secrets.SPCUPLOAD_KEY }}
-          command: 'rm -rf ~/spc/continuous'
-
-      - name: Upload to server
-        uses: https://github.com/nogsantos/scp-deploy@v1.3.0
-        with:
-          src: ./continuous
-          host: ${{ secrets.SPCUPLOAD_HOST }}
-          remote: "${{ secrets.SPCUPLOAD_TARGET }}"
-          user: ${{ secrets.SPCUPLOAD_USERNAME }}
-          key: ${{ secrets.SPCUPLOAD_KEY }}

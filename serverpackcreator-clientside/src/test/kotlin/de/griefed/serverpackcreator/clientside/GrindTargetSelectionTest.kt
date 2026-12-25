@@ -25,6 +25,7 @@ import de.griefed.serverpackcreator.clientside.selection.BootCandidateSelector
 import de.griefed.serverpackcreator.clientside.selection.MinecraftLinePolicy
 import de.griefed.serverpackcreator.clientside.platform.ModFile
 import de.griefed.serverpackcreator.clientside.platform.ReleaseChannel
+import de.griefed.serverpackcreator.clientside.platform.SkippedLine
 
 /**
  * Pins [BootCandidateSelector.pickGrindTargets] — one grind per Minecraft version-line, each under a single
@@ -242,6 +243,84 @@ internal class GrindTargetSelectionTest {
                     aether, MinecraftLinePolicy(newestCount = 1, anchors = emptySet()), anythingBoots
                 )
             )
+        )
+    }
+
+    /**
+     * A line no loader can boot is skipped with the reason, so a report with no rows still says why. A line whose
+     * builds exist only for a loader no installable build serves names the loader and the versions it was asked for.
+     */
+    @Test
+    fun aLineNoLoaderCanInstallIsSkippedWithTheLoadersAndVersionsItWasAskedFor() {
+        val files = listOf(
+            ModFile("mod-1.21.1-forge.jar", setOf("Forge"), setOf("1.21", "1.21.1"), "https://cdn/f", null, emptyList()),
+            ModFile("mod-1.20.1-neoforge.jar", setOf("NeoForge"), setOf("1.20.1"), "https://cdn/n", null, emptyList())
+        )
+        val selection = BootCandidateSelector.selectGrindTargets(files, MinecraftLinePolicy()) { _, version ->
+            version == "1.20.1"
+        }
+
+        Assertions.assertEquals(listOf("1.20 NeoForge mod-1.20.1-neoforge.jar @ 1.20.1"), render(selection.targets))
+        Assertions.assertEquals(
+            listOf(SkippedLine("1.21", "no Forge build can be installed for Minecraft 1.21.1 or 1.21")),
+            selection.skipped
+        )
+    }
+
+    /** A line published only for loaders outside [BootCandidateSelector.LOADER_PRIORITY] names them. */
+    @Test
+    fun aLinePublishedOnlyForLoadersNoGrindBootsNamesThem() {
+        val files = listOf(
+            ModFile("plugin-1.21.1.jar", setOf("Paper", "Bukkit"), setOf("1.21.1"), "https://cdn/p", null, emptyList())
+        )
+        val selection = BootCandidateSelector.selectGrindTargets(files, MinecraftLinePolicy(), anythingBoots)
+
+        Assertions.assertEquals(emptyList<BootCandidateSelector.GrindTarget>(), selection.targets)
+        Assertions.assertEquals(
+            listOf(SkippedLine("1.21", "published only for Bukkit and Paper, which no grind boots")),
+            selection.skipped
+        )
+    }
+
+    /** A loader name is the platform's text, so a line break or an escape in it cannot split or colour the reason. */
+    @Test
+    fun aPublishedLoaderNameCannotBreakTheReasonOverSeveralLines() {
+        val files = listOf(
+            ModFile(
+                "plugin-1.21.1.jar", setOf("Paper\n## forged", "\u001B[31mBukkit"), setOf("1.21.1"), "https://cdn/p", null,
+                emptyList()
+            )
+        )
+        val selection = BootCandidateSelector.selectGrindTargets(files, MinecraftLinePolicy(), anythingBoots)
+
+        Assertions.assertEquals(
+            listOf(SkippedLine("1.21", "published only for [31mBukkit and Paper ## forged, which no grind boots")),
+            selection.skipped
+        )
+    }
+
+    /** An untagged file could be any loader, so its line names every loader it was offered to. */
+    @Test
+    fun anUntaggedLineNamesEveryLoaderItWasOfferedTo() {
+        val files = listOf(ModFile("old-1.7.10.jar", emptySet(), setOf("1.7.10"), "https://cdn/o", null, emptyList()))
+        val selection = BootCandidateSelector.selectGrindTargets(files, MinecraftLinePolicy()) { _, _ -> false }
+
+        Assertions.assertEquals(
+            listOf(
+                SkippedLine(
+                    "1.7", "no NeoForge, Forge, Fabric, Quilt or LegacyFabric build can be installed for Minecraft 1.7.10"
+                )
+            ),
+            selection.skipped
+        )
+    }
+
+    /** A line that was ground is never also reported as skipped. */
+    @Test
+    fun aGroundLineIsNotReportedAsSkipped() {
+        Assertions.assertEquals(
+            emptyList<SkippedLine>(),
+            BootCandidateSelector.selectGrindTargets(aether, MinecraftLinePolicy(), anythingBoots).skipped
         )
     }
 }

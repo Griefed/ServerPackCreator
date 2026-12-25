@@ -44,7 +44,7 @@ constraints.
   documentation by example.
 - **Dependencies point inward toward `-api`, never outward** — see **Module boundaries** below.
 - Not in the Gradle build, so `settings.gradle.kts` will not mention them:
-  `serverpackcreator-help` (docs), `serverpackcreator-homepage` (the website), `buildSrc`, `docker`,
+  `serverpackcreator-help` (docs), `serverpackcreator-homepage` (the website), `docker`,
   `misc`.
 - **`serverpackcreator-homepage` is a git subtree of a separate repository, and it must only ever be
   pulled with `--squash`** — see `serverpackcreator-homepage/CLAUDE.md`. A non-squash
@@ -96,16 +96,19 @@ constraints.
 
 ### Build layout
 
-**ServerPackCreator targets Java 21, from ONE place: the `java` entry in `gradle/libs.versions.toml`.**
-The Gradle toolchain, the Kotlin `jvmTarget`, Dokka's JDK and the IDEA language level all read it.
-Everything Gradle cannot reach — fourteen CI `setup-java` steps, Qodana's linter, install4j, two Dockerfile
-stages, the AppImage script — is mapped in **`misc/Java-References.md`**, which is the file to open before
-bumping, not after. It also names what must NOT move with it: the server-pack script templates track
-Mojang's per-Minecraft `requiredJavaVersion`, which is a different number that happens to share values.
+**ServerPackCreator targets Java 25, from ONE place: the `java` entry in `gradle/libs.versions.toml`.**
+The Gradle toolchain, the Kotlin `jvmTarget`, Dokka's JDK and the IDEA language level all read it; the
+daemon's JDK is `gradle/gradle-daemon-jvm.properties`, regenerated with `./gradlew updateDaemonJvm
+--jvm-version=<java>` in the same commit. Everything Gradle cannot reach — the CI `setup-java` steps,
+Qodana, install4j, both Dockerfile stages, the AppImage script, the grinder host — is mapped in
+**`misc/Java-References.md`**, which is the file to open before bumping, not after, and build-logic's
+`JavaReferencesTest` fails the build when one of them disagrees with the catalog. The map also names what
+must NOT move with it: the server-pack script templates track Mojang's per-Minecraft `requiredJavaVersion`,
+which is a different number that happens to share values.
 
 **Where every build declaration lives, and the landmines protecting them, are in
 `.claude/rules/build-layout.md`** — it loads whenever you touch `build.gradle.kts`,
-`settings.gradle.kts`, `buildSrc/`, or the version catalog. Read it before changing any of those:
+`settings.gradle.kts`, `build-logic/`, or the version catalog. Read it before changing any of those:
 it is the difference between a two-line bump and re-introducing a failure this project already paid
 for. `BUILD.md` is the contributor-facing tour of the same ground.
 
@@ -286,9 +289,9 @@ evidence consulted occasionally, not context every session needs.
   under-reports, since `QuiltPackScanner` is exercised only through `ModScannerSidenessTest`.
 - **What only a real runtime can answer, ask a real runtime.** Anything whose point is what an external system
   does — an index, a data migration, a REST response shape — is not verified by a mocked test, however good.
-- **Build logic is verified by measurement where it cannot be unit-tested, and `buildSrc` has a test source
-  set for its pure functions** — the rule, and the landmine that `./gradlew build` does not run
-  buildSrc's tests, are in `.claude/rules/build-layout.md` (loads when you touch `buildSrc/` or a build script).
+- **Build logic is verified by measurement where it cannot be unit-tested, and `build-logic` has a test source
+  set for its pure functions**, which the root `check` runs — the rule is in `.claude/rules/build-layout.md`
+  (loads when you touch `build-logic/` or a build script).
 - **Pin first means *commit* first, not just write first — and when grouping absorbs the boundary, the
   message carries it.** The ideal is still a failing `test(...)` commit, **red**, with the fix in the next
   one, because that is the only form a reader can re-run (`git checkout <fix>^`). Where the goal-grouping
@@ -367,7 +370,7 @@ evidence consulted occasionally, not context every session needs.
   paragraph on the type beats forty restatements on its members — and beats forty silences too, because the
   paragraph is the part a reader cannot infer.
   - **The build agrees: `reportUndocumented` is `false` in
-    `buildSrc/src/main/kotlin/serverpackcreator.dokka-conventions.gradle.kts`.** It warns for every public,
+    `build-logic/src/main/kotlin/serverpackcreator.dokka-conventions.gradle.kts`.** It warns for every public,
     protected or package-visible declaration without KDoc, which is the opposite of this rule, so a doc
     deliberately left off no longer costs a dokka warning. Do not set it back to `true` without changing
     the policy above first — the two have to say the same thing.

@@ -51,7 +51,7 @@ class FabricMeta(
     installerCacheDirectory: File
 ) : Meta {
     private val fabricLoader: FabricLoader = FabricLoader(fabricManifest, utilities)
-    private val fabricLoaderDetails: FabricLoaderDetails = FabricLoaderDetails(objectMapper)
+    private val fabricLoaderDetails: FabricLoaderDetails = FabricLoaderDetails(objectMapper, utilities.webUtilities)
     private val fabricInstaller: FabricInstaller = FabricInstaller(fabricInstallerManifest, utilities)
     private val installerDirectory: File = File(installerCacheDirectory, "fabric")
     private val launchersDirectory: File = File(installerDirectory, "launchers")
@@ -87,23 +87,15 @@ class FabricMeta(
 
     override fun releaseInstallerUrl() = fabricInstaller.releaseInstallerUrl()
 
-    override fun installerFor(version: String) =
-        if (isInstallerUrlAvailable(version)) {
-            val destination = File(installerDirectory, "$version.jar")
-            if (!destination.isFile) {
-                val url = fabricInstaller.installerUrlMeta[version]!!
-                val downloaded = utilities.webUtilities.downloadFile(destination, url)
-                if (downloaded) {
-                    Optional.of(destination)
-                } else {
-                    Optional.empty()
-                }
-            } else {
-                Optional.of(destination)
-            }
+    override fun installerFor(version: String): Optional<File> {
+        val url = fabricInstaller.installerUrlMeta[version] ?: return Optional.empty()
+        val destination = File(installerDirectory, "$version.jar")
+        return if (destination.isFile || utilities.webUtilities.downloadFile(destination, url)) {
+            Optional.of(destination)
         } else {
             Optional.empty()
         }
+    }
 
     /**
      * Download the improved Fabric launcher and store it in the launcher-cache directory.
@@ -144,7 +136,9 @@ class FabricMeta(
         fabricInstaller.improvedLauncherUrl(minecraftVersion, fabricVersion)
 
     /**
-     * Get details for a Fabric loader.
+     * The Fabric meta service's server profile for [minecraftVersion] and [fabricVersion], asked over the network once
+     * and cached after the first answer; empty when the service does not know the combination or gives no answer in
+     * time. ServerPackCreator's own configuration check decides from the manifests instead.
      *
      * @author Griefed
      */
@@ -155,13 +149,9 @@ class FabricMeta(
         fabricVersion: String
     ): Optional<FabricDetails> {
         val key = "$minecraftVersion-$fabricVersion"
-        return if (loaderDetails.containsKey(key)) {
-            Optional.of(loaderDetails[key] as FabricDetails)
-        } else if (fabricLoaderDetails.getDetails(minecraftVersion, fabricVersion).isPresent) {
-            loaderDetails[key] = fabricLoaderDetails.getDetails(minecraftVersion, fabricVersion).get()
-            Optional.of(loaderDetails[key] as FabricDetails)
-        } else {
-            Optional.empty()
-        }
+        loaderDetails[key]?.let { cached -> return Optional.of(cached) }
+        val details = fabricLoaderDetails.getDetails(minecraftVersion, fabricVersion)
+        details.ifPresent { found -> loaderDetails[key] = found }
+        return details
     }
 }

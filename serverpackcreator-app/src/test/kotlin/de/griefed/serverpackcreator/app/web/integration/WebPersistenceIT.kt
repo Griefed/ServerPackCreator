@@ -23,6 +23,7 @@ import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.WebService
 import de.griefed.serverpackcreator.app.web.scheduling.FileCleanupSchedule
 import de.griefed.serverpackcreator.app.web.migration.RunConfigurationListMigrationRunner
+import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownload
 import de.griefed.serverpackcreator.app.web.modpack.ModPackDownloadRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
@@ -45,6 +46,7 @@ import org.springframework.data.mongodb.gridfs.GridFsTemplate
 import org.springframework.mock.web.MockMultipartFile
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 import java.util.Date
 import java.util.Optional
 import java.util.zip.ZipEntry
@@ -68,6 +70,7 @@ import java.util.zip.ZipOutputStream
     properties = [
         "de.griefed.serverpackcreator.spring.schedules.database.cleanup=-",
         "de.griefed.serverpackcreator.spring.schedules.files.cleanup=-",
+        "de.griefed.serverpackcreator.spring.schedules.reset=-",
         "de.griefed.serverpackcreator.spring.schedules.versions.refresh=-",
         EmbeddedMongoAvailable.VERSION_PROPERTY,
         EmbeddedMongoAvailable.START_TIMEOUT_PROPERTY
@@ -112,6 +115,16 @@ internal class WebPersistenceIT {
         return bytes.toByteArray()
     }
 
+    /** Lands [upload] in a quarantine of its own, as the intake does, and commits it from there. */
+    private fun commitUpload(upload: MockMultipartFile): ModPack {
+        val quarantine = Files.createTempDirectory("spc-quarantine")
+        try {
+            return modPackService.saveLandedUpload(modPackService.landUpload(upload, quarantine).get())
+        } finally {
+            quarantine.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun theSha256IndexIsActuallyCreated() {
         // DeclaredIndexCreator runs on ApplicationReadyEvent rather than during context refresh, because
@@ -129,7 +142,7 @@ internal class WebPersistenceIT {
     fun anUploadSurvivesAFullRoundTripThroughGridFsAndTheFilesystem() {
         val upload = MockMultipartFile("file", "Round Trip.zip", "application/zip", modpackBytes("roundtrip"))
 
-        val stored = modPackService.saveUploadedFile(upload)
+        val stored = commitUpload(upload)
 
         Assertions.assertNotNull(stored.id, "MongoDB assigned no id")
         Assertions.assertEquals("Round Trip.zip", stored.name)
@@ -159,10 +172,10 @@ internal class WebPersistenceIT {
     fun aDuplicateUploadIsRefusedAndCostsNothing() {
         val first = MockMultipartFile("file", "Original.zip", "application/zip", modpackBytes("dupe"))
         val again = MockMultipartFile("file", "Copy.zip", "application/zip", modpackBytes("dupe"))
-        val stored = modPackService.saveUploadedFile(first)
+        val stored = commitUpload(first)
         val gridFsAfterFirst = mongoTemplate.getCollection("fs.files").countDocuments()
 
-        Assertions.assertThrows(StorageException::class.java) { modPackService.saveUploadedFile(again) }
+        Assertions.assertThrows(StorageException::class.java) { commitUpload(again) }
 
         Assertions.assertEquals(
             gridFsAfterFirst, mongoTemplate.getCollection("fs.files").countDocuments(),
@@ -227,10 +240,10 @@ internal class WebPersistenceIT {
     fun theFileSweepReclaimsAnOrphanedArchiveFromBothTiers() {
         // The two sweeps are the only destructive code in the module and were covered by mocked
         // repositories alone. This runs the real one against real data.
-        val kept = modPackService.saveUploadedFile(
+        val kept = commitUpload(
             MockMultipartFile("file", "Kept.zip", "application/zip", modpackBytes("keptAlongside"))
         )
-        val orphan = modPackService.saveUploadedFile(
+        val orphan = commitUpload(
             MockMultipartFile("file", "Orphan.zip", "application/zip", modpackBytes("orphan"))
         )
         val orphanFileID = orphan.fileID!!
@@ -258,7 +271,7 @@ internal class WebPersistenceIT {
     fun theFileSweepRefusesToActWhenTheDatabaseReportsNothingAtAll() {
         // "No rows" makes every file an orphan, which is right for an empty install and unrecoverable
         // for one reading the wrong database -- a state this project has shipped once.
-        val kept = modPackService.saveUploadedFile(
+        val kept = commitUpload(
             MockMultipartFile("file", "Kept.zip", "application/zip", modpackBytes("kept"))
         )
         val fileID = kept.fileID!!

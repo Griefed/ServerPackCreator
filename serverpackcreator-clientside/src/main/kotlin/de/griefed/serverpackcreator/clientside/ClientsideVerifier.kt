@@ -91,8 +91,8 @@ class ClientsideVerifier(
         // very gate the boot applies. Without a boot verifier there is no gate to ask and every line the
         // project publishes for is eligible -- the report is metadata-only, and nothing is installed.
         val bootable = bootVerifier?.bootableCombination() ?: { _, _ -> true }
-        val targets = BootCandidateSelector.pickGrindTargets(project.files, linePolicy, bootable)
-        val assessed = targets.map { target -> verdictFor(project, target, bootVerifier) }
+        val selection = BootCandidateSelector.selectGrindTargets(project.files, linePolicy, bootable)
+        val assessed = selection.targets.map { target -> verdictFor(project, target, bootVerifier) }
         val perTarget = reconcileAcrossTargets(project, assessed)
         val suggestedEntries = perTarget.mapNotNull { it.suggestedEntry }.distinct().sorted()
 
@@ -103,7 +103,8 @@ class ClientsideVerifier(
             phase = if (bootVerifier != null) "metadata + server-boot" else "metadata-only",
             suggestedEntries = suggestedEntries,
             perTarget = perTarget,
-            fileNames = project.fileNames.sorted()
+            fileNames = project.fileNames.sorted(),
+            skippedLines = selection.skipped
         )
     }
 

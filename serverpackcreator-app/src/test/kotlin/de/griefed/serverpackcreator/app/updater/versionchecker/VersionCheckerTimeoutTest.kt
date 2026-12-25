@@ -110,7 +110,7 @@ internal class VersionCheckerTimeoutTest {
             try {
                 test(URI("http://127.0.0.1:${stalled.localPort}/releases"))
             } finally {
-                accepted.forEach { runCatching { it.close() } }
+                accepted.forEach { val _ = runCatching { it.close() } }
             }
         }
     }

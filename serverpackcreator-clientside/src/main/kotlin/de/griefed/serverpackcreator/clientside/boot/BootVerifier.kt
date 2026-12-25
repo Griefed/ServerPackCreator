@@ -631,29 +631,83 @@ class BootVerifier(
         modsDir: File,
         excluded: Set<String>,
         probed: MutableSet<String>
+    ): Boolean = probeFor(modId, file.relatedDependencies.asSequence(), loader, minecraftVersion, modsDir, excluded, probed) {
+        "'$modId' maps to no project by name, but ${it.slug} — linked from ${file.fileName}'s page — declares it. Staging it."
+    }
+
+    /**
+     * Ask the platform's text search for [modId] and probe its first [MAX_SEARCH_PROBES] hits as
+     * [askLinkedProjects] probes links: downloaded, read, learned, and accepted only when the jar declares the id.
+     *
+     * Reached only when the linked projects did not answer, since a search returns other people's mods whose names
+     * merely resemble the id. That is why a hit is never staged on its name, only on what its jar declares. A search
+     * that found nothing is recorded in [learnedModIds] and not repeated for this loader and Minecraft version.
+     * A search that could not be made, or offered a hit that could not be read, is not recorded.
+     */
+    private fun askSearchHits(
+        modId: String,
+        loader: String,
+        minecraftVersion: String,
+        modsDir: File,
+        excluded: Set<String>,
+        probed: MutableSet<String>
+    ): Boolean {
+        if (learnedModIds.searchWasFruitless(platform.name, modId, loader, minecraftVersion)) {
+            return false
+        }
+        val hits = platform.searchCandidates(modId, loader, minecraftVersion)?.asSequence()?.take(MAX_SEARCH_PROBES) ?: return false
+        var unread = false
+        val found = probeFor(modId, hits, loader, minecraftVersion, modsDir, excluded, probed, onUnread = { unread = true }) {
+            "'$modId' maps to no project by name or link, but ${it.slug}, a search hit, declares it. Staging it."
+        }
+        if (!found && !unread) {
+            learnedModIds.recordFruitlessSearch(platform.name, modId, loader, minecraftVersion)
+        }
+        return found
+    }
+
+    /**
+     * Download each of [refs] outside `mods/`, learn what its jar declares, and stop at the first that declares [modId]
+     * or once anything has taught the id. Returns whether the id now resolves; [found] words the log line.
+     */
+    private fun probeFor(
+        modId: String,
+        refs: Sequence<String>,
+        loader: String,
+        minecraftVersion: String,
+        modsDir: File,
+        excluded: Set<String>,
+        probed: MutableSet<String>,
+        onUnread: () -> Unit = {},
+        found: (ProjectFiles) -> String
     ): Boolean {
         val wanted = modId.trim().lowercase()
         val probeDir = File(modsDir.parentFile.parentFile, "probe")
-        for (ref in file.relatedDependencies) {
+        for (ref in refs) {
             if (learnedModIds.refFor(wanted, platform.name) != null) {
                 return true
             }
             if (!probed.add(ref)) {
                 continue
             }
-            val project = platform.resolveDependency(ref, minecraftVersion) ?: continue
+            val project = platform.resolveDependency(ref, minecraftVersion)
+            if (project == null) {
+                onUnread()
+                continue
+            }
             val candidate = BootCandidateSelector.pickDependencyFile(
                 project.withoutExcluded(excluded).files, loader, minecraftVersion
             ) ?: continue
-            val jar = httpDownloader.download(candidate, probeDir) ?: continue
+            val jar = httpDownloader.download(candidate, probeDir)
+            if (jar == null) {
+                onUnread()
+                continue
+            }
             val ids = identityIn(scanStagedJar(jar, loader, minecraftVersion))
             jar.delete()
             learnedModIds.learn(platform.name, ref, ids)
             if (ids.any { it.trim().lowercase() == wanted }) {
-                log.info(
-                    "'$modId' maps to no project by name, but ${project.slug} — linked from " +
-                        "${file.fileName}'s page — declares it. Staging it."
-                )
+                log.info(found(project))
                 return true
             }
         }
@@ -758,8 +812,10 @@ class BootVerifier(
             // linked project is. Re-planning afterwards rather than using the probe's answer directly keeps
             // one code path deciding what gets staged.
             // The probe only ever asks this platform, so a plan it produces belongs to this one.
-            val reprobed = planned is ManifestDependencyPlan.Unmapped &&
-                askLinkedProjects(requirement.modID, file, loader, minecraftVersion, modsDir, excluded, probed)
+            val reprobed = planned is ManifestDependencyPlan.Unmapped && (
+                askLinkedProjects(requirement.modID, file, loader, minecraftVersion, modsDir, excluded, probed) ||
+                    askSearchHits(requirement.modID, loader, minecraftVersion, modsDir, excluded, probed)
+                )
             val plan = if (reprobed) planFor() else planned
             val plannedBy = if (reprobed) platform.name else elsewhere.platformName
             val dependencyFile = when (plan) {
@@ -1526,6 +1582,9 @@ class BootVerifier(
         /** The file in an attempt directory that each boot streams its server console into. */
         const val CONSOLE_FILE = "boot.log"
 
+        /** How many of a text search's hits one unresolved mod id may download to read, best match first. */
+        const val MAX_SEARCH_PROBES = 3
+
         /**
          * The console a target's verdict rests on. Every attempt for `(platform, slug, loader, line)` stages into
          * one directory under [workDirectory], and `restoreDecisiveConsole` leaves the decided attempt's console
@@ -1592,13 +1651,13 @@ class BootVerifier(
             val liveLog = runCatching { pack.logFile.also { it.parentFile?.mkdirs() }.bufferedWriter() }.getOrNull()
             val runResult = try {
                 serverRunner.run(pack.serverPack, bootTimeout) { line ->
-                    runCatching {
+                    val _ = runCatching {
                         liveLog?.appendLine(line)
                         liveLog?.flush()
                     }
                 }
             } finally {
-                runCatching { liveLog?.close() }
+                val _ = runCatching { liveLog?.close() }
             }
             // Stamped here rather than inside `outcomeFor`, which classifies a console and has no business
             // knowing what was booted; this is the one place that does.

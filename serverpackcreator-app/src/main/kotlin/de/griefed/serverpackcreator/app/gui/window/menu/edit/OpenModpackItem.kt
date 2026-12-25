@@ -44,7 +44,10 @@ class OpenModpackItem(private val tabbedConfigsTab: TabbedConfigsTab) :
      * @author Griefed
      */
     private fun openModpack() {
-        if (tabbedConfigsTab.selectedEditor == null || !File(tabbedConfigsTab.selectedEditor!!.getModpackDirectory()).exists()) {
+        // Java 25 reads an empty path as the working directory, which exists.
+        if (tabbedConfigsTab.selectedEditor == null || tabbedConfigsTab.selectedEditor!!.getModpackDirectory().isEmpty() ||
+            !File(tabbedConfigsTab.selectedEditor!!.getModpackDirectory()).exists()
+        ) {
             return
         }
         val modpack = File(tabbedConfigsTab.selectedEditor!!.getModpackDirectory())

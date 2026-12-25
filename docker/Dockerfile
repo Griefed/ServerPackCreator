@@ -1,7 +1,7 @@
 # The JDK here must be the Gradle toolchain's major (gradle/libs.versions.toml `java`): the launcher JVM serves as
 # the toolchain only when the majors match, and otherwise Gradle downloads one from foojay on every uncached build.
 # auto-download=false below turns that drift into a build failure instead.
-FROM eclipse-temurin:21-jdk-jammy@sha256:b2711c65970c1227197c29c46e669bfdbb137524e9da0e664703a140ec25a040 AS builder
+FROM eclipse-temurin:25-jdk-jammy@sha256:511b1bc3d37a73f53a66a5bb38f15ec4564214eb4db3ecc3dad364352e7429e5 AS builder
 
 ARG VERSION=dev
 
@@ -9,14 +9,15 @@ RUN mkdir -p /tmp/serverpackcreator/java
 WORKDIR /tmp/serverpackcreator
 COPY / /tmp/serverpackcreator
 
+# libatomic1: the Node.js the frontend build downloads links it on arm64, and this image does not ship it.
 RUN \
-  apt-get update && apt-get install dos2unix -y && \
+  apt-get update && apt-get install dos2unix libatomic1 -y && \
   dos2unix gradlew && chmod +x gradlew && \
   sh gradlew -Pversion="$VERSION" -Porg.gradle.java.installations.auto-download=false \
     build --info --full-stacktrace \
     -x :serverpackcreator-api:test -x :serverpackcreator-app:test
 
-FROM ghcr.io/linuxserver/baseimage-ubuntu:noble@sha256:3f3f186526ab9d1619234f30221e80ceb9ec37139d64d77afb42350cf8fb9732
+FROM ghcr.io/linuxserver/baseimage-ubuntu:noble@sha256:6d9fbd84a3d3dc16833e5a367a56695e507e4658c325bef0b67acd78c9a10e79
 
 ARG VERSION=dev
 
@@ -37,7 +38,7 @@ RUN \
   apt-get update && apt-get upgrade -y && \
   apt-get install -y \
     libatomic1 \
-    openjdk-21-jdk-headless && \
+    openjdk-25-jdk-headless && \
   echo "**** Creating our folder(s) ****" && \
   mkdir -p \
     /app/serverpackcreator/java && \

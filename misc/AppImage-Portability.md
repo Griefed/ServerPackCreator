@@ -2,50 +2,81 @@
 
 What systems a ServerPackCreator AppImage runs on, how that was measured, how to re-measure it after a
 JDK bump, and how an installed one updates itself. Written after two reports: that the AppImages are
-"not self-contained, references glibc 2.15" — accurate, and the bundled JDK's floor rather than a
-packaging mistake — and that they carried no update information.
+not self-contained because they reference the host's glibc — accurate, and the bundled JDK's floor rather
+than a packaging mistake — and that they carried no update information.
+
+**The two architectures are built differently.** x86_64 carries its own glibc, loader and host libraries and runs on
+musl and non-FHS systems; aarch64 bundles only the JDK and needs the host's glibc. Both are described below.
 
 The build script is [`build-appimage.sh`](build-appimage.sh); the jobs that run it are
 [`devbuild.yml`](../.forgejo/workflows/devbuild.yml) and
 [`release-build.yml`](../.forgejo/workflows/release-build.yml).
 
-## The requirement, measured
+## x86_64: glibc and the host libraries are bundled
 
-Measured against Temurin `jdk-21.0.12.1+1`, the build `JDK_RELEASE` pins — every ELF in the JDK scanned
-for versioned symbol references and for `DT_NEEDED` entries. The x86_64 column was measured 2026-10-03
-by hand; the aarch64 floor was measured 2026-10-06 by the build's own guard, in CI.
+[`build-appimage.sh`](build-appimage.sh) builds x86_64 inside `ghcr.io/pkgforge-dev/archlinux`, pinned by digest,
+with [`build-appimage-anylinux.sh`](build-appimage-anylinux.sh): pkgforge-dev's `quick-sharun` (pinned by commit
+and sha256) wraps the JDK with `sharun`, which starts every executable through the bundled loader and copies in
+glibc, the X11 set and ALSA. The container is driven with `docker create`/`cp`/`exec`, never a bind mount, because
+CI's jobs run inside a `docker:dind` daemon that does not have the workspace path. It packs with DwarFS under
+`uruntime`, about 180 MB where squashfs was about 256 MB.
 
-**The floor is per architecture, and the two builds do not share one.** `build-appimage.sh` therefore
-sets `JDK_MAX_GLIBC` in the same `case` that picks the architecture, so a new one cannot be added
-without stating its floor.
+- **`STRACE_MODE=0`, locally and in CI.** quick-sharun normally finds dlopened libraries by running the app under
+  strace, which does not work under emulation, and two discovery methods would make two different AppImages. The
+  libraries the JDK loads by name are passed explicitly instead: `libfontconfig`, `libfreetype`, `libXrandr`,
+  `libXinerama`, `libXcomposite`. GTK, CUPS, GL, PipeWire, GNOME, numa and SCTP are not bundled; the JDK falls back
+  without them.
+- **Name resolution needs no NSS module.** glibc 2.34 and later build `files` and `dns` into libc itself, so
+  `getaddrinfo` resolves with no `nsswitch.conf` and with one naming modules the bundle lacks (`mymachines`,
+  `resolve`, `myhostname`), and still resolves with `libnss_dns`/`libnss_files` deleted from the bundle.
+- **The launcher has no system-Java fallback here**: the bundled JDK is the only one it starts.
+- **Built on a host that is not x86_64, packing fails at random.** The container then runs under emulation, where
+  quick-sharun's static `mkdwarfs` exits 255 with no message on a fraction of runs, on any input and with any
+  options; a rerun gets through. CI's runner is native amd64.
+
+[`test-appimage-musl.sh`](test-appimage-musl.sh) is the check, and `artifacts-reusable.yml` runs it after every
+x86_64 build. It extracts the AppImage in x86_64 Alpine, which has no glibc at all, and fails unless every shared
+object resolves its libraries from the bundle, `-help` exits 0, and a DNS lookup works under both `nsswitch.conf`
+shapes above. It catches a missing library: with `libX11` deleted from the bundle it fails. On a host whose
+`binfmt_misc` emulates x86_64 it zeroes the AppImage magic in a copy first, since QEMU's pattern expects zeros at
+ELF offset 8.
+
+## aarch64: the host's glibc, measured
+
+Measured against Temurin `jdk-25.0.5.1+2`, the build `JDK_RELEASE` pins — every file in the JDK scanned
+for versioned glibc references with the guard's own `grep -a`, and every ELF for `DT_NEEDED` entries. Both
+architectures were measured on 2026-12-05 from Adoptium's tarballs.
+
+The x86_64 column is what an x86_64 build would need from the host if it bundled only the JDK; it is kept because
+it is the list of what the anylinux build has to carry. `build-appimage.sh` sets `JDK_MAX_GLIBC` for aarch64 in the
+same `case` that picks the architecture.
 
 | | |
 |---|---|
-| **glibc floor, x86_64** | **`GLIBC_2.15`**, raised by `lib/libjava.so` and `lib/server/libjvm.so` |
-| **glibc floor, aarch64** | **`GLIBC_2.17`** — and it can be no lower: 2.17 is the first glibc with an AArch64 port at all |
-| other glibc versions referenced | 2.2.5, 2.3, 2.3.2, 2.3.3, 2.3.4, 2.4, 2.6, 2.7, 2.9, 2.14 |
-| glibc libraries needed | `ld-linux-x86-64.so.2`, `libc.so.6`, `libdl.so.2`, `libm.so.6`, `libpthread.so.0`, `librt.so.1` |
+| **glibc floor, x86_64** | **`GLIBC_2.17`**, raised by `lib/server/libjvm.so`, `lib/libjimage.so` and `lib/libsaproc.so` (the `lib/modules` image carries the string too, and the guard reads it) |
+| **glibc floor, aarch64** | **`GLIBC_2.17`**, referenced by every ELF — and it can be no lower: 2.17 is the first glibc with an AArch64 port at all |
+| other glibc versions referenced | x86_64: 2.2.5, 2.3, 2.3.2, 2.3.3, 2.3.4, 2.4, 2.6, 2.7, 2.9, 2.14, 2.15; aarch64: none |
+| glibc libraries needed | `ld-linux-x86-64.so.2` (`ld-linux-aarch64.so.1`), `libc.so.6`, `libdl.so.2`, `libm.so.6`, `libpthread.so.0`, `librt.so.1` |
 | X11, for the Swing GUI | `libX11.so.6`, `libXext.so.6`, `libXi.so.6`, `libXrender.so.1`, `libXtst.so.6` |
 | sound, for `libjsound.so` | `libasound.so.2` |
 | `libstdc++` / `libgcc_s` | **not needed** — Temurin links them statically |
 | C library shipped inside the AppImage | **none** |
 
-glibc 2.15 was released in March 2012 and 2.17 in December 2012, so in practice every glibc
-distribution still in use satisfies either. What does *not* satisfy them is a **musl** system (Alpine,
-Void-musl) or a non-FHS one (NixOS, GUIX) without an FHS shim, because there is no glibc there at all.
+glibc 2.17 was released in December 2012, so in practice every glibc distribution still in use
+satisfies it. What does *not* satisfy it is a **musl** system or a non-FHS one (NixOS, GUIX) without an FHS shim,
+because there is no glibc there at all; on x86_64 those run the anylinux build.
 
-**2.17 on aarch64 is a floor nobody can undercut**, so it is not a regression against the x86_64 number
-and no JDK choice would improve it: the AArch64 port landed *in* 2.17, which means no aarch64 glibc
-binary has ever referenced an older version.
+**2.17 on aarch64 is a floor nobody can undercut**, and no JDK choice would improve it: the AArch64 port
+landed *in* 2.17, which means no aarch64 glibc binary has ever referenced an older version.
 
-**The AppImage runtime contributes nothing to this.** It is AppImage `type2-runtime`, static-pie, with
+**The aarch64 AppImage runtime contributes nothing to this.** It is AppImage `type2-runtime`, static-pie, with
 libfuse linked in and no versioned glibc references of its own. It needs `fusermount` on `PATH`, or
 `--appimage-extract-and-run`. So the bundled JDK alone decides the floor, which is why
 [`build-appimage.sh`](build-appimage.sh) pins `JDK_RELEASE` rather than fetching `latest/<major>/ga`.
 
 ## The guard
 
-`build-appimage.sh` asserts the floor against the JDK **as copied into the AppDir**, so it measures the
+For aarch64, `build-appimage.sh` asserts the floor against the JDK **as copied into the AppDir**, so it measures the
 shipped bytes rather than the download. It fails the build when the highest `GLIBC_` symbol exceeds
 `JDK_MAX_GLIBC`, naming the files that raised it, and it fails rather than passes when it can read no
 symbol at all — a check that cannot answer must not answer "fine".
@@ -58,7 +89,7 @@ Bumping `JDK_RELEASE` therefore shows up as a red build rather than as a user re
 ```sh
 # The floor, and what raises it
 grep -rhao 'GLIBC_[0-9][0-9.]*' <jdk-dir> | sed 's/^GLIBC_//' | sort -V -u | tail -n 1
-grep -rlao 'GLIBC_2.15'         <jdk-dir>   # or GLIBC_2.17 on aarch64
+grep -rlao 'GLIBC_2.17'         <jdk-dir>
 
 # Everything the JDK expects from the host, bundled or not
 find <jdk-dir> -name '*.so' -exec sh -c 'readelf -d "$1" | grep NEEDED' _ {} \;
@@ -67,23 +98,17 @@ find <jdk-dir> -name '*.so' -exec sh -c 'readelf -d "$1" | grep NEEDED' _ {} \;
 `readelf` is Linux-side; the DT_NEEDED table above was produced by parsing the ELF dynamic sections
 directly, which works from any host.
 
-## What is deliberately NOT done
+## Why aarch64 does not bundle glibc too
 
-**The AppImage does not ship its own glibc, and that is a decision rather than an omission.** Bundling
-one is possible — `sharun` + `uruntime` (pkgforge-dev's *Anylinux-AppImages*) is a maintained toolchain
-that bundles the loader, glibc, NSS and the dlopened libraries, and uses DwarFS rather than squashfs.
-It was weighed and declined for now; see `claude-docs/BACKLOG.md` for the entry and the numbers.
-
-The short version: the floor is already 2012, glibc alone would not make the artifact self-contained
-because X11 and ALSA are still host libraries, and `libnet.so` calls `getaddrinfo`, whose NSS modules
-are where bundled-glibc builds characteristically break — in an application whose entire job involves
-downloading modpacks.
+quick-sharun copies the **build host's own** libraries, so it has to run on the target architecture. CI has no arm64
+runner, and building under QEMU means strace-free discovery on a slow emulated leg. aarch64 therefore stays
+cross-packaged, and a native arm64 Forgejo runner is what would change that.
 
 ## Updating
 
 Both pipelines build with `--update-channel`, which embeds update information and writes the matching
 `.zsync` beside the AppImage. `AppImageUpdate` reads it, fetches the `.zsync` and transfers only the
-blocks that changed — which is what makes a ~256 MB artifact updatable at all.
+blocks that changed — which is what makes a 180–260 MB artifact updatable at all.
 
 | Built by | Channel | Resolves |
 |---|---|---|
@@ -170,6 +195,9 @@ build.
 
 ### Two things that will bite
 
+The x86_64 build writes its `.zsync` with the `zsync` package installed in the build container
+(`uruntime2appimage.sh` calls `zsyncmake`); the two paragraphs below are about appimagetool, the aarch64 path.
+
 **appimagetool bundles its own `zsyncmake`** (`usr/bin/zsyncmake` inside the tool's own AppImage), and
 uses it. Measured in a container with no `zsync` package installed: it reported *"zsyncmake is
 available"* and wrote the file. **Do not add an `apt install zsync` to the workflows** — it was tried,
@@ -184,7 +212,7 @@ deletes the `.zsync`: the script exits 1 and names the missing file.
 
 ## If a user reports it anyway
 
-Since 2026-10-03 the launcher **fails** instead of quietly using the system's Java, and prints what the
+The aarch64 launcher **fails** instead of quietly using the system's Java, and prints what the
 bundled JDK reported. A report should carry those lines; they distinguish a genuine floor problem
 (`version GLIBC_2.x not found` from the loader) from everything else.
 

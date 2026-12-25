@@ -2,31 +2,33 @@
 
 # https://adoptium.net/support/  (LTS cadence)
 # THE Java version for this project: the Gradle toolchain, the Kotlin jvmTarget, Dokka's JDK link base
-# and the IDEA language level all read this one entry, so a bump is a one-line change for everything
-# Gradle can reach. Everything Gradle CANNOT reach — the CI runner JDKs, install4j, the Dockerfiles,
-# the AppImage script, Qodana's linter — is enumerated in `misc/Java-References.md`, which is the file
-# to open before bumping this. It is deliberately NOT read by the server-pack script templates: those
-# track Mojang's per-Minecraft requiredJavaVersion and have nothing to do with what SPC compiles to.
-java = "21"
+# and the IDEA language level all read this one entry. The daemon's JDK is the generated
+# `gradle/gradle-daemon-jvm.properties`: run `./gradlew updateDaemonJvm --jvm-version=<this>` with every
+# bump. Everything Gradle CANNOT reach — the CI runner JDKs, install4j, the Dockerfiles, the AppImage
+# script, Qodana's linter, the grinder host — is enumerated in `misc/Java-References.md`, which is the
+# file to open before bumping this, and build-logic's `JavaReferencesTest` fails until they agree. It is
+# deliberately NOT read by the server-pack script templates: those track Mojang's per-Minecraft
+# requiredJavaVersion and have nothing to do with what SPC compiles to.
+java = "25"
 
 # https://kotlinlang.org/docs/releases.html#release-details
 # ONE version for everything JetBrains ships out of the Kotlin release train: the compiler plugin,
 # the allopen/jpa/spring compiler plugins, and the stdlib/reflect/test libraries. JetBrains versions
 # these together, so splitting them only ever produces skew — a compiler reading metadata from a newer
 # stdlib fails hard, and nothing warns as the gap widens.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 
 # https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-gradle-plugin
 # Keep in lockstep with `springBoot` below — the plugin and the libraries are the same product, and
 # letting them drift is what left `spring-boot` resolving 4.0.2 while `spring-boot-starter-web`
 # resolved 4.1.0. The BOM no longer comes from the plugin, but a mismatch is still a trap.
-springGradle = "4.1.2"
+springGradle = "4.2.0"
 
 # https://kotlinlang.org/docs/dokka-get-started.html
 dokka = "2.3.0"
 
 # https://github.com/jk1/Gradle-License-Report
-licenseReport = "3.1.5"
+licenseReport = "3.1.6"
 
 # https://github.com/Kotlin/kotlinx-kover
 kover = "0.9.11"
@@ -35,7 +37,7 @@ kover = "0.9.11"
 frontendPlugin = "10.0.0"
 
 # https://plugins.gradle.org/plugin/com.install4j.gradle
-install4j = "13.1.3"
+install4j = "13.2"
 
 # https://github.com/gradle-nexus/publish-plugin
 nexusPublish = "2.0.0"
@@ -44,27 +46,28 @@ nexusPublish = "2.0.0"
 coroutines = "1.11.0"
 kotlinxDatetime = "0.8.0-0.6.x-compat"
 junitPlatform = "6.1.3"
-# Matches what springmockk resolves transitively, keeping mockk single-versioned.
-mockk = "1.14.11"
+# springmockk asks for an older mockk (1.14.6 in springmockk 5.0.1); `-app`, its only user, declares
+# `libs.mockk` beside it, so this entry wins there and mockk stays single-versioned.
+mockk = "1.14.13"
 kotlinLogging = "3.0.5"
 ktorfit = "2.7.5"
 # Drives both the i18n4k libraries and the `i18n4k` plugin alias in [plugins], so -api and
 # -plugin-example can no longer apply a plugin version that disagrees with the libraries.
 i18n4k = "0.11.2"
 nightConfig = "3.9.0"
-jackson = "2.22.4"
+jackson = "2.23.0"
 zip4j = "2.11.6"
 log4jApiKotlin = "1.5.0"
 log4j = "2.26.1"
 pf4j = "3.16.1"
-bouncycastle = "1.86"
+bouncycastle = "1.87"
 mslinks = "1.2"
 # Resolved from jitpack; published nowhere else.
 nekodetector = "Version-1.1-pre"
 dockerJava = "3.7.1"
 commonsIo = "2.22.0"
 cronUtils = "9.2.1"
-install4jRuntime = "13.1.3"
+install4jRuntime = "13.2"
 picocli = "4.7.7"
 flatlaf = "3.8"
 flatlafFontsJetbrainsMono = "2.304"
@@ -79,11 +82,21 @@ tipoftheday = "0.6.0"
 # tests, no Docker. The `spring4x` artifact is the Spring Boot 4 line; `spring3x` against Boot 4 is what
 # flapdoodle issue #77 was, and it fails on the changed Mongo autoconfiguration.
 flapdoodleEmbedMongo = "4.33.0"
-springBoot = "4.1.2"
+springBoot = "4.2.0"
 # https://github.com/springdoc/springdoc-openapi — 3.x is the Spring Boot 4 line (its parent POM is
 # spring-boot-starter-parent 4.1.0). 2.x targets Boot 3 and will not resolve here.
-springdoc = "3.2.0"
+springdoc = "3.2.1"
+# The version springdoc above resolves (`dependencyInsight --dependency swagger-annotations --configuration
+# developmentOnly` in -app); move the two together, or -app compiles against annotations springdoc does not read.
+swaggerAnnotations = "3.0.0"
 springmockk = "5.0.1"
+
+# ---- build-time constraints ----
+# No module depends on these. `build-logic/build.gradle.kts` raises them on the plugin classpath, where a plugin
+# with no newer release asks for a version with an open advisory.
+freemarker = "2.3.35"
+commonsLang3 = "3.22.0"
+orgJson = "20260814"
 
 [libraries]
 
@@ -105,6 +118,10 @@ nightConfigToml = { module = "com.electronwill.night-config:toml", version.ref =
 jacksonDatabind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 jacksonModuleKotlin = { module = "com.fasterxml.jackson.module:jackson-module-kotlin", version.ref = "jackson" }
 jacksonJsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }
+jacksonBom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
+# Jackson 3, the line Spring Boot's MVC serialises with. No version on purpose: Boot's BOM, imported as a platform,
+# manages `tools.jackson`, and the Kotlin module has to match the `jackson-databind` that BOM brings.
+jackson3ModuleKotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 log4jApiKotlin = { module = "org.apache.logging.log4j:log4j-api-kotlin", version.ref = "log4jApiKotlin" }
 log4jCore = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }
@@ -146,6 +163,13 @@ flapdoodleEmbedMongoSpring4x = { module = "de.flapdoodle.embed:de.flapdoodle.emb
 # developmentOnly in -app: it exists to regenerate serverpackcreator-help/Writerside/api-docs.yaml
 # from the live controllers, and must not ship swagger-ui in the production jar.
 springdocOpenapiStarterWebmvcUi = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+# compileOnly in -app: the list routes' paging headers and 400s are declared with it, and only springdoc reads them.
+swaggerAnnotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swaggerAnnotations" }
+
+# ---- build-time constraints ----
+freemarker = { module = "org.freemarker:freemarker", version.ref = "freemarker" }
+commonsLang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commonsLang3" }
+orgJson = { module = "org.json:json", version.ref = "orgJson" }
 
 [plugins]
 
@@ -153,9 +177,9 @@ springdocOpenapiStarterWebmvcUi = { module = "org.springdoc:springdoc-openapi-st
 #
 # Two consumption routes, because Gradle only supports one of them everywhere:
 #   * a real build script uses `plugins { alias(libs.plugins.x) }`;
-#   * a PRECOMPILED SCRIPT PLUGIN (buildSrc/src/main/kotlin/*.gradle.kts) CANNOT — `alias(...)` there
+#   * a PRECOMPILED SCRIPT PLUGIN (build-logic/src/main/kotlin/*.gradle.kts) CANNOT — `alias(...)` there
 #     fails with `Unresolved reference: libs` (verified, not assumed). Those apply a versionless
-#     `id("...")` and get the version from the plugin marker that buildSrc/build.gradle.kts puts on
+#     `id("...")` and get the version from the plugin marker that build-logic/build.gradle.kts puts on
 #     its own compile classpath, derived from the entry here.
 # Either way the version comes from this file. See CLAUDE.md for the landmine.
 
@@ -164,7 +188,7 @@ i18n4k = { id = "de.comahe.i18n4k", version.ref = "i18n4k" }
 nexusPublish = { id = "io.github.gradle-nexus.publish-plugin", version.ref = "nexusPublish" }
 
 # Applied by versionless `id("...")` from the convention plugins, which cannot use `alias(...)`.
-# buildSrc/build.gradle.kts puts each of these on its own compile classpath via the plugin MARKER
+# build-logic/build.gradle.kts puts each of these on its own compile classpath via the plugin MARKER
 # derived from the entry below, so the id and the version are declared exactly once, here, and the
 # convention plugin only ever names the id.
 kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

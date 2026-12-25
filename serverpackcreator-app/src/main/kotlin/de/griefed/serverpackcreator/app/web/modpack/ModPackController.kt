@@ -21,17 +21,25 @@ package de.griefed.serverpackcreator.app.web.modpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
+import de.griefed.serverpackcreator.app.web.PagedList
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.generation.GenerationLimitRefusal
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
+import de.griefed.serverpackcreator.app.web.scan.UploadIntake
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
-import de.griefed.serverpackcreator.app.web.storage.StorageException
+import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
+import de.griefed.serverpackcreator.app.web.task.QueueAdmission
 import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
+import jakarta.servlet.http.HttpServletRequest
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
-import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.util.MimeTypeUtils
@@ -39,19 +47,29 @@ import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 
 /**
- * The modpack half of the public v2 API: upload an archive, ask for a server pack to be generated from it,
- * and read back what exists. Delegates to `ModPackService`; the generation itself is queued, not done here.
+ * The modpack half of the public v2 API: upload an archive and follow it through its scan, ask for a server pack to be
+ * generated from it, and read back what exists. Delegates to `ModPackService` and the [UploadIntake]; the scan and the
+ * generation run in the background, not here.
  */
 @RestController
-@CrossOrigin(origins = ["*"])
+@CrossOrigin(origins = ["*"], exposedHeaders = [Paging.TOTAL_COUNT_HEADER, Paging.LINK_HEADER])
 @RequestMapping("/api/v2/modpacks")
 @Suppress("unused")
 class ModPackController @Autowired constructor(
     private val modpackService: ModPackService,
     private val runConfigurationService: RunConfigurationService,
-    private val taskExecutionServiceImpl: TaskExecutionServiceImpl
+    private val taskExecutionServiceImpl: TaskExecutionServiceImpl,
+    private val maintenanceGate: MaintenanceGate,
+    private val uploadIntake: UploadIntake
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
+
+    /** The answers this controller gives in words a client may match. */
+    companion object {
+        /** Why a generation request for a build already queued or being generated was refused. */
+        const val ALREADY_QUEUED_MESSAGE =
+            "This modpack is already queued or being generated with this configuration. Wait for it to finish."
+    }
 
     /** Serve one modpack's archive, counting the download when the request starts one ([DownloadCount]). */
     @GetMapping("/download/{id:[0-9a-zA-Z]+}", produces = ["application/zip"])
@@ -88,8 +106,9 @@ class ModPackController @Autowired constructor(
     }
 
     /**
-     * Accept an uploaded archive. A hash-identical upload is recognised and answered with the existing modpack
-     * rather than stored twice — the response says which case it was.
+     * Accept an uploaded archive: 202 with an upload id at once, while the virus scan and the storing run in the
+     * background, under the client's address as the container resolved it. What the upload came to, stored or refused
+     * and why, is read from [uploadProgress]. A form that names no archive or no version is refused with 400 here.
      */
     @PostMapping(
         "/upload",
@@ -104,9 +123,9 @@ class ModPackController @Autowired constructor(
         @RequestParam("modloaderVersion") modloaderVersion: String,
         @RequestParam("startArgs") startArgs: String,
         @RequestParam("clientMods") clientMods: String,
-        @RequestParam("whiteListMods") whiteListMods: String
-    ): ResponseEntity<ZipResponse> {
-        var zipResponse: ZipResponse
+        @RequestParam("whiteListMods") whiteListMods: String,
+        request: HttpServletRequest
+    ): ResponseEntity<*> {
         // Deliberately NOT file.bytes.isEmpty(): size == 0L already answers that, and getBytes()
         // materialises the whole upload as a ByteArray -- with max-file-size at 5000MB that is an
         // OutOfMemoryError on every large upload, since a Java array cannot exceed about 2 GB.
@@ -115,7 +134,7 @@ class ModPackController @Autowired constructor(
             modloader.isEmpty() ||
             modloaderVersion.isEmpty()
         ) {
-            zipResponse = ZipResponse(
+            val zipResponse = ZipResponse(
                 message = "Invalid ZIP-file, Minecraft version, Modloader or Modloader version configuration.",
                 success = false,
                 modPackId = null,
@@ -126,43 +145,25 @@ class ModPackController @Autowired constructor(
             return ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
                 .body(zipResponse)
         }
-        val runConfig = runConfigurationService.createRunConfig(
-            minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods
-        )
-        try {
-            val modpack = modpackService.saveUploadedFile(file)
-            val taskDetail = TaskDetail(modpack)
-            taskDetail.runConfiguration = runConfig
-            taskExecutionServiceImpl.submitTaskInQueue(taskDetail)
-            zipResponse = ZipResponse(
-                message = "File is being stored and will be queued for checks.",
-                success = true,
-                modPackId = modpack.id,
-                runConfigId = taskDetail.runConfiguration?.id,
-                serverPackId = null,
-                status = ModPackStatus.QUEUED
-            )
-            return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
-                .body(zipResponse)
-        } catch (ex: StorageException) {
-            zipResponse = ZipResponse(
-                message = ex.message!!,
-                success = false,
-                // ex.id, not ex.id.toString(): the validation-failure path uses the single-argument
-                // constructor, so id is null, and toString() turns that into the *string* "null" --
-                // which passes the SPA's `!== null` check and sends the user off to regenerate a
-                // modpack whose id is literally "null".
-                modPackId = ex.id,
-                runConfigId = runConfig.id,
-                serverPackId = null,
-                status = ModPackStatus.ERROR
-            )
-            return ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
-                .body(zipResponse)
-        }
+        val form = UploadForm(minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods)
+        return uploadIntake.accept(file, form, request.remoteAddr)
     }
 
-    /** Queue a server-pack generation for an already-uploaded modpack with a given run configuration. */
+    /**
+     * Where an upload stands: scanning, stored or refused, and once it has ended, the answer it came to. 404 for an id
+     * this instance never took, or forgot an hour after the upload ended.
+     */
+    @GetMapping("/upload/{uploadId:[0-9a-f-]+}", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @ResponseBody
+    fun uploadProgress(@PathVariable uploadId: String): ResponseEntity<UploadProgress> =
+        uploadIntake.progress(uploadId)?.let { progress -> ResponseEntity.ok(progress) }
+            ?: ResponseEntity.notFound().build()
+
+    /**
+     * Queue a server-pack generation for an already-uploaded modpack with a given run configuration. Refused with 503
+     * while maintenance runs or the queue is full, and with 409 while the same modpack with the same run configuration
+     * is queued or being generated. The generation limit's filter has already refused a request over its budget.
+     */
     @PostMapping("/generate", produces = ["application/json"])
     @ResponseBody
     fun requestGeneration(
@@ -173,6 +174,18 @@ class ModPackController @Autowired constructor(
         @RequestParam("startArgs") startArgs: String,
         @RequestParam("clientMods") clientMods: String,
         @RequestParam("whiteListMods") whiteListMods: String
+    ): ResponseEntity<ZipResponse> = maintenanceGate.runUnlessClosed {
+        queueGeneration(modPackID, minecraftVersion, modloader, modloaderVersion, startArgs, clientMods, whiteListMods)
+    } ?: MaintenanceRefusal.entity()
+
+    private fun queueGeneration(
+        modPackID: String,
+        minecraftVersion: String,
+        modloader: String,
+        modloaderVersion: String,
+        startArgs: String,
+        clientMods: String,
+        whiteListMods: String
     ): ResponseEntity<ZipResponse> {
         val modpack = modpackService.getModpack(modPackID)
         if (modpack.isEmpty) {
@@ -196,56 +209,91 @@ class ModPackController @Autowired constructor(
         taskDetail.runConfiguration = runConfiguration
         val serverpack = modpack.get().serverPacks.lastOrNull { it.runConfiguration?.id == runConfiguration.id }
         if (serverpack != null) {
-            return ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+            return alreadyExists(modPackID, runConfiguration.id, serverpack.id)
+        }
+        // The check runs inside admit, on this thread, so the pack it finds is the one the answer names.
+        var builtMeanwhile: ServerPack? = null
+        val admission = taskExecutionServiceImpl.admit(taskDetail) { task ->
+            builtPackOf(task).also { found -> builtMeanwhile = found } != null
+        }
+        return when (admission) {
+            QueueAdmission.QUEUED -> ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
                 .body(
                     ZipResponse(
-                        message = "Server Pack already exists for the requested ModPack and RunConfiguration.",
+                        message = "Generation of ServerPack, from existing ModPack, with different config, queued.",
+                        success = true,
+                        modPackId = modPackID,
+                        runConfigId = taskDetail.runConfiguration?.id,
+                        serverPackId = null,
+                        status = ModPackStatus.QUEUED
+                    )
+                )
+
+            QueueAdmission.ALREADY_QUEUED -> ResponseEntity.status(HttpStatus.CONFLICT)
+                .header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+                .body(
+                    ZipResponse(
+                        message = ALREADY_QUEUED_MESSAGE,
                         success = false,
                         modPackId = modPackID,
                         runConfigId = runConfiguration.id,
-                        serverPackId = serverpack.id,
-                        status = ModPackStatus.GENERATED
+                        serverPackId = null,
+                        status = ModPackStatus.QUEUED
                     )
                 )
+
+            QueueAdmission.PAUSED -> MaintenanceRefusal.entity()
+
+            QueueAdmission.ALREADY_BUILT -> alreadyExists(modPackID, runConfiguration.id, builtMeanwhile?.id)
+
+            QueueAdmission.FULL -> ResponseEntity.status(GenerationLimitRefusal.UNAVAILABLE_STATUS)
+                .header(HttpHeaders.RETRY_AFTER, GenerationLimitRefusal.RETRY_AFTER_SECONDS.toString())
+                .header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+                .body(GenerationLimitRefusal.queueFull())
         }
-        taskExecutionServiceImpl.submitTaskInQueue(taskDetail)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
+    }
+
+    /** The answer for a build of [modPackID] with [runConfigId] that already left [serverPackId]. */
+    private fun alreadyExists(modPackID: String, runConfigId: String?, serverPackId: String?): ResponseEntity<ZipResponse> =
+        ResponseEntity.badRequest().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE)
             .body(
                 ZipResponse(
-                    message = "Generation of ServerPack, from existing ModPack, with different config, queued.",
-                    success = true,
+                    message = "Server Pack already exists for the requested ModPack and RunConfiguration.",
+                    success = false,
                     modPackId = modPackID,
-                    runConfigId = taskDetail.runConfiguration?.id,
-                    serverPackId = null,
-                    status = ModPackStatus.QUEUED
+                    runConfigId = runConfigId,
+                    serverPackId = serverPackId,
+                    status = ModPackStatus.GENERATED
                 )
             )
+
+    /** The server pack [taskDetail]'s build left, read afresh rather than from the copy the request holds. */
+    private fun builtPackOf(taskDetail: TaskDetail): ServerPack? {
+        val modpackId = taskDetail.modpack.id ?: return null
+        return modpackService.getModpack(modpackId).orElse(null)
+            ?.serverPacks?.lastOrNull { it.runConfiguration?.id == taskDetail.runConfiguration?.id }
     }
 
-    /** Every modpack, newest first. Unbounded — prefer the paginated route. */
+    /** One page of the modpacks, newest first; [Paging] explains the parameters, the 400s and the headers. */
+    @PagedList
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
-    fun getAllModPacks(): ResponseEntity<List<ModPack>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            modpackService.getModpacks()
-        )
-    }
+    fun getAllModPacks(
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ModPack>> =
+        Paging.answer(modpackService.getModpackPage(Paging.request(request, after, size, ModPackService.ORDER)), request)
 
-    /** One page of modpacks, newest first. */
+    /** The pages of [getAllModPacks], under the name the paginated route always had. */
+    @PagedList
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllModPacksPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "100") size: Int
-    ): ResponseEntity<List<ModPack>> {
-        val modpacks = mutableListOf<ModPack>()
-        val sizedPage = PageRequest.of(page, size)
-        val pageModpacks = modpackService.getModpacks(sizedPage)
-        modpacks.addAll(pageModpacks.content)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            modpacks
-        )
-    }
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ModPack>> = getAllModPacks(after, size, request)
 
     /** One modpack by id. */
     @GetMapping("/{id:[0-9a-zA-Z]+}", produces = ["application/json"])

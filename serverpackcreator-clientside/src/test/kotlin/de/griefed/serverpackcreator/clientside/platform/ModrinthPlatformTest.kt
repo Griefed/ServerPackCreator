@@ -179,4 +179,67 @@ internal class ModrinthPlatformTest {
             FilenameStemDeriver.deriveStem(fabricFiles.map { it.fileName })
         )
     }
+
+    /**
+     * A search for an unknown mod id asks Modrinth's `/v2/search` for mods of that loader and Minecraft version, and
+     * offers the hits' slugs in the order Modrinth ranked them.
+     */
+    @Test
+    fun aSearchForAModIdAsksForModsOfThatLoaderAndVersionAndOffersTheirSlugs() {
+        val asked = mutableListOf<String>()
+        val searching = ModrinthPlatform(HttpFetcher { url, _ ->
+            asked += url
+            """{"hits":[{"slug":"first-hit","project_id":"AAAA"},{"slug":"second-hit","project_id":"BBBB"}]}"""
+        })
+
+        Assertions.assertEquals(
+            listOf("first-hit", "second-hit"), searching.searchCandidates("mysterylib_v9", "LegacyFabric", "1.12.2")
+        )
+        val url = java.net.URLDecoder.decode(asked.single(), Charsets.UTF_8)
+        Assertions.assertTrue(url.startsWith("https://api.modrinth.com/v2/search?"), url)
+        Assertions.assertTrue("query=mysterylib_v9" in url, url)
+        Assertions.assertTrue("""[["categories:legacy-fabric"],["versions:1.12.2"],["project_type:mod"]]""" in url, url)
+    }
+
+    /** A search that fails is no answer at all, so a caller can tell it from a search that found nothing. */
+    @Test
+    fun aFailedSearchIsNoAnswer() {
+        val failing = ModrinthPlatform(HttpFetcher { _, _ -> throw java.io.IOException("offline") })
+
+        Assertions.assertNull(failing.searchCandidates("mysterylib_v9", "Fabric", "1.20.1"))
+    }
+
+    /** The id and the facets reach Modrinth as data: characters that mean something in a query or in JSON cannot change the request. */
+    @Test
+    fun hostileCharactersInTheIdOrVersionStayData() {
+        val asked = mutableListOf<String>()
+        val searching = ModrinthPlatform(HttpFetcher { url, _ ->
+            asked += url
+            """{"hits":[]}"""
+        })
+
+        searching.searchCandidates("a b&facets=x\"]", "Fabric", "1.20\"]")
+
+        val raw = asked.single()
+        Assertions.assertTrue("query=a+b%26facets%3Dx%22%5D&" in raw, raw)
+        Assertions.assertEquals(1, Regex("[?&]facets=").findAll(raw).count(), raw)
+        val facets = java.net.URLDecoder.decode(raw.substringAfter("&facets=").substringBefore('&'), Charsets.UTF_8)
+        Assertions.assertEquals(
+            listOf(listOf("categories:fabric"), listOf("versions:1.20\"]"), listOf("project_type:mod")),
+            com.fasterxml.jackson.databind.ObjectMapper().readValue(facets, List::class.java)
+        )
+    }
+
+    /** A blank id has nothing to search for, so it is answered with nothing and costs no request. */
+    @Test
+    fun aBlankIdIsAnsweredWithNothingAndAsksNothing() {
+        val asked = mutableListOf<String>()
+        val searching = ModrinthPlatform(HttpFetcher { url, _ ->
+            asked += url
+            """{"hits":[{"slug":"popular"}]}"""
+        })
+
+        Assertions.assertEquals(emptyList<String>(), searching.searchCandidates("  ", "Fabric", "1.20.1"))
+        Assertions.assertEquals(emptyList<String>(), asked)
+    }
 }

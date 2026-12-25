@@ -174,6 +174,32 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     val fallbackVersionSchedule: String get() = webserviceConfig.fallbackVersionSchedule
     /** Cron expression for pruning old records from the web backend's database. */
     val fallbackDatabaseCleanupSchedule: String get() = webserviceConfig.fallbackDatabaseCleanupSchedule
+    /** Whether the web backend resets itself on its reset schedule. */
+    val fallbackWebserviceResetEnabled: Boolean get() = webserviceConfig.fallbackResetEnabled
+    /** Cron expression for the web backend's reset. */
+    val fallbackWebserviceResetSchedule: String get() = webserviceConfig.fallbackResetSchedule
+    /** Whether the web backend limits uploads per client address. */
+    val fallbackWebserviceUploadLimitEnabled: Boolean get() = webserviceConfig.fallbackUploadLimitEnabled
+    /** How many uploads one client address may make in any trailing hour. */
+    val fallbackWebserviceUploadLimitHourly: Int get() = webserviceConfig.fallbackUploadLimitHourly
+    /** Whether the web backend scans uploads with ClamAV. */
+    val fallbackWebserviceScanEnabled: Boolean get() = webserviceConfig.fallbackScanEnabled
+    /** The host clamd listens on. */
+    val fallbackWebserviceScanHost: String get() = webserviceConfig.fallbackScanHost
+    /** The TCP port clamd listens on. */
+    val fallbackWebserviceScanPort: Int get() = webserviceConfig.fallbackScanPort
+    /** How many seconds one scan may take in total. */
+    val fallbackWebserviceScanTimeoutSeconds: Int get() = webserviceConfig.fallbackScanTimeoutSeconds
+    /** Whether an upload proceeds unscanned while clamd cannot be reached. */
+    val fallbackWebserviceScanFailOpen: Boolean get() = webserviceConfig.fallbackScanFailOpen
+    /** How many uploads are scanned at once. */
+    val fallbackWebserviceScanMaxConcurrent: Int get() = webserviceConfig.fallbackScanMaxConcurrent
+    /** Whether an address that uploaded a threat is barred for a day. */
+    val fallbackWebserviceBanUploaderIp: Boolean get() = webserviceConfig.fallbackBanUploaderIp
+    /** The addresses and CIDR ranges whose uploads are never banned. */
+    val fallbackWebserviceIpWhitelist: List<String> get() = webserviceConfig.fallbackIpWhitelist
+    /** The addresses and CIDR ranges the webservice refuses every API request from. */
+    val fallbackWebserviceIpBlacklist: List<String> get() = webserviceConfig.fallbackIpBlacklist
     /** Whether regenerating a pack updates the existing directory instead of creating a new one. */
     val fallbackUpdateServerPack: Boolean get() = generationConfig.fallbackUpdateServerPack
     private val trueFalseRegex = "^(true|false)$".toRegex()
@@ -442,24 +468,6 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     }
 
     /**
-     * Default list of script templates used by ServerPackCreator.
-     */
-    @Deprecated("Deprecated as of 6.0.0", ReplaceWith("defaultStartScriptTemplates()"))
-    @Suppress("DEPRECATION")
-    fun defaultScriptTemplates(): List<File> = scriptTemplatesConfig.defaultScriptTemplates()
-
-    /**
-     * Deprecated list-based script-templates.
-     */
-    @Deprecated("Deprecated as of 6.0.0", ReplaceWith("startScriptTemplates"))
-    @Suppress("DEPRECATION")
-    var scriptTemplates: TreeSet<File>
-        get() = scriptTemplatesConfig.scriptTemplates
-        set(value) {
-            scriptTemplatesConfig.scriptTemplates = value
-        }
-
-    /**
      * Default map of start-script templates: sh, ps1, bat.
      */
     fun defaultStartScriptTemplates(): HashMap<String, String> =
@@ -656,8 +664,14 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         }
 
     /**
-     * Java installation used for installing the modloader server during server pack creation.
+     * The one global Java path. Nothing in ServerPackCreator reads it: generation takes Java per Minecraft version from
+     * [javaPath] with a version, which the start scripts' own Java resolution backs.
      */
+    @Deprecated(
+        "Nothing reads the global Java path; " +
+            "ServerPackCreator picks Java per Minecraft version with javaPath(javaVersion)."
+    )
+    @Suppress("DEPRECATION")
     var javaPath: String
         get() = javaConfig.javaPath
         set(value) {
@@ -691,6 +705,106 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         get() = webserviceConfig.databaseCleanupSchedule
         set(value) {
             webserviceConfig.databaseCleanupSchedule = value
+        }
+
+    /**
+     * Whether the webservice resets itself on its schedule. Facade for [WebserviceConfig.resetEnabled].
+     */
+    var webserviceResetEnabled: Boolean
+        get() = webserviceConfig.resetEnabled
+        set(value) {
+            webserviceConfig.resetEnabled = value
+        }
+
+    /**
+     * Cron-schedule of the webservice's reset. Facade for [WebserviceConfig.resetSchedule].
+     */
+    var webserviceResetSchedule: String
+        get() = webserviceConfig.resetSchedule
+        set(value) {
+            webserviceConfig.resetSchedule = value
+        }
+
+    /**
+     * Whether the webservice limits uploads per client address. Facade for [WebserviceConfig.uploadLimitEnabled].
+     */
+    var webserviceUploadLimitEnabled: Boolean
+        get() = webserviceConfig.uploadLimitEnabled
+        set(value) {
+            webserviceConfig.uploadLimitEnabled = value
+        }
+
+    /**
+     * How many uploads one client address may make in any trailing hour. Facade for
+     * [WebserviceConfig.uploadLimitHourly].
+     */
+    var webserviceUploadLimitHourly: Int
+        get() = webserviceConfig.uploadLimitHourly
+        set(value) {
+            webserviceConfig.uploadLimitHourly = value
+        }
+
+    /** Whether the webservice scans every upload with ClamAV. Facade for [WebserviceConfig.scanEnabled]. */
+    var webserviceScanEnabled: Boolean
+        get() = webserviceConfig.scanEnabled
+        set(value) {
+            webserviceConfig.scanEnabled = value
+        }
+
+    /** The host clamd listens on. Facade for [WebserviceConfig.scanHost]. */
+    var webserviceScanHost: String
+        get() = webserviceConfig.scanHost
+        set(value) {
+            webserviceConfig.scanHost = value
+        }
+
+    /** The TCP port clamd listens on. Facade for [WebserviceConfig.scanPort]. */
+    var webserviceScanPort: Int
+        get() = webserviceConfig.scanPort
+        set(value) {
+            webserviceConfig.scanPort = value
+        }
+
+    /** How many seconds one scan may take in total. Facade for [WebserviceConfig.scanTimeoutSeconds]. */
+    var webserviceScanTimeoutSeconds: Int
+        get() = webserviceConfig.scanTimeoutSeconds
+        set(value) {
+            webserviceConfig.scanTimeoutSeconds = value
+        }
+
+    /** Whether an upload proceeds unscanned while clamd cannot be reached. Facade for [WebserviceConfig.scanFailOpen]. */
+    var webserviceScanFailOpen: Boolean
+        get() = webserviceConfig.scanFailOpen
+        set(value) {
+            webserviceConfig.scanFailOpen = value
+        }
+
+    /** How many uploads are scanned at once. Facade for [WebserviceConfig.scanMaxConcurrent]. */
+    var webserviceScanMaxConcurrent: Int
+        get() = webserviceConfig.scanMaxConcurrent
+        set(value) {
+            webserviceConfig.scanMaxConcurrent = value
+        }
+
+    /** Whether an address that uploaded a threat is barred for a day. Facade for [WebserviceConfig.banUploaderIp]. */
+    var webserviceBanUploaderIp: Boolean
+        get() = webserviceConfig.banUploaderIp
+        set(value) {
+            webserviceConfig.banUploaderIp = value
+        }
+
+    /** The addresses and CIDR ranges whose uploads are never banned. Facade for [WebserviceConfig.ipWhitelist]. */
+    var webserviceIpWhitelist: List<String>
+        get() = webserviceConfig.ipWhitelist
+        set(value) {
+            webserviceConfig.ipWhitelist = value
+        }
+
+    /** The addresses and CIDR ranges the webservice refuses every API request from. Facade for [WebserviceConfig.ipBlacklist]. */
+    var webserviceIpBlacklist: List<String>
+        get() = webserviceConfig.ipBlacklist
+        set(value) {
+            webserviceConfig.ipBlacklist = value
         }
 
     /**
@@ -918,16 +1032,6 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     val defaultJavaPowerShellScriptTemplate: File get() = pathsConfig.defaultJavaPowerShellScriptTemplate
 
     /**
-     * The path a Batch template for the java-install scripts would have - see the deprecation.
-     */
-    @Deprecated(
-        "No Batch java-installer template exists; the Batch start script delegates to PowerShell.",
-        ReplaceWith("defaultJavaPowerShellScriptTemplate")
-    )
-    @Suppress("DEPRECATION")
-    val defaultJavaBatchScriptTemplate: File get() = pathsConfig.defaultJavaBatchScriptTemplate
-
-    /**
      * Directory in which properties for quick selection are stored and retrieved.
      */
     val propertiesDirectory: File get() = pathsConfig.propertiesDirectory
@@ -1031,7 +1135,7 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
 
         internalProps.setProperty(PathsConfig.TOMCAT_BASE_DIRECTORY_KEY, homeDirectory.absolutePath)
         if (internalProps.getProperty(I18nConfig.LANGUAGE_KEY) != "en_GB") {
-            changeLocale(Locale(internalProps.getProperty(I18nConfig.LANGUAGE_KEY)))
+            changeLocale(Locale.of(internalProps.getProperty(I18nConfig.LANGUAGE_KEY)))
         }
 
         // Load all values from the overrides-properties
@@ -1184,10 +1288,12 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         )
     }
 
-    /**
-     * Whether a viable path to a Java executable or binary has been configured for
-     * ServerPackCreator.
-     */
+    /** Whether the deprecated global [javaPath] names a working Java. */
+    @Deprecated(
+        "Checks the global Java path, which nothing reads; " +
+            "ServerPackCreator picks Java per Minecraft version with javaPath(javaVersion)."
+    )
+    @Suppress("DEPRECATION")
     fun javaAvailable() = javaConfig.javaAvailable()
 
     /**
@@ -1308,7 +1414,6 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
         log.info("Set database path to:  $databaseUri")
         log.info("Home directory set to: $homeDirectory")
         log.info("Language set to:       ${language.displayLanguage} (${language.toTag()})")
-        log.info("Java path set to:      $javaPath")
         log.info("Set Tomcat base-directory to:       $tomcatBaseDirectory")
         log.info("Server packs directory set to:      $serverPacksDirectory")
         log.info("Set Tomcat logs-directory to:       $tomcatLogsDirectory")
@@ -1351,7 +1456,7 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
 
     init {
         i18n4k = i18n4kConfig
-        i18n4kConfig.defaultLocale = Locale("en_GB")
+        i18n4kConfig.defaultLocale = Locale.of("en_GB")
         loadProperties(propertiesFile, false)
         requireUsableHomeDirectory()
         log4jXml = File(homeDirectory, "log4j2.xml")
