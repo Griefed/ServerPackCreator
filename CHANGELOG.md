@@ -1,3 +1,132 @@
+## [10.0.0-alpha.1](https://git.griefed.de/Griefed/ServerPackCreator/compare/9.5.1...10.0.0-alpha.1) (2026-12-25)
+
+### :scissors: Refactor
+
+* **web:** drop the unused imports and the non-null assertions the conventions forbid ([c6bc5de](https://git.griefed.de/Griefed/ServerPackCreator/commit/c6bc5deac147065f11eff117c622c1a2ef57b434))
+* **web:** taking a server pack off its modpack needs only the modpack's id ([0da319c](https://git.griefed.de/Griefed/ServerPackCreator/commit/0da319c9cb9832d2dd147afab7a8792b1eac851b))
+* **web:** the per-address limit's parts are named and shaped for more than uploads ([2ff2330](https://git.griefed.de/Griefed/ServerPackCreator/commit/2ff2330f3d4f3938aa4cbf430afafb4135847774))
+
+### ⏩ Performance
+
+* **web:** count the per-day statistics in MongoDB instead of loading every document ([06cfdc5](https://git.griefed.de/Griefed/ServerPackCreator/commit/06cfdc5a4591cd30915db96f7566b6781d9ee3a2))
+
+### ✨ Milestone
+
+* **java:** ServerPackCreator requires and targets Java 25 ([adcd232](https://git.griefed.de/Griefed/ServerPackCreator/commit/adcd2321b0e3fb8b9d27d9b893bd6056e79b4987))
+
+### 💈 Style
+
+* **ide:** the line limit is 125 columns, PowerShell's stays 115 ([f703946](https://git.griefed.de/Griefed/ServerPackCreator/commit/f703946bd546bd735bd7774f6d7717887a3e870f))
+
+### 📔 Docs
+
+* B42 no longer says nothing is rate-limited or retained ([707fd2e](https://git.griefed.de/Griefed/ServerPackCreator/commit/707fd2eab408b2af86f5964327478dfb2ecf89d2))
+* B66 leaves the scan concurrency unmeasured, and HELP.md names the risk to operators ([f2d58c2](https://git.griefed.de/Griefed/ServerPackCreator/commit/f2d58c2d67175c8e21a11bdea130b32f8497ceb8))
+* close the backlog entries 10.0.0 resolved or decided, and keep a deleted modpack's server packs by decision ([c826103](https://git.griefed.de/Griefed/ServerPackCreator/commit/c826103190900721ae2ec550ca2d3ae401be7a2f))
+* correct what the clean-slate audit found the documents saying wrongly ([6ac7c79](https://git.griefed.de/Griefed/ServerPackCreator/commit/6ac7c797693ffdbd23259a7bd3d073b345818ff9))
+* correct what the pass-2 audit found the documents saying wrongly, and file its decision ([8627592](https://git.griefed.de/Griefed/ServerPackCreator/commit/862759262f411cb0522f277abf193d48d4368380))
+* HELP.md shows how to limit read requests in nginx ([e59d140](https://git.griefed.de/Griefed/ServerPackCreator/commit/e59d140bcba6f0ef8d3d1b1b723f87c436f484ad))
+* record a laptop baseline of clamd's scan capacity on the full signature database ([222890e](https://git.griefed.de/Griefed/ServerPackCreator/commit/222890eb23becf693247ad2832c40b858def4080))
+* record the 10.0.0 batch and the asynchronous intake ([680995f](https://git.griefed.de/Griefed/ServerPackCreator/commit/680995fc8338e7c7e7cb053cbabde93a4d93c8ae))
+* record the 10.0.0 follow-ups, Griefed's decisions, the four audit passes and the clean slate ([0eda97d](https://git.griefed.de/Griefed/ServerPackCreator/commit/0eda97dee7874ce06dbfdedf93e282f2ee97ed52))
+* record the audit of the 10.0.0 batch, the fold of its repairs, and the lessons it taught ([e8b9daf](https://git.griefed.de/Griefed/ServerPackCreator/commit/e8b9daf6914b81376a72e59081ff3f7b72ab4313))
+* record the fold of the 10.0.0 history into one commit per goal ([dfdc4fe](https://git.griefed.de/Griefed/ServerPackCreator/commit/dfdc4fefe5dacf3bc38316a2af6ca48cc9cbe2e5))
+* state the ban check's cost, when an old log's archive goes, and how the per-day routes page ([0ae157f](https://git.griefed.de/Griefed/ServerPackCreator/commit/0ae157ffc3446e9800a79ca1faf034a3f54198c6))
+* the image build needs 8 GB of Docker memory, measured ([63e2591](https://git.griefed.de/Griefed/ServerPackCreator/commit/63e25910ee6222759b9b02473de5e367e1f5d0a5))
+* the webservice's data is kept until someone deletes it, and its retention is the operator's ([f0d55c1](https://git.griefed.de/Griefed/ServerPackCreator/commit/f0d55c1b0c3e697f58bc1fdabb26483dda2eb728))
+* **dev:** the api-docs recipe gives its run a Preferences node of its own ([25484a2](https://git.griefed.de/Griefed/ServerPackCreator/commit/25484a2aee26f328d11dc62b4ad0c15ba35737bd))
+* **help:** a reverse proxy has to replace X-Forwarded-For, and the nginx settings an upload needs ([b3d0ef8](https://git.griefed.de/Griefed/ServerPackCreator/commit/b3d0ef8a9cead6fa94a58a0783477c7fe3577a01))
+* **web:** the API description declares every list route's paging headers, cursor and 400 ([580e405](https://git.griefed.de/Griefed/ServerPackCreator/commit/580e405e2a45990b6224df4965e16ded8012d161))
+
+### 📦 Other
+
+* build-logic is an included build, and the root check runs its tests ([1fc30ed](https://git.griefed.de/Griefed/ServerPackCreator/commit/1fc30edf7fbeec0037f0d6649cfff8a9443e7e7e))
+
+### 🔩 Dependencies
+
+* **deps:** update clamav/clamav-debian:1.5.5_base docker digest to 393e35d ([a2b38c9](https://git.griefed.de/Griefed/ServerPackCreator/commit/a2b38c91ccc9c07866970f49a1e5d3b558689eda))
+* **deps:** update clamav/clamav-debian:1.5.5_base docker digest to e0fd14a ([b5f794d](https://git.griefed.de/Griefed/ServerPackCreator/commit/b5f794d9a6f02d250cfe77ef4757456c4b01f71b))
+* **deps:** update dependency @intlify/unplugin-vue-i18n to v11.2.10 ([1c7eebb](https://git.griefed.de/Griefed/ServerPackCreator/commit/1c7eebbc287f82878d1003a7c18a74ab54b39042))
+* **deps:** update dependency @vitejs/plugin-vue to v6.1.2 ([4f175c2](https://git.griefed.de/Griefed/ServerPackCreator/commit/4f175c256309402efa3aa4aa43d129e6abfff836))
+* **deps:** update dependency eslint to v10.17.0 ([cf10d67](https://git.griefed.de/Griefed/ServerPackCreator/commit/cf10d67672725f9abba31e44be2769eca03b4d5f))
+* **deps:** update dependency globals to v17.15.1 ([ffef45d](https://git.griefed.de/Griefed/ServerPackCreator/commit/ffef45d70fff7fbca3ce792b6f9b003aafebda61))
+* **deps:** update dependency prettier to v3.10.3 ([3a02b64](https://git.griefed.de/Griefed/ServerPackCreator/commit/3a02b6401e79018a2792f42b284b897ddb79f869))
+* **deps:** update dependency vue-tsc to v3.4.1 ([352e2df](https://git.griefed.de/Griefed/ServerPackCreator/commit/352e2df94b32d340a57857868c3179c6315212c4))
+* **deps:** update eclipse-temurin:25-jdk-jammy docker digest to 511b1bc ([a81c0aa](https://git.griefed.de/Griefed/ServerPackCreator/commit/a81c0aafcee5a953469a3dc2e3f3bd4d64fcf17e))
+* **deps:** update ghcr.io/linuxserver/baseimage-ubuntu:noble docker digest to 6d9fbd8 ([a4d09d3](https://git.griefed.de/Griefed/ServerPackCreator/commit/a4d09d3e8f0e9c4b293dd25dee17050340e70e55))
+* **deps:** update ghcr.io/linuxserver/baseimage-ubuntu:noble docker digest to 7b9857c ([6b626e9](https://git.griefed.de/Griefed/ServerPackCreator/commit/6b626e932614d5131efab33b9aec49eddcc409be))
+* **deps:** update ghcr.io/linuxserver/nginx docker tag to v1.30.9 ([e44e6ea](https://git.griefed.de/Griefed/ServerPackCreator/commit/e44e6eac174f94fc4aca355007eb9eb7bfbbc745))
+* **deps:** update mongodb/mongodb-community-server docker tag to v9.0.9 ([aa8d570](https://git.griefed.de/Griefed/ServerPackCreator/commit/aa8d570edcc9372f97a3cf3894717e0f3ae5711c))
+* **deps:** update mongodb/mongodb-community-server:9.0.8-ubuntu2204 docker digest to f5cbabf ([e54ef84](https://git.griefed.de/Griefed/ServerPackCreator/commit/e54ef840ebe99b0475fea4135bfb95770f70af93))
+
+### 🦊 CI/CD
+
+* **gradle:** update Gradle 9.9.3 → 9.9.4 ([34e0c3b](https://git.griefed.de/Griefed/ServerPackCreator/commit/34e0c3b7a4d78530ee009c329bbc65f6a4471f1c))
+* Drop the downloads upload ([ad85d59](https://git.griefed.de/Griefed/ServerPackCreator/commit/ad85d59644b164188d0b8fec5f5e40e56120a2be))
+
+### 🧨 Breaking changes!
+
+* **api:** a configuration check reads a manifest's icon and fetches nothing ([3fff764](https://git.griefed.de/Griefed/ServerPackCreator/commit/3fff76437ec3ee9bdae995b9cf7fe0042c0958c1))
+* **api:** plugins log through PluginsLogger, and AddonsLogger reaches the same file ([20cf68c](https://git.griefed.de/Griefed/ServerPackCreator/commit/20cf68c0aabe6d6741a3ab523bac3328501c75da))
+* **api:** remove the seven deprecated API members ([e8f6630](https://git.griefed.de/Griefed/ServerPackCreator/commit/e8f6630a1834d13c7d6dd7b076c7cecb62d2359a))
+* **api:** unzipArchive declares the IOException it throws ([2d7a6c0](https://git.griefed.de/Griefed/ServerPackCreator/commit/2d7a6c0eb734667a9f030911ed7cd6173405b539))
+* **web:** a vote on a server pack is a POST ([f607a86](https://git.griefed.de/Griefed/ServerPackCreator/commit/f607a86e44f7c331fd03e6c364bbab81869c4f20))
+* **web:** an upload is answered at once and scanned in the background ([b4d71b5](https://git.griefed.de/Griefed/ServerPackCreator/commit/b4d71b5d8ad8bdbd01da6e8faca7c39d8e4debd9))
+* **web:** every list route answers one window of at most 100 rows, paged by key, with its total and links ([ae8c933](https://git.griefed.de/Griefed/ServerPackCreator/commit/ae8c933e2711d0df5bccf4c7346d2b3d36fb4283))
+
+### 🧪 Tests
+
+* every java.net.http request a test sends has a timeout, so a server that never answers fails the test ([6460213](https://git.griefed.de/Griefed/ServerPackCreator/commit/64602138f2d088b712ac6868a7e58b597fcb48fc))
+* every swallowed failure in the test sources is discarded on purpose, and they compile without warnings ([8824f5d](https://git.griefed.de/Griefed/ServerPackCreator/commit/8824f5df441954aa8004f4dc71ec3163457c7c1c))
+* **clientside:** the cross-platform and fork tests assert their order, whichever Minecraft release is newest ([86ef8fb](https://git.griefed.de/Griefed/ServerPackCreator/commit/86ef8fbee831d3aee594ecb205dd7f7cef4cbd80))
+* **web:** measure clamd's scan capacity on a host, through the webservice's own scanner ([23f5122](https://git.griefed.de/Griefed/ServerPackCreator/commit/23f5122687ce170c35a3c1985c342fe73994b669))
+* **web:** the gate's racing test waits twenty seconds for a drain, so a loaded host cannot fail it ([4cca4e9](https://git.griefed.de/Griefed/ServerPackCreator/commit/4cca4e9f070698e2e7645a071f98a6fd0261e981))
+
+### 🚀 Features
+
+* the x86_64 AppImage bundles glibc, so it runs on musl and non-FHS systems ([18f0f96](https://git.griefed.de/Griefed/ServerPackCreator/commit/18f0f9620823f20c693fbdd059a8d2736acc2b6c))
+* **api:** the character predicates say what they answer ([d3bb54e](https://git.griefed.de/Griefed/ServerPackCreator/commit/d3bb54e621714c43824783a6c7d1e8ca04a95964))
+* **clientside:** a mod id nothing else resolves is searched for on Modrinth and accepted only from a jar declaring it ([154daf8](https://git.griefed.de/Griefed/ServerPackCreator/commit/154daf81af11c4dea5d4d29644447a4b6db85b3b))
+* **docker:** SPC_JVM_OPTIONS passes extra options to the application's JVM, so a debugger can attach inside the image ([434694e](https://git.griefed.de/Griefed/ServerPackCreator/commit/434694ed2bdd52fde7ccebbf5598a0ff79a62f71))
+* **gui:** the settings choose the GUI's font family, and the choice survives a restart ([4f6e7fd](https://git.griefed.de/Griefed/ServerPackCreator/commit/4f6e7fd6429e8a25cec6c3a4225ac1b62a737a9f))
+* **web:** a ban or the blacklist refuses every API request from its address, not only its uploads ([1ded289](https://git.griefed.de/Griefed/ServerPackCreator/commit/1ded2897b2de09554804a122493a3d12eee1fb1a))
+* **web:** an IP whitelist that is never banned and a blacklist that may never upload ([ae5c9fd](https://git.griefed.de/Griefed/ServerPackCreator/commit/ae5c9fd8375782d3519448bac23e952ac06cd80c))
+* **web:** an optional scheduled reset wipes everything the webservice has produced ([fdf7c8a](https://git.griefed.de/Griefed/ServerPackCreator/commit/fdf7c8af094c22d507de170a66408a9c725feccc))
+* **web:** ClamAV scans every upload, and a threat pauses its address for a day ([d8a2f0c](https://git.griefed.de/Griefed/ServerPackCreator/commit/d8a2f0ca5c82eb911dafd4ef07b1325e41271006))
+* **web:** generation requests are limited per address, and the generation queue holds at most fifty builds ([1e882fe](https://git.griefed.de/Griefed/ServerPackCreator/commit/1e882fe33bc02d36fb42bb3a43debdc12837ecc7))
+* **web:** limit uploads per client address, five an hour by default ([7c77ba1](https://git.griefed.de/Griefed/ServerPackCreator/commit/7c77ba1b014bf1ada102deab460a5024dac71802))
+* **web:** the upload scan warns when it outnumbers clamd's threads, and refuses an upload the quarantine has no room for ([2bfdd99](https://git.griefed.de/Griefed/ServerPackCreator/commit/2bfdd99a58c5d04754aed734fc43146c5f0dc885))
+
+### 🛠 Fixes
+
+* drop the global Java-path setting nothing read, and deprecate its API ([424ce0f](https://git.griefed.de/Griefed/ServerPackCreator/commit/424ce0f15ce8a1fea6a08223109a644017cff138))
+* **api:** a Fabric configuration check decides from the manifests, not from a request that fails offline ([8e554d0](https://git.griefed.de/Griefed/ServerPackCreator/commit/8e554d0e9d560a13a1b437425b6450bc29e3c150))
+* **api:** an extracted modpack takes no versions from a launcher manifest beside it in the modpacks directory ([858c93a](https://git.griefed.de/Griefed/ServerPackCreator/commit/858c93ac64f0a7a7c79015e5024b6efd632998ce))
+* **api:** every installer a Fabric or Quilt manifest lists has its URL from the first read on ([d2153c0](https://git.griefed.de/Griefed/ServerPackCreator/commit/d2153c06342cde7d71ca9e17fe3875ada8b3d9e9))
+* **api:** start.fish forwards a stop request to the server and keeps the server's exit status ([349e71b](https://git.griefed.de/Griefed/ServerPackCreator/commit/349e71bb132c9b187f369306183d68b112b2f734))
+* **api:** the logs roll at 50 MB as well as at a start, and archives older than 30 days are deleted ([d2ead4a](https://git.griefed.de/Griefed/ServerPackCreator/commit/d2ead4a5df6b982954a776f4786c1bf44ed0b39b))
+* **app:** an upgrade runs every migration newer than the home, whatever its minor or patch ([79c6e54](https://git.griefed.de/Griefed/ServerPackCreator/commit/79c6e54f3752700da6c048660b24e0bc09ded25b))
+* **app:** the modpack chooser opens beside a bare archive name instead of failing, and its start folder is pinned ([a5efe92](https://git.griefed.de/Griefed/ServerPackCreator/commit/a5efe92418fc35c87a170442b66947ca27bfb572))
+* **app:** the upgrade to 10.0.0 moves a home's log4j2.xml to rolling by size and age, editing only its rolling ([4bfadb1](https://git.griefed.de/Griefed/ServerPackCreator/commit/4bfadb15d9f8dfb87ef4d61537f1c29724d81ff7))
+* **ci:** the .desktop heredoc wrote indented keys, which the validator rejects ([64b0c31](https://git.griefed.de/Griefed/ServerPackCreator/commit/64b0c317c95134dc474e432af6a672af746f75b5))
+* **ci:** the continuous upload deletes the directory it then uploads into ([8477232](https://git.griefed.de/Griefed/ServerPackCreator/commit/84772323f073e4f3f709d8088ec034576d6e7498))
+* **clientside:** a report names every Minecraft line it could not grind, and why ([0994ac0](https://git.griefed.de/Griefed/ServerPackCreator/commit/0994ac0fc59342c24c4c4caeb32f519e5d4b4c80))
+* **deps:** every dependency to its newest release, the advisories open against develop included ([054b436](https://git.griefed.de/Griefed/ServerPackCreator/commit/054b43681f3a4a4e189e7c9ed81b56ec9a1d8829))
+* **dev:** the production image builds on an arm64 host ([cecbbd2](https://git.griefed.de/Griefed/ServerPackCreator/commit/cecbbd219951f8e1ee51ff703af6993ad2f73aa8))
+* **docker:** the image builds again, with every directory and file list buildSrc's tests read in its context ([92f2fd3](https://git.griefed.de/Griefed/ServerPackCreator/commit/92f2fd3cef5092caa6c93313c01694812dfa22b3))
+* **frontend:** a stored upload whose report fails is still reported, and the form is freed ([aeb05c5](https://git.griefed.de/Griefed/ServerPackCreator/commit/aeb05c5432301e50a95809d51d2593df42c9b940))
+* **grinder:** stopping the pool no longer swallows the stopper's interrupt ([364d6c8](https://git.griefed.de/Griefed/ServerPackCreator/commit/364d6c8b87aef9ef9448b2f6c837453f2006b7f3))
+* **web:** a browser's write from another website is refused ([b38e9bc](https://git.griefed.de/Griefed/ServerPackCreator/commit/b38e9bc4204cdc8ce751fa483974bdfae6d88500))
+* **web:** a build already queued or being generated is not queued again ([1521956](https://git.griefed.de/Griefed/ServerPackCreator/commit/1521956d1241cb7587d7940f391f028772496a90))
+* **web:** a clamd reply that may name a threat is refused, and every reply reaches the log escaped, capped or by its length ([2d81164](https://git.griefed.de/Griefed/ServerPackCreator/commit/2d8116424ae9d8c5f7a284d625554546b8f18b0a))
+* **web:** a failed regeneration no longer gets an upload with server packs deleted overnight ([c805132](https://git.griefed.de/Griefed/ServerPackCreator/commit/c8051321a9a9e13c2f02bcf38e85b5b99e35322a))
+* **web:** a modpack is written field by field, so no build or cleanup undoes another's write ([69d2df4](https://git.griefed.de/Griefed/ServerPackCreator/commit/69d2df4855f0987e39c767f2a547d673c1501526))
+* **web:** a server pack whose modpack was deleted while it was generated is deleted too ([a1377c6](https://git.griefed.de/Griefed/ServerPackCreator/commit/a1377c6022cada46557ee2251f633e2f043e85d0))
+* **web:** every vote and download is counted, and none brings back a pack a reset deleted ([43ae348](https://git.griefed.de/Griefed/ServerPackCreator/commit/43ae348fe91f5260f9228283771b07b01c624c47))
+* **web:** the per-day statistics count days, not minutes ([b17c3ef](https://git.griefed.de/Griefed/ServerPackCreator/commit/b17c3efbc2567288930fb95eebe740644681b0df))
+* **web:** the published API description lists required properties again ([1573dba](https://git.griefed.de/Griefed/ServerPackCreator/commit/1573dba5f36a599b2e9baa734db0cb066a9cebe7))
+* **web:** the shipped configuration sets only Spring keys that act, its error settings under Boot 4's names ([6338419](https://git.griefed.de/Griefed/ServerPackCreator/commit/63384196ff6a76095069a670f3699680f7664537))
+
 ## [9.5.1](https://git.griefed.de/Griefed/ServerPackCreator/compare/9.5.0...9.5.1) (2026-11-29)
 
 ### 📔 Docs
