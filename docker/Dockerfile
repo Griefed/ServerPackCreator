@@ -17,7 +17,7 @@ RUN \
     build --info --full-stacktrace \
     -x :serverpackcreator-api:test -x :serverpackcreator-app:test
 
-FROM ghcr.io/linuxserver/baseimage-ubuntu:noble@sha256:7b9857caeb02d7b62667a6bb07a67017453f5c4f2189ccac5f748d5da3575555
+FROM ghcr.io/linuxserver/baseimage-ubuntu:noble@sha256:6d9fbd84a3d3dc16833e5a367a56695e507e4658c325bef0b67acd78c9a10e79
 
 ARG VERSION=dev
 
