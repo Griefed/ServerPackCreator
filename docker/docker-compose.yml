@@ -74,7 +74,7 @@ services:
     # container shows the kernel. That is the guard working: the releases without it start and then
     # crash. Run the container on a 7.0.14+ or pre-6.19 kernel rather than downgrading to an unguarded
     # image.
-    image: mongodb/mongodb-community-server:9.0.8-ubuntu2204
+    image: mongodb/mongodb-community-server:9.0.9-ubuntu2204
     container_name: serverpackcreatordb
     restart: unless-stopped
     environment:
