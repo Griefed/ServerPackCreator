@@ -22,10 +22,10 @@ kotlin = "2.5.0"
 # Keep in lockstep with `springBoot` below — the plugin and the libraries are the same product, and
 # letting them drift is what left `spring-boot` resolving 4.0.2 while `spring-boot-starter-web`
 # resolved 4.1.0. The BOM no longer comes from the plugin, but a mismatch is still a trap.
-springGradle = "4.2.0"
+springGradle = "4.2.1"
 
 # https://kotlinlang.org/docs/dokka-get-started.html
-dokka = "2.3.0"
+dokka = "2.3.1"
 
 # https://github.com/jk1/Gradle-License-Report
 licenseReport = "3.1.6"
@@ -44,7 +44,7 @@ nexusPublish = "2.0.0"
 
 # ---- libraries ----
 coroutines = "1.11.0"
-kotlinxDatetime = "0.8.0-0.6.x-compat"
+kotlinxDatetime = "0.9.1-0.6.x-compat"
 junitPlatform = "6.1.3"
 # springmockk asks for an older mockk (1.14.6 in springmockk 5.0.1); `-app`, its only user, declares
 # `libs.mockk` beside it, so this entry wins there and mockk stays single-versioned.
@@ -55,13 +55,13 @@ ktorfit = "2.7.5"
 # -plugin-example can no longer apply a plugin version that disagrees with the libraries.
 i18n4k = "0.11.2"
 nightConfig = "3.9.0"
-jackson = "2.23.0"
-zip4j = "2.11.6"
+jackson = "2.23.1"
+zip4j = "2.12.0"
 log4jApiKotlin = "1.5.0"
 log4j = "2.26.1"
 pf4j = "3.16.1"
 bouncycastle = "1.87"
-mslinks = "1.2"
+mslinks = "1.2.1"
 # Resolved from jitpack; published nowhere else.
 nekodetector = "Version-1.1-pre"
 dockerJava = "3.7.1"
@@ -75,17 +75,17 @@ flatlafFontsInter = "4.1"
 flatlafFontsRoboto = "2.137"
 flatlafFontsRobotoMono = "3.000"
 svgSalamander = "1.1.4"
-miglayout = "11.5.2"
+miglayout = "11.5.3"
 balloontip = "1.2.4.1"
 tipoftheday = "0.6.0"
 # https://github.com/flapdoodle-oss/de.flapdoodle.embed.mongo.spring — runs a REAL mongod in-process for
 # tests, no Docker. The `spring4x` artifact is the Spring Boot 4 line; `spring3x` against Boot 4 is what
 # flapdoodle issue #77 was, and it fails on the changed Mongo autoconfiguration.
 flapdoodleEmbedMongo = "4.33.0"
-springBoot = "4.2.0"
+springBoot = "4.2.1"
 # https://github.com/springdoc/springdoc-openapi — 3.x is the Spring Boot 4 line (its parent POM is
-# spring-boot-starter-parent 4.1.0). 2.x targets Boot 3 and will not resolve here.
-springdoc = "3.2.1"
+# spring-boot-starter-parent 4.2.0). 2.x targets Boot 3 and will not resolve here.
+springdoc = "3.3.1"
 # The version springdoc above resolves (`dependencyInsight --dependency swagger-annotations --configuration
 # developmentOnly` in -app); move the two together, or -app compiles against annotations springdoc does not read.
 swaggerAnnotations = "3.0.0"
@@ -96,7 +96,7 @@ springmockk = "5.0.1"
 # with no newer release asks for a version with an open advisory.
 freemarker = "2.3.35"
 commonsLang3 = "3.22.0"
-orgJson = "20260814"
+orgJson = "20261213"
 
 [libraries]
 

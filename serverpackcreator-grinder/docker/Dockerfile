@@ -17,7 +17,7 @@
 # Build:   docker build -t spc-grinder-runtime:latest serverpackcreator-grinder/docker
 # Running is driven by ContainerServerRunner (command: `bash start.sh`, workdir: /srv/pack).
 
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 # Tools the SPC start.sh template invokes: bash, curl (wget as fallback), gawk, tar/gzip, and
 # ca-certificates/gnupg for HTTPS downloads + the Adoptium apt key.
