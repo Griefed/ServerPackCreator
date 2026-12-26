@@ -10,8 +10,8 @@ set -euo pipefail
 UPINFO="${UPINFO:-}"
 
 # quick-sharun, pinned by commit and checksum; it pins and checks everything it downloads itself (sharun, the runtime).
-QUICK_SHARUN_COMMIT="54c11c943af4a64e0f515010769ba4124b4e9802"
-QUICK_SHARUN_SHA256="8018db1f62c661c54be2aedef58af0573190ad6c96595ab1d48a57b49537fc87"
+QUICK_SHARUN_COMMIT="c9e4dcf704d9160b54e1070d9c805b470d39cfed"
+QUICK_SHARUN_SHA256="b2e22df0f7d6a76ce9127baae942d13cbc779d3feace25bf1012e58a184e0b6f"
 QUICK_SHARUN_URL="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/${QUICK_SHARUN_COMMIT}/useful-tools/quick-sharun.sh"
 
 # Every library here ends up in the AppImage. The X11 set and ALSA are the JDK's DT_NEEDED dependencies; fontconfig,
