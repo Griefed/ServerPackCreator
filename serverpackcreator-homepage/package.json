@@ -19,7 +19,7 @@
   "dependencies": {
     "@quasar/extras": "2.1.0",
     "@quasar/quasar-ui-qflashcard": "3.0.0",
-    "quasar": "2.36.0"
+    "quasar": "2.37.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
