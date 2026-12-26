@@ -125,11 +125,13 @@ for. `BUILD.md` is the contributor-facing tour of the same ground.
   types release a major** — a `!` or a `BREAKING CHANGE:` footer does not (Griefed's call, 2026-11-26), so
   use the type when a change must mint one.
 - **Put `#<hex>` and `owner/repo#<n>` in backticks in a commit body.** The release-notes parser reads any
-  bare `[prefix]#<word>` followed by whitespace, a line end or `,;)]` as an issue and links it in
-  `CHANGELOG.md` (`#54a896` became `closes #54a896`), fenced code blocks included; a closing backtick
-  directly after the token stops the match (verified against conventional-commits-parser 6.4.0, which
-  semantic-release@24 resolves). The subject is linked even inside backticks, so reword it there. A YAML
-  config cannot filter this, because the parser escapes string `issuePrefixes`.
+  `#` token holding a digit, at a word start or after a repository word (`owner/repo#5`, `GH#5`), and
+  followed by whitespace, a line end or `,;.)]`, as an issue and links it in `CHANGELOG.md` (`#54a896`
+  became `closes #54a896`), fenced code blocks included; a closing backtick directly after the token stops
+  the match (verified against conventional-commits-parser 7.1.6, which semantic-release@26 resolves). The
+  subject is linked by the writer instead, which takes any lower-case `#[a-z0-9]+`, digit or not
+  (`Class#member` links `#member`), and skips code spans, links and URLs, so backticks work there too. A
+  YAML config cannot filter this, because the parser escapes string `issuePrefixes`.
   `misc/commit-body-reference-check.py` fails a push in `test.yml` that adds such a reference.
 
 ## API compatibility policy (adopted default — Griefed may override)

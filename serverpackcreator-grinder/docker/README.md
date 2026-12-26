@@ -75,7 +75,7 @@ docker build -t spc-grinder-runtime:latest serverpackcreator-grinder/docker     
 docker build -t spc-grinder-templates:latest -f serverpackcreator-grinder/docker/Dockerfile.templates serverpackcreator-grinder/docker
 ```
 
-Verified (before Java 16 was added): `fish 3.6.0`, `pwsh 7.4.6`, JDK 8/17/21/25 + bash intact, non-root uid 1000, ~2.48 GB.
+Verified on arm64, 2026-12-26: `fish 3.6.0`, `pwsh 7.6.11` on .NET 10.0.16 with ICU loaded, both shipped `.ps1` templates parsing with no error, JDK 8/16/17/21/25 + bash 5.2 intact, non-root uid 1000, ~2.90 GB.
 
 ## Network: the `--network none` relationship
 

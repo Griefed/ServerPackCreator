@@ -206,7 +206,7 @@ JDK_DIR="jdk-${JDK_VERSION}-${BUILD_ARCH}"
 UPDATE_OWNER="Griefed"
 UPDATE_REPO="ServerPackCreator"
 # The x86_64 build container, pinned by digest so the toolchain that bundles glibc cannot move under a release.
-ANYLINUX_IMAGE="ghcr.io/pkgforge-dev/archlinux@sha256:2eb368e886b45ef8f4719f65cad0c763a4ba0eaefe3de0165063bf5e1bcd4d17"
+ANYLINUX_IMAGE="ghcr.io/pkgforge-dev/archlinux@sha256:a1c5a1e401b287afbd9450e2fe492957e04755fe3bc8762043ef93546801c5bd"
 APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGETOOL_ARCH}.AppImage"
 APPIMAGETOOL_BIN="./appimagetool-${APPIMAGETOOL_ARCH}.AppImage"
 

@@ -368,6 +368,6 @@ internal class VariablesFileLoadingTest {
         const val POWERSHELL_PROBE = "variables-probe.ps1"
 
         /** Carries fish in its own repositories, so the fallback needs no third-party source. */
-        const val ALPINE_IMAGE = "alpine:3.20"
+        const val ALPINE_IMAGE = "alpine:3.25"
     }
 }

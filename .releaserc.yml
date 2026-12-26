@@ -1,14 +1,9 @@
-branches: [
-    'main',
-  {
-    name: 'alpha',
+branches:
+  - 'main'
+  - name: 'alpha'
     prerelease: true
-  },
-  {
-    name: 'beta',
+  - name: 'beta'
     prerelease: true
-  }
-]
 ci: true
 debug: true
 dryRun: false
