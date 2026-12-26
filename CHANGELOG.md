@@ -1,3 +1,52 @@
+## [10.0.0-alpha.2](https://git.griefed.de/Griefed/ServerPackCreator/compare/10.0.0-alpha.1...10.0.0-alpha.2) (2026-12-26)
+
+### 📔 Docs
+
+* record the zip4j 2.12 and kotlinx-datetime 0.9 bumps as published-API behaviour changes ([10bb583](https://git.griefed.de/Griefed/ServerPackCreator/commit/10bb583913f28afe8e0a876ad62dc7133ad19429))
+
+### 🔩 Dependencies
+
+* **ci:** update jetbrains/qodana-jvm-community to 2026.3 ([3f362b0](https://git.griefed.de/Griefed/ServerPackCreator/commit/3f362b0d9dd1c372c221761d1cdeb0f5cea2c844))
+* **ci:** update semantic-release to 26 with changelog 8, git 12 and conventionalcommits 10 ([0b44c47](https://git.griefed.de/Griefed/ServerPackCreator/commit/0b44c472b9ebd205a4994c36a4a78480de155926))
+* **deps:** lock file maintenance ([44d84e8](https://git.griefed.de/Griefed/ServerPackCreator/commit/44d84e842fc292de2016bd9f1f430b985cbc4b0c))
+* **deps:** update actions/download-artifact action to v8 (major) ([c93dc90](https://git.griefed.de/Griefed/ServerPackCreator/commit/c93dc9064a131a265d26a34074c90d094984e72f))
+* **deps:** update debian:bookworm-slim docker digest to 8fc2319 ([b62dc31](https://git.griefed.de/Griefed/ServerPackCreator/commit/b62dc317854084768e7891f4ab9efbb6ee568e3a))
+* **deps:** update dependency @quasar/app-vite to v3.11.0 ([24578b2](https://git.griefed.de/Griefed/ServerPackCreator/commit/24578b230f2361635ece2aea5a9c0150d75b2f23))
+* **deps:** update dependency axios to v1.23.0 ([8916cae](https://git.griefed.de/Griefed/ServerPackCreator/commit/8916cae7db0fc36b8a78f29ff80a6333e579f7c4))
+* **deps:** update dependency com.miglayout:miglayout-swing to v11.5.3 ([23c70c2](https://git.griefed.de/Griefed/ServerPackCreator/commit/23c70c2e09eb8dc3cafec4a0be3beae4b65308a7))
+* **deps:** update dependency eslint-plugin-vue to v10.14.0 ([1d70b31](https://git.griefed.de/Griefed/ServerPackCreator/commit/1d70b31e403094095bd58083412cac08296ab6d4))
+* **deps:** update dependency glob to v15.0.9 ([f4763cc](https://git.griefed.de/Griefed/ServerPackCreator/commit/f4763cc63b0c0c1124b9463513c49ac1b3baa4a6))
+* **deps:** update dependency net.lingala.zip4j:zip4j to v2.12.0 ([52fa065](https://git.griefed.de/Griefed/ServerPackCreator/commit/52fa065d82ed00e0eb5601de22853bd49535683a))
+* **deps:** update dependency org.jabref:mslinks to v1.2.1 ([ac9f318](https://git.griefed.de/Griefed/ServerPackCreator/commit/ac9f3182de9d93178647f0e72f808666b4f2e1e6))
+* **deps:** update dependency org.jetbrains.kotlinx:kotlinx-datetime to v0.9.1-0.6.x-compat ([d5a4f6e](https://git.griefed.de/Griefed/ServerPackCreator/commit/d5a4f6e8a9843f387fb33a21f96fade413f8eb90))
+* **deps:** update dependency org.json:json to v20261213 (major) ([4d0c34b](https://git.griefed.de/Griefed/ServerPackCreator/commit/4d0c34ba50a18422db543efb4e724faf2f2eca55))
+* **deps:** update dependency org.springdoc:springdoc-openapi-starter-webmvc-ui to v3.3.1 ([96f6f37](https://git.griefed.de/Griefed/ServerPackCreator/commit/96f6f37f3c7a8295702ba4f924773397b69dffc3))
+* **deps:** update dependency pinia to v4.1.1 ([5e33543](https://git.griefed.de/Griefed/ServerPackCreator/commit/5e33543e362f8a85c1e03139c96c7e64f8bfe028))
+* **deps:** update dependency pyyaml to v6.0.5 ([35b890f](https://git.griefed.de/Griefed/ServerPackCreator/commit/35b890f0657f476c0309eb4f95e76ef0976d5ade))
+* **deps:** update dependency quasar to v2.37.0 ([89b8c45](https://git.griefed.de/Griefed/ServerPackCreator/commit/89b8c452b3ab65e40bd6ca99efd043880494aabf))
+* **deps:** update dependency tsx to v4.23.16 ([2051229](https://git.griefed.de/Griefed/ServerPackCreator/commit/2051229fbf8c7c106dae9414197176c43bfdba43))
+* **deps:** update dependency typescript-eslint to v8.77.0 ([0c222d8](https://git.griefed.de/Griefed/ServerPackCreator/commit/0c222d8d9c2095269484b624656411fada12e7c5))
+* **deps:** update dependency vite-plugin-checker to v1.2.0 ([70a9078](https://git.griefed.de/Griefed/ServerPackCreator/commit/70a9078ed50d0d31377f7fabfb3fa324e1ba8b9d))
+* **deps:** update dependency vue to v3.5.48 ([2e67c32](https://git.griefed.de/Griefed/ServerPackCreator/commit/2e67c3215d627e2bf9e73309264f64d496bfd488))
+* **deps:** update dependency vue-i18n to v11.5.3 ([b8d8ed9](https://git.griefed.de/Griefed/ServerPackCreator/commit/b8d8ed9df2f47a5af4886e35baf4f0b3e7ea91d4))
+* **deps:** update dependency vue-router to v5.7.6 ([914cf38](https://git.griefed.de/Griefed/ServerPackCreator/commit/914cf38245dba6e61d6a4c7bffc7bbfc9829a2c7))
+* **deps:** update dependency vue-tsc to v3.4.4 ([32406e5](https://git.griefed.de/Griefed/ServerPackCreator/commit/32406e561c8649042538508a7644ecd1099bd76b))
+* **deps:** update dokka to v2.3.1 (`org.jetbrains.dokka-javadoc`, `org.jetbrains.dokka`) ([b420100](https://git.griefed.de/Griefed/ServerPackCreator/commit/b420100a4c876edae904b60702ca4f3fab7098ae))
+* **deps:** update griefed/serverpackcreator docker tag to v9.5.1 ([81d0130](https://git.griefed.de/Griefed/ServerPackCreator/commit/81d0130a140f7402817ba2f0100475d6be81f712))
+* **deps:** update jackson monorepo to v2.23.1 (`com.fasterxml.jackson:jackson-bom`, `com.fasterxml.jackson.datatype:jackson-datatype-jsr310`, `com.fasterxml.jackson.module:jackson-module-kotlin`, `com.fasterxml.jackson.core:jackson-databind`) ([eebd026](https://git.griefed.de/Griefed/ServerPackCreator/commit/eebd026a5b20546cc7a2515d0ff5d2bde0e1f451))
+* **deps:** update node.js to 91800df ([53906b2](https://git.griefed.de/Griefed/ServerPackCreator/commit/53906b2a43dd93e5c2c95db9a0a2a25ec002c132))
+* **deps:** update spring boot to v4.2.1 (`org.springframework.boot:spring-boot-devtools`, `org.springframework.boot:spring-boot-starter-test`, `org.springframework.boot:spring-boot-starter-data-mongodb`, `org.springframework.boot:spring-boot-starter-log4j2`, `org.springframework.boot:spring-boot-starter-web`, `org.springframework.boot:spring-boot-dependencies`, `org.springframework.boot`) ([2a543b8](https://git.griefed.de/Griefed/ServerPackCreator/commit/2a543b8e8dedd1af791d902dfaaad65d2a00ae45))
+* **deps:** update the x86_64 AppImage build image and quick-sharun ([ca1a684](https://git.griefed.de/Griefed/ServerPackCreator/commit/ca1a68414733a36c1db8c28b0802fa02755a83bb))
+* **dev:** update mongodb/mongodb-community-server:9.0.9-ubuntu2204 docker digest to ff30f20 ([c7594ee](https://git.griefed.de/Griefed/ServerPackCreator/commit/c7594eec84533a1b4ea5beaf8fc8d9f964b04db1))
+* **docs:** update jetbrains/writerside-builder to 2026.12.0586 ([3606297](https://git.griefed.de/Griefed/ServerPackCreator/commit/3606297ff8c66417f1306fb0ded46ae72a6d0eb9))
+* **frontend:** update Node.js to v26.15.1 and Corepack to v0.37.0 ([dfb1279](https://git.griefed.de/Griefed/ServerPackCreator/commit/dfb1279d43a82ab2e3e35f85f1387c932dfbbef0))
+* **test:** move the test containers to Alpine 3.25 ([5a820b8](https://git.griefed.de/Griefed/ServerPackCreator/commit/5a820b8112a40ba183042ab454e44344588c54b0))
+* **test:** update PowerShell in the script-template test image to v7.6.11 ([0ef9293](https://git.griefed.de/Griefed/ServerPackCreator/commit/0ef92937e3ebd465aaa96db383ce9b2c5cf9b1e4))
+
+### 🧨 Breaking changes!
+
+* **api:** drop the unused ktorfit dependency ([3b5c214](https://git.griefed.de/Griefed/ServerPackCreator/commit/3b5c2147302d209f0a5fad26dc170391b0b49b20))
+
 ## [10.0.0-alpha.1](https://git.griefed.de/Griefed/ServerPackCreator/compare/9.5.1...10.0.0-alpha.1) (2026-12-25)
 
 ### :scissors: Refactor
