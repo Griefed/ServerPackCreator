@@ -12,7 +12,6 @@ dependencies {
     api(libs.kotlinxDatetime)
     implementation(libs.kotlinBom)
     implementation(libs.kotlinStdlib)
-    api(libs.ktorfit)
     api(libs.i18n4kCore)
     api(libs.i18n4kCoreJvm)
     implementation(files("${layout.buildDirectory.asFile.get()}/resources/main"))
