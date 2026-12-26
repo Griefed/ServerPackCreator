@@ -175,7 +175,7 @@ jobs:
             -w "$PWD" \
             -e INSTANCE \
             --entrypoint bash \
-            jetbrains/writerside-builder:2026.02.8644 \
+            jetbrains/writerside-builder:2026.12.0586 \
             -c 'rm -f /tmp/.X99-lock || true
                 export DISPLAY=:99
                 Xvfb :99 &
