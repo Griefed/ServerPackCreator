@@ -61,7 +61,7 @@ log4jApiKotlin = "1.5.0"
 log4j = "2.26.1"
 pf4j = "3.16.1"
 bouncycastle = "1.87"
-mslinks = "1.2"
+mslinks = "1.2.1"
 # Resolved from jitpack; published nowhere else.
 nekodetector = "Version-1.1-pre"
 dockerJava = "3.7.1"
