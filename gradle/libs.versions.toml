@@ -84,8 +84,8 @@ tipoftheday = "0.6.0"
 flapdoodleEmbedMongo = "4.33.0"
 springBoot = "4.2.1"
 # https://github.com/springdoc/springdoc-openapi — 3.x is the Spring Boot 4 line (its parent POM is
-# spring-boot-starter-parent 4.1.0). 2.x targets Boot 3 and will not resolve here.
-springdoc = "3.2.1"
+# spring-boot-starter-parent 4.2.0). 2.x targets Boot 3 and will not resolve here.
+springdoc = "3.3.1"
 # The version springdoc above resolves (`dependencyInsight --dependency swagger-annotations --configuration
 # developmentOnly` in -app); move the two together, or -app compiles against annotations springdoc does not read.
 swaggerAnnotations = "3.0.0"

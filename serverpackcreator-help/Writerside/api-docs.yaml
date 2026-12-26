@@ -1561,6 +1561,7 @@ components:
           - GENERATING
           - GENERATED
           - ERROR
+          - null
         rejection:
           type:
           - string
@@ -1575,6 +1576,7 @@ components:
           - QUARANTINE_FULL
           - CROSS_SITE
           - QUEUE_FULL
+          - null
         retryAfterSeconds:
           type:
           - integer
@@ -2041,6 +2043,7 @@ components:
           - GENERATING
           - GENERATED
           - ERROR
+          - null
         message:
           type: string
         timestamp:
