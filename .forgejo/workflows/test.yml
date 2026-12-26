@@ -110,7 +110,8 @@ jobs:
       # docker/Dockerfile's build context, which fails the image build with "Input file does not exist".
       #
       # `commit-body-reference-check.py` fails when a pushed commit's message holds a reference the release
-      # notes would link as an issue that is not one -- a bare `#54a896`, `owner/repo#12`, `Class#member`.
+      # notes would link as an issue that is not one -- a bare `#54a896`, `owner/repo#12`, or a subject's
+      # `Class#member`.
       # It checks only what THIS push added: `before..sha`, or, when `before` is the all-zero id of a new
       # branch, the pushed commits no other branch holds. So an offender fails the push that introduced it
       # and the one that merges it into `main` (the push whose release notes it would actually pollute),

@@ -551,9 +551,9 @@ already carries (`GET /releases/{id}/assets`) — keep that guard.
 it lands — argv, a database column, someone else's API — and put it in a file before it gets there.
 
 **A commit message's references become `closes` lines, so `test.yml` checks what each push adds.**
-`misc/commit-body-reference-check.py` ports conventional-commits-parser 6.4.0's extraction and fails on any
-reference but a plain `#<digits>` (the rule is in the root `CLAUDE.md`'s backtick bullet). It runs in the
-*Verify the workflow conventions* step over the push's own range, and the range is the design decision:
+`misc/commit-body-reference-check.py` ports conventional-commits-parser 7.1.6's extraction and the
+conventionalcommits 10.4.3 writer's subject linking, and fails on any reference but a plain `#<digits>`
+(the rule is in the root `CLAUDE.md`'s backtick bullet). It runs in the *Verify the workflow conventions* step over the push's own range, and the range is the design decision:
 
 - **`before..sha`**, so an offender fails the push that introduced it and the push that merges it into
   `main` — the one whose release notes it pollutes — and nothing after. A range over other branches'

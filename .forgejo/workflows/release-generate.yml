@@ -45,9 +45,10 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          # The floor is @semantic-release/changelog@7's and @semantic-release/git@11's engines,
-          # `^22.22.2 || >=24.15`; the other pinned packages accept anything from 20.8.1.
-          node-version: '26'
+          # The floor is semantic-release@26's, @semantic-release/changelog@8's and @semantic-release/git@12's
+          # engines. A bare major would accept any 26.x already in the runner's tool cache, so the range
+          # states the floor.
+          node-version: '^26.13.0'
 
       # semantic-release pushes the CHANGELOG commit and the tag itself, so origin has to be
       # authenticated before it runs. The credential goes in a per-host Authorization header, NOT in
@@ -79,24 +80,22 @@ jobs:
       #
       # *** EVERY -p IS PINNED TO A MAJOR, AND THE PRESET PIN IS LOAD-BEARING. ***
       # `npx -p <name>` with no version resolves to the newest major every single run, so an unpinned
-      # entry here is a release that breaks on somebody else's publish schedule. That is not
-      # hypothetical: conventional-changelog-conventionalcommits@10 moved to
-      # @conventional-changelog/template, which deliberately plants a bogus `mainTemplate` so that a
-      # legacy writer throws instead of silently emitting an empty changelog. semantic-release@24 pulls
-      # @semantic-release/release-notes-generator@14, which depends on conventional-changelog-writer@^8
-      # -- a legacy writer -- so the guard fires and generateNotes dies with
-      # `Missing helper: "conventional-changelog-conventionalcommits requires
-      # conventional-changelog-writer@9 or newer ..."`. Preset 9 is the last major that renders on
-      # writer 8. Upgrading semantic-release does NOT help: 25.0.9 still depends on
-      # release-notes-generator ^14.1.0, hence still writer 8. Only unpin the preset once
-      # release-notes-generator@15 (writer 9) is out of beta and semantic-release depends on it.
+      # entry here is a release that breaks on somebody else's publish schedule.
+      #
+      # The preset's major follows the changelog writer semantic-release brings:
+      # conventional-changelog-conventionalcommits@10 is built on @conventional-changelog/template, which
+      # plants a bogus `mainTemplate` so that a legacy writer throws (`Missing helper:
+      # "conventional-changelog-conventionalcommits requires conventional-changelog-writer@9 or newer"`)
+      # instead of emitting an empty changelog. semantic-release@26 depends on
+      # @semantic-release/release-notes-generator@^15, which uses writer 9, so preset 10 renders. Moving
+      # semantic-release back to 24 or 25 (release-notes-generator 14, writer 8) needs preset 9 with it.
       - name: Run semantic-release
         env:
           CI: 'true'
         run: |
           npx --yes \
-            -p semantic-release@24 \
-            -p @semantic-release/changelog@7 \
-            -p @semantic-release/git@11 \
-            -p conventional-changelog-conventionalcommits@9 \
+            -p semantic-release@26 \
+            -p @semantic-release/changelog@8 \
+            -p @semantic-release/git@12 \
+            -p conventional-changelog-conventionalcommits@10 \
             semantic-release
