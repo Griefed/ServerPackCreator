@@ -5,7 +5,7 @@ profile:
 
 projectJDK: "25"
 
-linter: jetbrains/qodana-jvm-community:2026.2
+linter: jetbrains/qodana-jvm-community:2026.3
 
 # -----------------------------------------------------------------------------------------------
 # Inspections turned on ON TOP of qodana.recommended.
