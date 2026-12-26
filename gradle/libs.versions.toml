@@ -44,7 +44,7 @@ nexusPublish = "2.0.0"
 
 # ---- libraries ----
 coroutines = "1.11.0"
-kotlinxDatetime = "0.8.0-0.6.x-compat"
+kotlinxDatetime = "0.9.1-0.6.x-compat"
 junitPlatform = "6.1.3"
 # springmockk asks for an older mockk (1.14.6 in springmockk 5.0.1); `-app`, its only user, declares
 # `libs.mockk` beside it, so this entry wins there and mockk stays single-versioned.
