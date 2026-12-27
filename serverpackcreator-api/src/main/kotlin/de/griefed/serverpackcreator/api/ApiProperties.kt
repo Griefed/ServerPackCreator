@@ -1291,7 +1291,8 @@ class ApiProperties(propertiesFile: File = File("serverpackcreator.properties"))
     /** Whether the deprecated global [javaPath] names a working Java. */
     @Deprecated(
         "Checks the global Java path, which nothing reads; " +
-            "ServerPackCreator picks Java per Minecraft version with javaPath(javaVersion)."
+            "ServerPackCreator picks Java per Minecraft version with javaPath(javaVersion).",
+        ReplaceWith("javaConfig.javaAvailable()")
     )
     @Suppress("DEPRECATION")
     fun javaAvailable() = javaConfig.javaAvailable()

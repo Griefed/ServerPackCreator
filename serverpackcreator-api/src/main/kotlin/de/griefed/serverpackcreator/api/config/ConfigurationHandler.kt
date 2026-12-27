@@ -49,7 +49,7 @@ class ConfigurationHandler(
     /** Base settings of SPC used just about everywhere. */
     private val apiProperties: ApiProperties,
     /** Common utilities used all across SPC. */
-    private val utilities: Utilities,
+    utilities: Utilities,
     /**
      * Addons and extensions added by external addons which can add additional checks to a given configuration
      * check.

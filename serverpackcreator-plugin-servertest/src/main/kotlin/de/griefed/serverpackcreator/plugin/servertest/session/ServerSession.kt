@@ -145,9 +145,7 @@ class ServerSession(
      */
     fun send(line: String): Boolean {
         val writer = standardInput ?: return false
-        if (process?.isAlive != true) {
-            return false
-        }
+        if (process?.isAlive != true) return false
         return try {
             synchronized(writer) {
                 writer.write(line)
@@ -169,9 +167,7 @@ class ServerSession(
      * and exits on its own. [kill] is the fallback for a server that will not.
      */
     fun stop(): Boolean {
-        if (process?.isAlive != true) {
-            return false
-        }
+        if (process?.isAlive != true) return false
         transitionTo(SessionState.Stopping)
         return send(STOP_COMMAND)
     }

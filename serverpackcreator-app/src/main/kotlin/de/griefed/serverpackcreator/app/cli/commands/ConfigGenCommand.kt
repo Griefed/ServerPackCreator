@@ -27,6 +27,7 @@ import picocli.shell.jline3.PicocliCommands.ClearScreen
 import java.io.File
 import java.util.*
 
+/** Builds a configuration by inspecting a modpack directory, so a user need not write one by hand. */
 @CommandLine.Command(
     name = "cgen", mixinStandardHelpOptions = true,
     description = [
@@ -35,7 +36,6 @@ import java.util.*
                   ],
     subcommands = [ClearScreen::class, CommandLine.HelpCommand::class]
 )
-/** Builds a configuration by inspecting a modpack directory, so a user need not write one by hand. */
 class ConfigGenCommand(
     private val apiWrapper: ApiWrapper = ApiWrapper.api(),
     private val prompt: ConsolePrompt = ConsolePrompt()

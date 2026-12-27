@@ -82,11 +82,10 @@ object Paging {
         if (size !in 1..MAX_SIZE) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be from 1 to $MAX_SIZE, was $size")
         }
-        val cursor = after
-        val position = if (cursor == null) {
+        val position = if (after == null) {
             ScrollPosition.keyset()
         } else {
-            ScrollPosition.forward(Cursor.decode(cursor, sort.map { order -> order.property }.toSet()))
+            ScrollPosition.forward(Cursor.decode(after, sort.map { order -> order.property }.toSet()))
         }
         return Scroll(position, size, sort)
     }

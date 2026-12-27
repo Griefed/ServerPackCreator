@@ -25,6 +25,7 @@ import de.griefed.serverpackcreator.app.cli.ConsolePrompt
 import picocli.CommandLine
 import picocli.shell.jline3.PicocliCommands.ClearScreen
 
+/** Prints where SPC's home directory resolved to, which is the first thing to check when files turn up somewhere unexpected. */
 @CommandLine.Command(
     name = "homeDir", mixinStandardHelpOptions = true,
     description = [
@@ -33,7 +34,6 @@ import picocli.shell.jline3.PicocliCommands.ClearScreen
                   ],
     subcommands = [ClearScreen::class, CommandLine.HelpCommand::class]
 )
-/** Prints where SPC's home directory resolved to, which is the first thing to check when files turn up somewhere unexpected. */
 class HomeDirCommand(private val prompt: ConsolePrompt = ConsolePrompt()) : Command {
     /** Print the resolved home directory. */
     override fun run() {

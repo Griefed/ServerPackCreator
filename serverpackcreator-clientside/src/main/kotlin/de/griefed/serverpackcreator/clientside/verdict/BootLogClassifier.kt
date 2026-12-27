@@ -484,6 +484,9 @@ object BootLogClassifier {
         if (fired != null && decided != null) {
             return Classification(decided, fired, BootDecision.OPERATOR_RULE)
         }
+        // The rule that fired rides along on every classification below, naming the operator
+        // rule the verdict came from. (`fired` itself is already non-null from here on.)
+        @Suppress("UnnecessaryVariable")
         val annotating = fired
 
         // A server that died reaching for a client-only class is decisive on the console alone, and must be, because

@@ -25,12 +25,12 @@ import picocli.CommandLine
 import picocli.shell.jline3.PicocliCommands.ClearScreen
 import java.io.IOException
 
+/** Prints the interactive shell's own help — what to type, and what each verb does. */
 @CommandLine.Command(
     name = "printHelp", mixinStandardHelpOptions = true,
     description = ["Print a list of arguments to start ServerPackCreator with, as well as some general help."],
     subcommands = [ClearScreen::class, CommandLine.HelpCommand::class]
 )
-/** Prints the interactive shell's own help — what to type, and what each verb does. */
 class HelpCommand : Command {
 
     /** Print the help text. */
