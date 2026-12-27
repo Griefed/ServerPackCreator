@@ -51,29 +51,28 @@ internal object Stubs {
      * repeats them at the one place a user would notice them missing. `exec` hands the terminal and the
      * signals to the server, so Ctrl+C reaches the JVM rather than a wrapper nobody is interested in.
      */
-    fun shell(name: String): String = listOf(
-        "#!/bin/sh",
-        "# Self-extracting ServerPackCreator server pack.",
-        "# Everything below the marker at the end of this file is a gzipped tar archive.",
-        "set -eu",
-        "OFFSET=$OFFSET_PLACEHOLDER",
-        "NAME=$NAME_PLACEHOLDER",
-        "DEST=\"\${SPC_TARGET:-\$HOME/mc-servers/\$NAME}\"",
-        "if [ -e \"\$DEST\" ]; then",
-        "  echo \"\$DEST already exists - refusing to overwrite it.\"",
-        "  echo \"Set SPC_TARGET to install somewhere else, or move the old server pack away.\"",
-        "  exit 1",
-        "fi",
-        "echo \"Extracting \$NAME to \$DEST\"",
-        "mkdir -p \"\$DEST\"",
-        "tail -c +\$OFFSET \"\$0\" | tar -xzf - -C \"\$DEST\"",
-        "chmod 0755 \"\$DEST\"/start.* \"\$DEST\"/install_java.* 2>/dev/null || true",
-        "cd \"\$DEST\"",
-        "exec ./start.sh",
-        "exit 0",
-        "# __ARCHIVE_BELOW__",
-        ""
-    ).joinToString("\n")
+    fun shell(name: String): String =
+        $$"""#!/bin/sh
+# Self-extracting ServerPackCreator server pack.
+# Everything below the marker at the end of this file is a gzipped tar archive.
+set -eu
+OFFSET=$${OFFSET_PLACEHOLDER}
+NAME=$${NAME_PLACEHOLDER}
+DEST="${SPC_TARGET:-$HOME/mc-servers/$NAME}"
+if [ -e "$DEST" ]; then
+  echo "$DEST already exists - refusing to overwrite it."
+  echo "Set SPC_TARGET to install somewhere else, or move the old server pack away."
+  exit 1
+fi
+echo "Extracting $NAME to $DEST"
+mkdir -p "$DEST"
+tail -c +$OFFSET "$0" | tar -xzf - -C "$DEST"
+chmod 0755 "$DEST"/start.* "$DEST"/install_java.* 2>/dev/null || true
+cd "$DEST"
+exec ./start.sh
+exit 0
+# __ARCHIVE_BELOW__
+"""
 
     /**
      * The Windows stub: a batch file that hands the work to PowerShell, because cmd.exe cannot seek.
@@ -95,45 +94,21 @@ internal object Stubs {
      * open while the batch part runs, and the read-only share `OpenRead` asks for would be denied.
      */
     fun batch(name: String): String {
-        val powershell = listOf(
-            "\$ErrorActionPreference = 'Stop';",
-            "\$sfx = \$env:SPC_SFX;",
-            "\$offset = [int64]::Parse(\$env:SPC_OFFSET);",
-            "\$dest = Join-Path \$env:USERPROFILE (Join-Path 'mc-servers' \$env:SPC_NAME);",
-            "if (Test-Path -LiteralPath \$dest) { Write-Host (\$dest + ' already exists - refusing to overwrite it.'); exit 1 };",
-            "\$tar = Get-Command tar.exe -ErrorAction SilentlyContinue;",
-            "if (\$null -eq \$tar) { Write-Host 'tar.exe was not found - Windows 10 1803 or newer is required.'; exit 1 };",
-            "Write-Host ('Extracting ' + \$env:SPC_NAME + ' to ' + \$dest);",
-            "New-Item -ItemType Directory -Path \$dest -Force | Out-Null;",
-            "\$tmp = Join-Path \$env:TEMP (\$env:SPC_NAME + '.tar.gz');",
-            "\$in = [System.IO.File]::Open(\$sfx, 'Open', 'Read', 'ReadWrite');",
-            "try { [void]\$in.Seek(\$offset - 1, 'Begin');",
-            "\$out = [System.IO.File]::Create(\$tmp);",
-            "try { \$in.CopyTo(\$out, 1048576) } finally { \$out.Dispose() } } finally { \$in.Dispose() };",
-            "& \$tar.Source -x -z -f \$tmp -C \$dest;",
-            "\$code = \$LASTEXITCODE;",
-            "Remove-Item -LiteralPath \$tmp -Force -ErrorAction SilentlyContinue;",
-            "if (\$code -ne 0) { Write-Host ('Extraction failed, exit code ' + \$code + '. Incomplete files are in ' + \$dest); exit \$code };",
-            "Write-Host ('Starting the server in ' + \$dest);",
-            "Set-Location -LiteralPath \$dest;",
-            "& (Join-Path \$dest 'start.bat');",
-            "exit \$LASTEXITCODE"
-        ).joinToString(" ")
-        return listOf(
-            "@ECHO OFF",
-            ":: Self-extracting ServerPackCreator server pack.",
-            ":: Everything below the marker at the end of this file is a gzipped tar archive.",
-            "SETLOCAL",
-            "SET \"SPC_SFX=%~f0\"",
-            "SET \"SPC_OFFSET=$OFFSET_PLACEHOLDER\"",
-            "SET \"SPC_NAME=$NAME_PLACEHOLDER\"",
-            "PowerShell -NoProfile -ExecutionPolicy Bypass -Command \"$powershell\"",
-            // One line, because %SPC_EXIT% is substituted before ENDLOCAL discards it. Split in two
-            // and the batch always reports success, whatever happened.
-            "SET \"SPC_EXIT=%ERRORLEVEL%\"",
-            "ENDLOCAL & EXIT /B %SPC_EXIT%",
-            ":: __ARCHIVE_BELOW__",
-            ""
-        ).joinToString("\r\n")
+        val powershell =
+            $$"""$ErrorActionPreference = 'Stop'; $sfx = $env:SPC_SFX; $offset = [int64]::Parse($env:SPC_OFFSET); $dest = Join-Path $env:USERPROFILE (Join-Path 'mc-servers' $env:SPC_NAME); if (Test-Path -LiteralPath $dest) { Write-Host ($dest + ' already exists - refusing to overwrite it.'); exit 1 }; $tar = Get-Command tar.exe -ErrorAction SilentlyContinue; if ($null -eq $tar) { Write-Host 'tar.exe was not found - Windows 10 1803 or newer is required.'; exit 1 }; Write-Host ('Extracting ' + $env:SPC_NAME + ' to ' + $dest); New-Item -ItemType Directory -Path $dest -Force | Out-Null; $tmp = Join-Path $env:TEMP ($env:SPC_NAME + '.tar.gz'); $in = [System.IO.File]::Open($sfx, 'Open', 'Read', 'ReadWrite'); try { [void]$in.Seek($offset - 1, 'Begin'); $out = [System.IO.File]::Create($tmp); try { $in.CopyTo($out, 1048576) } finally { $out.Dispose() } } finally { $in.Dispose() }; & $tar.Source -x -z -f $tmp -C $dest; $code = $LASTEXITCODE; Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue; if ($code -ne 0) { Write-Host ('Extraction failed, exit code ' + $code + '. Incomplete files are in ' + $dest); exit $code }; Write-Host ('Starting the server in ' + $dest); Set-Location -LiteralPath $dest; & (Join-Path $dest 'start.bat'); exit $LASTEXITCODE"""
+        // The SET of SPC_EXIT is one line with %SPC_EXIT% because %SPC_EXIT% is substituted before
+        // ENDLOCAL discards it. Split in two and the batch always reports success, whatever happened.
+        return $$"""@ECHO OFF
+:: Self-extracting ServerPackCreator server pack.
+:: Everything below the marker at the end of this file is a gzipped tar archive.
+SETLOCAL
+SET "SPC_SFX=%~f0"
+SET "SPC_OFFSET=$${OFFSET_PLACEHOLDER}"
+SET "SPC_NAME=$${NAME_PLACEHOLDER}"
+PowerShell -NoProfile -ExecutionPolicy Bypass -Command "$${powershell}"
+SET "SPC_EXIT=%ERRORLEVEL%"
+ENDLOCAL & EXIT /B %SPC_EXIT%
+:: __ARCHIVE_BELOW__
+""".replace("\n", "\r\n")
     }
 }
