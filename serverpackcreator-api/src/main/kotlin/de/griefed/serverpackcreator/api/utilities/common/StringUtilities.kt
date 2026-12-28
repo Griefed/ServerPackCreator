@@ -32,6 +32,16 @@ class StringUtilities {
     /** String cleanup and the Mongo URI builder the web backend configures itself from. */
 
     companion object {
+        /** The characters [containsIllegalCharacters] looks for. */
+        private val illegalCharacters = listOf(
+            "/", "<", ">", ":", "\"", "\\", "|", "?", "*", "#", "%", "&", "{", "}", "$", "!", "@", "+", "`", "´", "="
+        )
+
+        /** The characters [containsInvalidPathCharacters] looks for. */
+        private val invalidPathCharacters = listOf(
+            "<", ">", ":", "\"", "|", "?", "*", "#", "%", "&", "{", "}", "$", "!", "@", "`", "´", "="
+        )
+
         /**
          * Converts a list of Strings, for example from a list, into a concatenated String.
          *
@@ -183,107 +193,31 @@ class StringUtilities {
                 .replace("]", "")
         }
 
-        /**
-         * Check the passed string whether it contains any of the following characters:
-         * * **&#47;**
-         * * **&#60;**
-         * * **&#62;**
-         * * **&#58;**
-         * * **&#34;**
-         * * **&#92;**
-         * * **&#124;**
-         * * **&#63;**
-         * * **&#42;**
-         * * **&#35;**
-         * * **&#37;**
-         * * **&#38;**
-         * * **&#123;**
-         * * **&#125;**
-         * * **&#36;**
-         * * **&#33;**
-         * * **&#64;**
-         * * **&#43;**
-         * * **&#180;**
-         * * **&#96;**
-         * * **&#61;**
-         *
-         * [text] — The text you want to check. Returns `true` if none of these characters were found.
-         *
-         * @author Griefed
-         */
-        fun checkForIllegalCharacters(text: String) =
-            (!text.contains("/")
-                    && !text.contains("<")
-                    && !text.contains(">")
-                    && !text.contains(":")
-                    && !text.contains("\"")
-                    && !text.contains("\\")
-                    && !text.contains("|")
-                    && !text.contains("?")
-                    && !text.contains("*")
-                    && !text.contains("#")
-                    && !text.contains("%")
-                    && !text.contains("&")
-                    && !text.contains("{")
-                    && !text.contains("}")
-                    && !text.contains("$")
-                    && !text.contains("!")
-                    && !text.contains("@")
-                    && !text.contains("+")
-                    && !text.contains("`")
-                    && !text.contains("´")
-                    && !text.contains("="))
+        /** `true` when [text] holds none of the characters [containsIllegalCharacters] looks for. */
+        @Deprecated(
+            "Returns true for a text WITHOUT illegal characters, which its name says the other way round.",
+            ReplaceWith("!containsIllegalCharacters(text)")
+        )
+        fun checkForIllegalCharacters(text: String) = !containsIllegalCharacters(text)
+
+        /** `true` when [text] holds none of the characters [containsInvalidPathCharacters] looks for. */
+        @Deprecated(
+            "Returns true for a text WITHOUT invalid path characters, which its name says the other way round.",
+            ReplaceWith("!containsInvalidPathCharacters(text)")
+        )
+        fun checkForInvalidPathCharacters(text: String) = !containsInvalidPathCharacters(text)
 
         /**
-         * **Returns `true` when the text is CLEAN.** The name reads like a predicate for "has invalid
-         * characters" and means the opposite, so a caller wanting "this is bad" needs `!`. Kept as-is
-         * because it is published API and renaming it inside a major version would break embedders;
-         * `InclusionsValidator` is the in-repo caller and correctly negates it. `StringUtilitiesTest`
-         * pins both directions, so an inversion cannot land quietly.
-         *
-         * Check the passed string whether it contains characters invalid in a path-declaration:
-         * * **&#60;**
-         * * **&#62;**
-         * * **&#58;**
-         * * **&#34;**
-         * * **&#124;**
-         * * **&#63;**
-         * * **&#42;**
-         * * **&#35;**
-         * * **&#37;**
-         * * **&#38;**
-         * * **&#123;**
-         * * **&#125;**
-         * * **&#36;**
-         * * **&#33;**
-         * * **&#64;**
-         * * **&#180;**
-         * * **&#96;**
-         * * **&#61;**
-         *
-         * [text] — The text you want to check. Returns `true` if none of these characters were found.
-         *
-         * @author Griefed
+         * Whether [text] contains a character a file name may not hold: any of
+         * `/ < > : " \ | ? * # % & { } $ ! @ + ´ =` or a backtick.
          */
-        fun checkForInvalidPathCharacters(text: String) =
-            (!text.contains("<")
-                    && !text.contains(">")
-                    && !text.contains(":")
-                    && !text.contains("\"")
-                    && !text.contains("|")
-                    && !text.contains("?")
-                    && !text.contains("*")
-                    && !text.contains("#")
-                    && !text.contains("%")
-                    && !text.contains("&")
-                    && !text.contains("{")
-                    && !text.contains("}")
-                    && !text.contains("$")
-                    && !text.contains("!")
-                    && !text.contains("@")
-                    && !text.contains("`")
-                    && !text.contains("´")
-                    && !text.contains("="))
+        fun containsIllegalCharacters(text: String): Boolean = illegalCharacters.any { text.contains(it) }
+
+        /**
+         * Whether [text] contains a character a path declaration may not hold: any of
+         * `< > : " | ? * # % & { } $ ! @ ´ =` or a backtick. A `/` separates the path's parts and is allowed.
+         */
+        fun containsInvalidPathCharacters(text: String): Boolean = invalidPathCharacters.any { text.contains(it) }
 
         /**
          * Replace '$', ':', '/', '?', '#', '[', ']', '@' with percent-encoded characters, according to RFC3986.

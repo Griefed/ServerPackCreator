@@ -10,7 +10,7 @@
 # real container.
 #
 # Not wired into Gradle on purpose: the script lives outside every module and needs Docker, so a
-# Gradle -> Docker dependency would cost more than it returns. Run it by hand or from CI.
+# Gradle -> Docker dependency would cost more than it returns. test.yml's docker job runs it; so can you, by hand.
 #
 # Usage: docker/tests/init-spc-config-test.sh
 # Exit:  0 = all assertions passed, 1 = one or more failed, 2 = cannot run (no Docker)
@@ -145,6 +145,76 @@ assert_line "tomcat basedir is pinned to the app dir" \
   'server.tomcat.basedir=/app/serverpackcreator' "${out}"
 assert_line "home is pinned to the app dir" \
   'de.griefed.serverpackcreator.home=/app/serverpackcreator' "${out}"
+
+echo "=== Case 6: the reset's two variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_RESET_ENABLED=true 'SPC_SCHEDULE_RESET=0 15 3 * * *')"
+assert_line "SPC_RESET_ENABLED switches the reset" \
+  'de.griefed.serverpackcreator.spring.reset.enabled=true' "${out}"
+assert_line "SPC_SCHEDULE_RESET carries the cron, asterisks unexpanded" \
+  'de.griefed.serverpackcreator.spring.schedules.reset=0 15 3 * * *' "${out}"
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "neither reset key is written without its variable" \
+  'spring\.reset\.enabled|spring\.schedules\.reset' "${out}"
+
+echo "=== Case 7: the upload limit's two variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_UPLOAD_IP_RESTRICTION_ENABLED=false SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT=12)"
+assert_line "SPC_UPLOAD_IP_RESTRICTION_ENABLED switches the limit" \
+  'de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=false' "${out}"
+assert_line "SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT carries the limit" \
+  'de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=12' "${out}"
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "neither upload-limit key is written without its variable" \
+  'upload-ip-restriction' "${out}"
+
+echo "=== Case 7b: the generation limit's three variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_GENERATION_IP_RESTRICTION_ENABLED=false SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT=20 \
+  SPC_GENERATION_QUEUE_CAPACITY=80)"
+assert_line "SPC_GENERATION_IP_RESTRICTION_ENABLED switches the limit" \
+  'de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled=false' "${out}"
+assert_line "SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT carries the limit" \
+  'de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit=20' "${out}"
+assert_line "SPC_GENERATION_QUEUE_CAPACITY carries the capacity" \
+  'de.griefed.serverpackcreator.spring.generation-queue.capacity=80' "${out}"
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "no generation key is written without its variable" \
+  'generation-ip-restriction|generation-queue' "${out}"
+
+echo "=== Case 8: the scan's and the ban's seven variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_SECURITY_CLAMAV_ENABLED=true SPC_SECURITY_CLAMAV_HOST=clamav SPC_SECURITY_CLAMAV_PORT=3310 \
+  SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS=600 SPC_SECURITY_CLAMAV_FAIL_OPEN=false \
+  SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS=4 SPC_SECURITY_BAN_UPLOADER_IP=false)"
+for line in 'clamav.enabled=true' 'clamav.host=clamav' 'clamav.port=3310' 'clamav.timeout-seconds=600' \
+  'clamav.fail-open=false' 'clamav.max-concurrent-scans=4' 'ban-uploader-ip=false'; do
+  assert_line "the ${line%%=*} variable reaches the overrides" \
+    "de.griefed.serverpackcreator.spring.security.${line}" "${out}"
+done
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "no scan or ban key is written without its variable" \
+  'spring\.security\.' "${out}"
+
+echo "=== Case 8b: the quarantine's two variables reach the overrides, and an unset one writes nothing ==="
+out="$(run_init SPC_QUARANTINE_BUDGET_MB=20480 SPC_QUARANTINE_FREE_SPACE_FLOOR_MB=1024)"
+assert_line "SPC_QUARANTINE_BUDGET_MB carries the budget" \
+  'de.griefed.serverpackcreator.spring.quarantine.budget-mb=20480' "${out}"
+assert_line "SPC_QUARANTINE_FREE_SPACE_FLOOR_MB carries the floor" \
+  'de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb=1024' "${out}"
+out="$(run_init SPC_LOG_LEVEL=INFO)"
+assert_no_match "no quarantine key is written without its variable" \
+  'spring\.quarantine\.' "${out}"
+
+echo "=== Case 9: the two address lists reach the overrides as written, IPv6 ranges included ==="
+out="$(run_init 'SPC_SECURITY_IP_WHITELIST=172.9.0.1,192.168.178.1,10.8.0.0/16' \
+  'SPC_SECURITY_IP_BLACKLIST=80.234.0.0/16,2.95.255.126,2001:db8::/32')"
+assert_line "SPC_SECURITY_IP_WHITELIST carries the whitelist" \
+  'de.griefed.serverpackcreator.spring.security.ip-whitelist=172.9.0.1,192.168.178.1,10.8.0.0/16' "${out}"
+assert_line "SPC_SECURITY_IP_BLACKLIST carries the blacklist" \
+  'de.griefed.serverpackcreator.spring.security.ip-blacklist=80.234.0.0/16,2.95.255.126,2001:db8::/32' "${out}"
+
+echo "=== Case 9b: an address list that is set but empty writes nothing, and does not disturb the other ==="
+out="$(run_init 'SPC_SECURITY_IP_WHITELIST=' 'SPC_SECURITY_IP_BLACKLIST=80.234.0.0/16')"
+assert_no_match "an empty SPC_SECURITY_IP_WHITELIST writes no whitelist line" 'ip-whitelist' "${out}"
+assert_line "the blacklist beside an empty whitelist is still written" \
+  'de.griefed.serverpackcreator.spring.security.ip-blacklist=80.234.0.0/16' "${out}"
 
 echo
 echo "===================================="

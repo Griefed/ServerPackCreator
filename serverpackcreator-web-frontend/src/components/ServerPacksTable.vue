@@ -190,7 +190,7 @@ export default defineComponent({
   },
   methods: {
     voteServerPack(id: string, decision: string) {
-      serverpacks.get('vote/' + id + '&' + decision).then(() => {
+      serverpacks.post('vote/' + id + '&' + decision).then(() => {
         this.$q.notify({
           timeout: 5000,
           progress: true,

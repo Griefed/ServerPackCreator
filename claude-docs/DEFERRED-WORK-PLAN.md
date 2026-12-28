@@ -14,7 +14,7 @@
 3. **PR3** versionmeta URL/tag-name externalization — bounded refactor.
 4. **PR4** detekt + baseline + `!!` guard — ⛔ **deferred / blocked on upstream**: no stable detekt
    supports Kotlin 2.3.x (see PR4 below).
-5. **PR5** remove 6.0.0-deprecated facades — **hold for the next major (9.0.0)**.
+5. **PR5** remove 6.0.0-deprecated facades — ☑ **done for 10.0.0**; 9.0.0 shipped without it.
 6. **PR6** `java.awt.Desktop` → adapter — optional, low priority.
 
 PR1–PR3 are independent and reorderable. PR4 benefits from following the cleanups. PR5 is the only
@@ -87,7 +87,11 @@ one with an external (release) gate.
   release supporting Kotlin 2.3+** (track the 2.0.0 line), or reconsider a lightweight bespoke
   `!!`-guard if the debt grows. Sources: detekt.dev compatibility table; github.com/detekt/detekt/issues/8865.
 
-## ☐ PR5 — remove 6.0.0-deprecated facades  ⚠️ release-gated
+## ☑ PR5 — remove 6.0.0-deprecated facades  ⚠️ release-gated
+- **Done 2026-12-13, for 10.0.0**, as `breaking(api): remove the seven deprecated API members` on
+  `claude-api-facades`, together with the three members deprecated in 9.0.0. The only internal callers were
+  the 5.0.0 and 6.0.0 migrations; `fix(app): the 6.0.0 migration carries pre-6.0.0 start-script templates
+  over instead of discarding them` rewrote the second to read the legacy key itself and removed the first.
 - **Branch:** `claude-remove-6x-deprecations`
 - **Goal:** drop the 4 facades + migrate any internal callers to the `ReplaceWith` targets:
   - `ApiProperties.kt:381` → `defaultStartScriptTemplates()`

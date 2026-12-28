@@ -140,7 +140,7 @@ internal class DownloadAtomicityTest {
             exchange.responseBody.write(ByteArray(500) { 7 })
             exchange.responseBody.flush()
             // Closing a fixed-length body short of its length drops the connection, as a server dying mid-send does.
-            runCatching { exchange.close() }
+            val _ = runCatching { exchange.close() }
         }
         server.start()
         try {

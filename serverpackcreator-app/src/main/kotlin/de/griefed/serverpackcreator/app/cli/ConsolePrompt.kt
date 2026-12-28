@@ -71,7 +71,8 @@ class ConsolePrompt(
      */
     fun readExistingDirectory(question: String): File = File(
         readUntil(question, PATH_PROMPT) { answer ->
-            if (File(answer).isDirectory) null else "Directory '$answer' does not exist."
+            // Java 25 reads an empty answer as the working directory.
+            if (answer.isNotEmpty() && File(answer).isDirectory) null else "Directory '$answer' does not exist."
         }
     )
 

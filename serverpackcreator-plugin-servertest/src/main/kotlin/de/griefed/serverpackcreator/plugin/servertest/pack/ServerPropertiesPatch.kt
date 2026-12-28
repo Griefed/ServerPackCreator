@@ -118,7 +118,7 @@ class ServerPropertiesPatch(private val packDirectory: File) {
         }
         val separator = if (contents.contains("\r\n")) "\r\n" else "\n"
         val body = if (contents.isEmpty() || contents.endsWith(separator)) contents else contents + separator
-        return body + "$key=$value" + separator
+        return "$body$key=$value$separator"
     }
 
     /** The value [key] carries in [contents], or `null` when the key is absent. */

@@ -36,7 +36,7 @@ internal class I18nConfigTest {
         val store = PropertyStore()
         val i18n4kConfig = I18n4kConfigDefault()
         val i18nConfig = I18nConfig(store, i18n4kConfig) {}
-        i18nConfig.language = de.comahe.i18n4k.Locale("en", "GB")
+        i18nConfig.language = java.util.Locale.of("en", "GB")
         Assertions.assertEquals("en_GB", store.properties.getProperty(I18nConfig.LANGUAGE_KEY))
         Assertions.assertEquals("en", i18n4kConfig.locale.language)
     }
@@ -49,7 +49,7 @@ internal class I18nConfigTest {
         val store = PropertyStore()
         var saves = 0
         val i18nConfig = I18nConfig(store, I18n4kConfigDefault()) { saves++ }
-        i18nConfig.changeLocale(de.comahe.i18n4k.Locale("fr", "FR"))
+        i18nConfig.changeLocale(java.util.Locale.of("fr", "FR"))
         Assertions.assertEquals("fr_FR", store.properties.getProperty(I18nConfig.LANGUAGE_KEY))
         Assertions.assertEquals(1, saves)
     }

@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.plugin.servertest
 
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import de.griefed.serverpackcreator.plugin.servertest.gui.copyToClipboard
 import de.griefed.serverpackcreator.plugin.servertest.session.ServerSession
 import de.griefed.serverpackcreator.plugin.servertest.session.SessionRegistry
@@ -40,17 +41,17 @@ import java.util.Collections
 
 /**
  * Pins that what the plugin tolerates without failing — a throwing console or close listener, a server that
- * cannot be killed at shutdown, a clipboard it cannot write — still leaves a WARN in the add-ons log naming
+ * cannot be killed at shutdown, a clipboard it cannot write — still leaves a WARN in the plugins log naming
  * what was affected.
  */
 internal class ToleratedFailuresAreLoggedTest {
 
     /**
-     * The WARN messages the add-ons log records while [block] runs, waiting up to five seconds afterwards for
+     * The WARN messages the plugins log records while [block] runs, waiting up to five seconds afterwards for
      * [settled] to hold, because a session's callbacks finish on its reader thread.
      */
     private fun warningsDuring(settled: (List<String>) -> Boolean = { true }, block: () -> Unit): List<String> {
-        val target = LogManager.getLogger("AddonsLogger") as Logger
+        val target = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME) as Logger
         val events = Collections.synchronizedList(mutableListOf<LogEvent>())
         val appender = object : AbstractAppender("capture", null, null, true, Property.EMPTY_ARRAY) {
             override fun append(event: LogEvent) {

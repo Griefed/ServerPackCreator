@@ -31,21 +31,21 @@ runs:
     # Two spellings of one step rather than an expression computing `cache:`. `setup-java` treats an
     # empty `cache` as "no caching", so a ternary would work -- but a mis-evaluated expression here
     # fails as a cache miss, which is invisible, and this is the preamble to every build in the repo.
-    - name: Set up JDK 21 with the Gradle cache
+    - name: Set up JDK 25 with the Gradle cache
       if: ${{ inputs.gradle == 'true' }}
       uses: actions/setup-java@v6
       with:
         distribution: 'zulu'
-        java-version: '21'
+        java-version: '25'
         check-latest: true
         cache: 'gradle'
 
-    - name: Set up JDK 21
+    - name: Set up JDK 25
       if: ${{ inputs.gradle != 'true' }}
       uses: actions/setup-java@v6
       with:
         distribution: 'zulu'
-        java-version: '21'
+        java-version: '25'
         check-latest: true
 
     - name: Set up Gradle

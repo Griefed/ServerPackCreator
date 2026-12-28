@@ -69,11 +69,11 @@ jobs:
         uses: actions/cache@v6
         with:
           path: qodana/cache
-          key: qodana-2026.2-${{ github.ref_name }}
+          key: qodana-2026.3-${{ github.ref_name }}
           restore-keys: |
-            qodana-2026.2-
+            qodana-2026.3-
 
-      # GitLab needed a chmod dance here: Qodana 2026.2 downloads its own JBR into <cache-dir>/qodana-jbr
+      # GitLab needed a chmod dance here: Qodana downloads its own JBR into <cache-dir>/qodana-jbr
       # and GitLab's cache round-trip drops the executable bit, surfacing as the unhelpful "Failed to
       # create effective configuration". actions/cache archives with tar, which *does* preserve modes, so
       # this should be unnecessary -- it is kept as cheap insurance and logs what it finds, so if the same
@@ -118,11 +118,11 @@ jobs:
           # without this guard a broken `--volumes-from` looks exactly like "no problems found". Uses the
           # Qodana image itself rather than adding a second one -- it is being pulled anyway.
           docker run --rm --volumes-from "$(cat /etc/hostname)" -w "$PWD" \
-            --entrypoint sh jetbrains/qodana-jvm-community:2026.2 -c 'test -f gradlew'
+            --entrypoint sh jetbrains/qodana-jvm-community:2026.3 -c 'test -f gradlew'
           docker run --rm \
             --volumes-from "$(cat /etc/hostname)" \
             -w "$PWD" \
-            jetbrains/qodana-jvm-community:2026.2 \
+            jetbrains/qodana-jvm-community:2026.3 \
             scan \
               --project-dir "$PWD" \
               --cache-dir "$PWD/qodana/cache" \

@@ -85,7 +85,8 @@ internal class LoaderInstallAttemptDistinctionTest {
     fun theCandidatesBehindItAreToldTheRetryWasSuppressed() {
         val cache = cache()
 
-        runCatching { ContainerCandidateVerifier.installedBase(cache, "NeoForge", "26.2.0.26-beta", "26.2") }
+        // The first candidate's install fails; only that it was attempted matters here.
+        val _ = runCatching { ContainerCandidateVerifier.installedBase(cache, "NeoForge", "26.2.0.26-beta", "26.2") }
         now = now.plusSeconds(60)
         val thrown = Assertions.assertThrows(IllegalStateException::class.java) {
             ContainerCandidateVerifier.installedBase(cache, "NeoForge", "26.2.0.26-beta", "26.2")

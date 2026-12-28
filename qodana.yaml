@@ -3,9 +3,9 @@ version: "1.0"
 profile:
   name: qodana.recommended
 
-projectJDK: "21"
+projectJDK: "25"
 
-linter: jetbrains/qodana-jvm-community:2026.2
+linter: jetbrains/qodana-jvm-community:2026.3
 
 # -----------------------------------------------------------------------------------------------
 # Inspections turned on ON TOP of qodana.recommended.
@@ -124,7 +124,7 @@ exclude:
   # whatever the ladder settles on. That is the speaking-name convention working, not a redundancy.
   - name: UnnecessaryVariable
     paths:
-      - serverpackcreator-clientside/src/main/kotlin/de/griefed/serverpackcreator/clientside/BootLogClassifier.kt
+      - serverpackcreator-clientside/src/main/kotlin/de/griefed/serverpackcreator/clientside/verdict/BootLogClassifier.kt
 
   # Won't fix, 1. `"mc:" + line` builds a dedup KEY, and its sibling `verdictKey` in the same file
   # spells the marker the same way. Converting one copy to a template leaves the two spelled
@@ -140,7 +140,7 @@ exclude:
   # 121,492-byte saving that bought ~0 ms. Measure first or leave it.
   - name: ConvertCallChainIntoSequence
     paths:
-      - serverpackcreator-clientside/src/main/kotlin/de/griefed/serverpackcreator/clientside/BootCandidateSelector.kt
+      - serverpackcreator-clientside/src/main/kotlin/de/griefed/serverpackcreator/clientside/selection/BootCandidateSelector.kt
 
   # Won't fix, 2. Both loops walk a multi-field domain object and read its fields BY NAME. Destructuring
   # binds them positionally instead, so re-ordering the data class's parameters would silently rebind
@@ -166,6 +166,6 @@ exclude:
     paths:
       - serverpackcreator-api/src/main/kotlin/de/griefed/serverpackcreator/api/serverpack/ServerPackUpdater.kt
       - serverpackcreator-app/src/main/kotlin/de/griefed/serverpackcreator/app/gui/window/configs/ConfigEditor.kt
-      - serverpackcreator-clientside/src/main/kotlin/de/griefed/serverpackcreator/clientside/BootVerifier.kt
-      - serverpackcreator-clientside/src/main/kotlin/de/griefed/serverpackcreator/clientside/VersionConstraint.kt
+      - serverpackcreator-clientside/src/main/kotlin/de/griefed/serverpackcreator/clientside/boot/BootVerifier.kt
+      - serverpackcreator-clientside/src/main/kotlin/de/griefed/serverpackcreator/clientside/version/VersionConstraint.kt
       - serverpackcreator-grinder/src/main/kotlin/de/griefed/serverpackcreator/grinder/report/BootLogStore.kt

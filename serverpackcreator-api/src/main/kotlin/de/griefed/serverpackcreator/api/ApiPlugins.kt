@@ -27,6 +27,7 @@ import de.griefed.serverpackcreator.api.config.PackConfig
 import de.griefed.serverpackcreator.api.plugins.CustomPluginFactory
 import de.griefed.serverpackcreator.api.plugins.ExtensionException
 import de.griefed.serverpackcreator.api.plugins.ExtensionInformation
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import de.griefed.serverpackcreator.api.plugins.configurationhandler.ConfigCheckExtension
 import de.griefed.serverpackcreator.api.plugins.serverpackhandler.PostGenExtension
 import de.griefed.serverpackcreator.api.plugins.serverpackhandler.PreGenExtension
@@ -66,7 +67,7 @@ class ApiPlugins(
     private val utilities: Utilities
 ) : JarPluginManager(apiProperties.pluginsDirectory.toPath()) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
-    private val pluginsLog = logger("PluginsLogger")
+    private val pluginsLog = logger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
     private val pluginConfigs: HashMap<String, CommentedConfig> = HashMap(100)
     private val pluginConfigFiles = HashMap<String, File>(100)
     private val toml = ".toml"

@@ -68,23 +68,15 @@ class QuiltMeta(
     override fun latestInstallerUrl() = quiltInstaller.latestInstallerUrl!!
     override fun releaseInstallerUrl() = quiltInstaller.releaseInstallerUrl!!
 
-    override fun installerFor(version: String) =
-        if (isInstallerUrlAvailable(version)) {
-            val destination = File(installerDirectory, "$version.jar")
-            if (!destination.isFile) {
-                val url = quiltInstaller.installerUrlMeta[version]!!
-                val downloaded = utilities.webUtilities.downloadFile(destination, url)
-                if (downloaded) {
-                    Optional.of(destination)
-                } else {
-                    Optional.empty()
-                }
-            } else {
-                Optional.of(destination)
-            }
+    override fun installerFor(version: String): Optional<File> {
+        val url = quiltInstaller.installerUrlMeta[version] ?: return Optional.empty()
+        val destination = File(installerDirectory, "$version.jar")
+        return if (destination.isFile || utilities.webUtilities.downloadFile(destination, url)) {
+            Optional.of(destination)
         } else {
             Optional.empty()
         }
+    }
 
     override fun isInstallerUrlAvailable(version: String) = Optional.ofNullable(quiltInstaller.installerUrlMeta[version]).isPresent
     override fun getInstallerUrl(version: String) = Optional.ofNullable(quiltInstaller.installerUrlMeta[version])

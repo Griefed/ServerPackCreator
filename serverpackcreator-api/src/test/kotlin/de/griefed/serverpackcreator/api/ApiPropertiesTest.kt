@@ -7,6 +7,7 @@ import java.io.File
 
 class ApiPropertiesTest internal constructor() {
     @Test
+    @Suppress("DEPRECATION")
     fun test() {
         val propFiles = listOf(
             /*0*/File("src/test/resources/testresources/properties/filters/contains.properties"),

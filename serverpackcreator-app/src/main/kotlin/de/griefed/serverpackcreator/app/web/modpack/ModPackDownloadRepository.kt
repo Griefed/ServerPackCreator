@@ -24,7 +24,4 @@ import org.springframework.stereotype.Repository
 
 /** Recorded modpack downloads. */
 @Repository
-interface ModPackDownloadRepository : MongoRepository<ModPackDownload, String> {
-    /** Every recorded download of one modpack. */
-    fun findAllByModPack(modPack: ModPack): List<ModPackDownload>
-}
+interface ModPackDownloadRepository : MongoRepository<ModPackDownload, String>

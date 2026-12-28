@@ -1111,6 +1111,191 @@ internal class ScriptTemplateContentTest {
         )
     }
 
+    /**
+     * Pins that a stop arriving between launching the server and storing its pid still reaches the server:
+     * in that window `SERVER_PID` is empty, so the handler must fall back to the launch's pid instead of
+     * exiting 143 with an orphaned server behind it.
+     *
+     * The pid file makes the window deterministic: the fake server installs its TERM handler *before* it
+     * writes the file, and the harness stops only once the file is non-empty, so this asserts the handler
+     * and never the race of a stop beating the handler.
+     */
+    @Test
+    fun theBashTemplateForwardsAStopThatArrivesBeforeTheServersPidIsStored() {
+        val bash = which("bash") ?: Assumptions.abort("bash not installed — early-stop forwarding check skipped")
+
+        val pidFile = File.createTempFile("spc-early-stop-pid-", ".pid").apply { deleteOnExit() }
+
+        // Stands in for the server: installs its TERM handler first, then reports its own pid, then waits
+        // to be signalled. `sleep & wait` so the handler is entered at once instead of after the sleep returns.
+        val fakeServer = File.createTempFile("spc-fake-server-", ".sh").apply {
+            writeText(
+                """
+                #!/bin/sh
+                trap 'echo CHILD-GOT-TERM; exit 0' TERM
+                echo ${'$'}${'$'} > "${pidFile.absolutePath}"
+                sleep 30 & wait
+                """.trimIndent()
+            )
+            setExecutable(true)
+            deleteOnExit()
+        }
+
+        // The window itself, spelled out: launch the server in the background exactly as runJavaCommand
+        // does, but never assign SERVER_PID — which is the state a TERM trap entered between those two
+        // commands sees. Only stopServer is extracted, so no other code path can fill SERVER_PID in.
+        val harness = File.createTempFile("spc-early-stop-", ".sh").apply { deleteOnExit() }
+        harness.writeText(
+            """
+            JAVA="${fakeServer.absolutePath}"
+            ${extractShellFunction("default_template.sh", "stopServer")}
+            "${'$'}JAVA" 0<&0 &
+            while [ ! -s "${pidFile.absolutePath}" ]; do sleep 0.05; done
+            stopServer
+            """.trimIndent()
+        )
+
+        // Console to a file, as in the sibling test: the JDK closes a pipe as the process exits, losing the
+        // very line this test asserts.
+        val console = File.createTempFile("spc-early-stop-console-", ".log").apply { deleteOnExit() }
+        val process = ProcessBuilder(bash.absolutePath, harness.absolutePath)
+            .redirectOutput(console).redirectErrorStream(true).start()
+        try {
+            val finished = process.waitFor(FIXTURE_BUDGET_MILLIS, TimeUnit.MILLISECONDS)
+            Assertions.assertTrue(
+                finished,
+                "the script must act on the stop rather than ignore it. Saw:\n${console.readText()}"
+            )
+            // 143 alone is not the point — the unfixed handler exits 143 too; CHILD-GOT-TERM is the defect.
+            Assertions.assertEquals(
+                143, process.exitValue(),
+                "a stopped script leaves with the conventional 128+15. Saw:\n${console.readText()}"
+            )
+            Assertions.assertTrue(
+                console.readText().contains("CHILD-GOT-TERM"),
+                "a stop that arrives before SERVER_PID is stored must still reach the server, not orphan it. " +
+                    "Saw:\n${console.readText()}"
+            )
+        } finally {
+            // The unfixed template leaves the server running with nobody left to stop it; never leave a stray.
+            pidFile.readText().trim().toLongOrNull()
+                ?.let { ProcessHandle.of(it).orElse(null) }
+                ?.destroyForcibly()
+            process.destroyForcibly()
+        }
+    }
+
+    /**
+     * The fish template forwards a stop request to the server, keeps the server's console, and still returns the
+     * server's own exit status: 143 after a stop, 42 when the server exits 42 by itself, and 7 from a server that exits
+     * before its exit handler is registered, without waiting for good. A stop that arrives before the server starts ends
+     * the script with 143 and never starts the server. Executed with a local fish, or in Alpine.
+     */
+    @Test
+    fun theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus() {
+        val runner = TemplateInterpreterRunner()
+        val staged = runner.stageTemplates(emptyList())
+        runner.stageScript(
+            staged, "server.sh",
+            """
+            #!/bin/sh
+            case "${'$'}MODE" in
+              exit42) exit 42 ;;
+              instant) exit 7 ;;
+            esac
+            trap 'echo CHILD-GOT-TERM; exit 0' TERM
+            if read -r line; then echo "CHILD-STDIN:${'$'}line"; else echo "CHILD-STDIN-CLOSED"; fi
+            sleep 30 & wait
+            """.trimIndent() + "\n"
+        ).setExecutable(true)
+        runner.stageScript(
+            staged, "harness.fish",
+            """
+            set JAVA ${'$'}argv[1]
+            ${extractFishFunction("default_template.fish", "stopServer")}
+            ${extractFishFunction("default_template.fish", "runJavaCommand")}
+            runJavaCommand ""
+            exit ${'$'}status
+            """.trimIndent() + "\n"
+        )
+        runner.stageScript(
+            staged, "early.fish",
+            """
+            set JAVA ${'$'}argv[1].never-started
+            ${extractFishFunction("default_template.fish", "stopServer")}
+            ${extractFishFunction("default_template.fish", "runJavaCommand")}
+            stopServer
+            runJavaCommand ""
+            exit ${'$'}status
+            """.trimIndent() + "\n"
+        )
+        val driver = runner.stageScript(
+            staged, "driver.sh",
+            """
+            D=${'$'}(cd "${'$'}(dirname "${'$'}0")" && pwd)
+            chmod +x "${'$'}D/server.sh"
+            echo ${TemplateInterpreterRunner.SETUP_MARKER}
+            printf 'say hello\n' > "${'$'}D/in"
+            MODE=wait fish "${'$'}D/harness.fish" "${'$'}D/server.sh" < "${'$'}D/in" > "${'$'}D/stopped.log" 2>&1 &
+            P=${'$'}!
+            n=0
+            while ! grep -q CHILD-STDIN "${'$'}D/stopped.log" && [ ${'$'}n -lt 100 ]; do sleep 0.1; n=${'$'}((n + 1)); done
+            ( sleep 10; kill -KILL ${'$'}P 2>/dev/null ) &
+            W=${'$'}!
+            kill -TERM ${'$'}P
+            wait ${'$'}P; code=${'$'}?
+            kill ${'$'}W 2>/dev/null
+            grep -q 'CHILD-STDIN:say hello' "${'$'}D/stopped.log" || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} console: ${'$'}(cat "${'$'}D/stopped.log")"
+            grep -q CHILD-GOT-TERM "${'$'}D/stopped.log" || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} forward: ${'$'}(cat "${'$'}D/stopped.log")"
+            [ "${'$'}code" = 143 ] || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} stop exit ${'$'}code"
+            for case in exit42:42 instant:7; do
+              MODE=${'$'}{case%%:*} fish "${'$'}D/harness.fish" "${'$'}D/server.sh" < /dev/null > /dev/null 2>&1 &
+              P=${'$'}!
+              ( sleep 10; kill -KILL ${'$'}P 2>/dev/null ) &
+              W=${'$'}!
+              wait ${'$'}P; code=${'$'}?
+              kill ${'$'}W 2>/dev/null
+              [ "${'$'}code" = "${'$'}{case#*:}" ] || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} ${'$'}{case%%:*} exit ${'$'}code"
+            done
+            MODE=wait fish "${'$'}D/early.fish" "${'$'}D/server.sh" < /dev/null > "${'$'}D/early.log" 2>&1 &
+            P=${'$'}!
+            ( sleep 10; kill -KILL ${'$'}P 2>/dev/null ) &
+            W=${'$'}!
+            wait ${'$'}P; code=${'$'}?
+            kill ${'$'}W 2>/dev/null
+            [ "${'$'}code" = 143 ] || echo "${TemplateInterpreterRunner.FAILURE_PREFIX} early stop exit ${'$'}code"
+            grep -q never-started "${'$'}D/early.log" && echo "${TemplateInterpreterRunner.FAILURE_PREFIX} early stop started the server"
+            echo ${TemplateInterpreterRunner.DONE_MARKER}
+            """.trimIndent() + "\n"
+        )
+
+        val outcome = runner.runLocally("fish", mapOf("signal" to listOf("sh", driver.absolutePath)))
+            ?: runner.runInContainer(
+                image = "alpine:latest",
+                staged = staged,
+                script = "apk add --no-cache fish >/dev/null 2>&1 || exit 90; sh /templates/driver.sh"
+            )
+
+        Assumptions.assumeTrue(outcome != null, "no fish and no Docker daemon — the fish signal handling was NOT checked")
+        val checked = checkNotNull(outcome)
+        Assumptions.assumeTrue(checked.setUp && checked.completed, "the fish check did not run: ${checked.output.take(400)}")
+        Assertions.assertTrue(
+            checked.failures.isEmpty(),
+            "${checked.ranWith}: the fish template must forward SIGTERM to the server, keep its console and return its " +
+                "exit status:\n${checked.output}"
+        )
+    }
+
+    /** The fish function [name] from [template], from its `function` line to the `end` in column 0 that closes it. */
+    private fun extractFishFunction(template: String, name: String): String {
+        val lines = template(template).lines()
+        val start = lines.indexOfFirst { it == "function $name" || it.startsWith("function $name ") }
+        Assertions.assertTrue(start >= 0, "template $template has no function `$name` — update this test")
+        val end = lines.drop(start + 1).indexOfFirst { it == "end" }
+        Assertions.assertTrue(end >= 0, "function `$name` in $template is not closed by an `end` in column 0")
+        return lines.subList(start, start + end + 2).joinToString("\n")
+    }
+
     /** How long the signal check waits on a child process before calling the host, not the template, the problem. */
     private val FIXTURE_BUDGET_MILLIS = 30_000L
 

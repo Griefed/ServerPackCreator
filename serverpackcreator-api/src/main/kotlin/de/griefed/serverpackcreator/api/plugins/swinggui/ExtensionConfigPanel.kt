@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.api.plugins.swinggui
 
 import com.electronwill.nightconfig.core.CommentedConfig
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import de.griefed.serverpackcreator.api.utilities.common.Utilities
 import de.griefed.serverpackcreator.api.versionmeta.VersionMeta
 import org.apache.logging.log4j.LogManager
@@ -68,7 +69,7 @@ abstract class ExtensionConfigPanel protected constructor(
     val pluginID: String
 ) : JPanel() {
     protected val log by lazy { cachedLoggerOf(this.javaClass) }
-    protected val pluginsLog: Logger = LogManager.getLogger("AddonsLogger")
+    protected val pluginsLog: Logger = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
     /** The panel's current configuration, which SPC stores under the plugin's id in the pack config. */
     val serverPackExtensionConfig: ArrayList<CommentedConfig> = ArrayList(100)
 

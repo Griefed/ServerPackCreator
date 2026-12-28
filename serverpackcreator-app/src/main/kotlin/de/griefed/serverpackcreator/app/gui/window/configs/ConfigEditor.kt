@@ -21,8 +21,6 @@ package de.griefed.serverpackcreator.app.gui.window.configs
 
 import Translations
 import com.electronwill.nightconfig.core.CommentedConfig
-import com.formdev.flatlaf.util.SystemFileChooser
-import com.formdev.flatlaf.util.SystemFileChooser.FILES_ONLY
 import de.griefed.serverpackcreator.api.ApiWrapper
 import de.griefed.serverpackcreator.api.config.ConfigCheck
 import de.griefed.serverpackcreator.api.config.InclusionSpecification
@@ -339,15 +337,8 @@ class ConfigEditor(
     }
 
     private fun selectModpackDirectory() {
-        val chooser = if (guiProps.getPreference("lastmodpackchooserdir").isPresent) {
-            ModpackChooser(File(guiProps.getPreference("lastmodpackchooserdir").get()), guiProps.defaultFileChooserDimension)
-        } else if (File(getModpackDirectory()).isDirectory) {
-            ModpackChooser(File(getModpackDirectory()), guiProps.defaultFileChooserDimension)
-        } else if (File(getModpackDirectory()).isFile) {
-            ModpackChooser(File(File(getModpackDirectory()).parent), guiProps.defaultFileChooserDimension)
-        } else {
-            ModpackChooser(guiProps.defaultFileChooserDimension)
-        }
+        val start = modpackChooserStart(guiProps.getPreference("lastmodpackchooserdir").orElse(null), getModpackDirectory())
+        val chooser = ModpackChooser(start, guiProps.defaultFileChooserDimension)
 
         if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
             val filesInFolder = chooser.selectedFile.listFiles() ?: arrayOf()
@@ -999,7 +990,7 @@ class ConfigEditor(
      */
     fun validateSuffix(): List<String> {
         val errors: MutableList<String> = ArrayList(10)
-        if (StringUtilities.checkForIllegalCharacters(suffixSetting.text)) {
+        if (!StringUtilities.containsIllegalCharacters(suffixSetting.text)) {
             suffixIcon.info()
         } else {
             errors.add(Translations.configuration_log_error_serverpack_suffix.toString())
@@ -1322,70 +1313,6 @@ class ConfigEditor(
     }
 
     /**
-     * If no Java is available, a message is displayed, warning the user that Javapath needs to be
-     * defined for the modloader-server installation to work. If "Yes" is clicked, a filechooser will
-     * open where the user can select their Java-executable/binary. If "No" is selected, the user is
-     * warned about the consequences of not setting the Javapath.
-     *
-     * @author Griefed
-     */
-    @Suppress("unused")
-    private fun checkJava(): Boolean {
-        if (apiWrapper.apiProperties.javaAvailable()) {
-            return true
-        }
-        return when (JOptionPane.showConfirmDialog(
-            this,
-            Translations.createserverpack_gui_createserverpack_checkboxserver_confirm_message.toString(),
-            Translations.createserverpack_gui_createserverpack_checkboxserver_confirm_title.toString(),
-            JOptionPane.YES_NO_OPTION,
-            JOptionPane.WARNING_MESSAGE,
-            guiProps.warningIcon
-        )) {
-            0 -> {
-                chooseJava()
-                true
-            }
-
-            1 -> {
-                JOptionPane.showMessageDialog(
-                    this,
-                    Translations.createserverpack_gui_createserverpack_checkboxserver_message_message.toString(),
-                    Translations.createserverpack_gui_createserverpack_checkboxserver_message_title.toString(),
-                    JOptionPane.ERROR_MESSAGE,
-                    guiProps.errorIcon
-                )
-                false
-            }
-
-            else -> false
-        }
-    }
-
-    /**
-     * Opens a filechooser to select the Java-executable/binary.
-     *
-     * @author Griefed
-     */
-    private fun chooseJava() {
-        val javaChooser = SystemFileChooser()
-        if (File("%s/bin/".format(System.getProperty("java.home"))).isDirectory) {
-            javaChooser.currentDirectory = File("%s/bin/".format(System.getProperty("java.home")))
-        } else {
-            javaChooser.currentDirectory = apiWrapper.apiProperties.homeDirectory
-        }
-        javaChooser.isFileHidingEnabled = false
-        javaChooser.dialogTitle = Translations.createserverpack_gui_buttonjavapath_tile.toString()
-        javaChooser.fileSelectionMode = FILES_ONLY
-        javaChooser.isAcceptAllFileFilterUsed = true
-        javaChooser.isMultiSelectionEnabled = false
-        if (javaChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            apiWrapper.apiProperties.javaPath = javaChooser.selectedFile.path
-            log.debug("Set path to Java executable to: ${javaChooser.selectedFile.path}")
-        }
-    }
-
-    /**
      * Open the server.properties-file in the local editor. If no file is specified by the user, the
      * default server.properties in `server_files` will be opened.
      *
@@ -1445,5 +1372,23 @@ class ConfigEditor(
     override fun removeNotify() {
         componentScope.cancel()
         super.removeNotify()
+    }
+
+    internal companion object {
+        /**
+         * The directory the modpack chooser opens in: the one it was last closed in, else the configured modpack
+         * directory, else the directory holding the configured modpack archive, a bare file name's being the working
+         * directory; `null` for the chooser's default. An empty setting names nothing, though Java 25 reads `File("")` as
+         * the working directory.
+         */
+        internal fun modpackChooserStart(remembered: String?, modpackDirectory: String, file: (String) -> File = ::File): File? {
+            val configured = file(modpackDirectory)
+            return when {
+                remembered != null -> file(remembered)
+                modpackDirectory.isNotEmpty() && configured.isDirectory -> configured
+                configured.isFile -> configured.absoluteFile.parentFile
+                else -> null
+            }
+        }
     }
 }

@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.plugin.servertest.session
 
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import java.io.File
@@ -75,7 +76,7 @@ class ServerSession(
     /** Set by the first line the listener failed to take, so that failure is logged once. */
     private val listenerFailed = AtomicBoolean(false)
 
-    private val log: Logger = LogManager.getLogger("AddonsLogger")
+    private val log: Logger = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
 
     /** The current state, also pushed to [onState] on every change. */
     @Volatile
@@ -144,9 +145,7 @@ class ServerSession(
      */
     fun send(line: String): Boolean {
         val writer = standardInput ?: return false
-        if (process?.isAlive != true) {
-            return false
-        }
+        if (process?.isAlive != true) return false
         return try {
             synchronized(writer) {
                 writer.write(line)
@@ -168,9 +167,7 @@ class ServerSession(
      * and exits on its own. [kill] is the fallback for a server that will not.
      */
     fun stop(): Boolean {
-        if (process?.isAlive != true) {
-            return false
-        }
+        if (process?.isAlive != true) return false
         transitionTo(SessionState.Stopping)
         return send(STOP_COMMAND)
     }

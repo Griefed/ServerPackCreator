@@ -23,7 +23,6 @@ import de.griefed.serverpackcreator.api.utilities.common.Utilities
 import de.griefed.serverpackcreator.api.utilities.common.readText
 import de.griefed.serverpackcreator.api.utilities.common.writeTextAtomically
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
-import org.w3c.dom.Document
 import org.xml.sax.SAXException
 import java.io.File
 import java.io.IOException

@@ -16,6 +16,16 @@ The GUI `GlobalScope.launch` anti-pattern (app) is **resolved** — all 26 sites
 `gui.utilities.ComponentCoroutineScope` (lifecycle-cancelled), GUI-verified. The frontend's
 settings-store `$q` coupling (4b) and `jsconfig.json`/TS gap (4c) are **resolved**.
 
+**JDK floor: Java 25** since `milestone(java): ServerPackCreator requires and targets Java 25`, for the build, every bundled runtime and `-api`'s published class files; `misc/Java-References.md` maps every reference and build-logic's `JavaReferencesTest` holds them to the catalog.
+
+**Maintenance gate (web):** one `MaintenanceGate` serialises maintenance against the work it must not overlap, since `feat(web): a maintenance gate refuses uploads and generation requests with 503 and makes the cleanups wait`. The scheduled reset closes it; the cleanups and the upload and generation write sections run inside it; `MaintenanceFilter` refuses arriving uploads and generation requests before multipart parsing. The upload limiter and the scanner's ban build on the same filter chain. Detail in `serverpackcreator-app/CLAUDE.md`, *Maintenance*.
+
+**Upload limit (web):** at most `hourly-limit` uploads per client address in any trailing hour, on by default, since `feat(web): limit uploads per client address, five an hour by default`. `UploadLimitFilter` runs right behind the maintenance filter and refuses before multipart parsing; the key is the container's resolved address (IPv6 as its /64), one MongoDB document per admission with a one-hour TTL, every count filtered by time, one in-process lock per key. `GET /api/v2/modpacks/upload/allowance` feeds the upload page and is where the scanner's ban state goes. Both filters write refusals through `EarlyRefusal`, which carries the routes' CORS header. Detail in `serverpackcreator-app/CLAUDE.md`, *The upload limit*.
+
+**Virus scan (web):** off by default, since `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`. Since `breaking(web): an upload is answered at once and scanned in the background` the controller hands an upload to `UploadIntake`, which quarantines it outside the modpacks root, answers 202 with an `UploadProgress`, and runs `UploadScreening` and `UploadCommit` on a bounded pool; `GET /api/v2/modpacks/upload/{uploadId}` reports the ended upload's `answer`, kept in memory for an hour. `ClamdClient` speaks `INSTREAM` itself; four outcomes, a ban only on a signature, checked by the upload limit filter before the limiter. Detail in `serverpackcreator-app/CLAUDE.md`, *The virus scan*.
+
+**Address lists (web):** both empty by default, since `feat(web): an IP whitelist that is never banned and a blacklist that may never upload`. `AddressLists` parses `security.ip-whitelist` and `security.ip-blacklist` once at startup and `UploadBans` holds it: a whitelisted address is never banned, a blacklisted one is refused every API request by the address ban filter, the narrower entry deciding between the lists. `UploadBans`, the screening and the allowance route take the remote address and derive the key themselves. Detail in `serverpackcreator-app/CLAUDE.md`, *The virus scan and bans*.
+
 **Current phase — 4 (frontend) complete; GUI structured-concurrency done.** Frontend 4a–4e: Vitest,
 settings-store `$q` decoupling, full TypeScript migration (all `src/` is TS, verified by
 `quasar build`), a Quasar component test harness (Vue Test Utils), and broadened component coverage
@@ -185,3 +195,62 @@ GUI-verified. **Next (optional):** broaden component-test coverage further.
   again when written as `KDocAttachmentTest` rather than as a throwaway script, because the script had
   silently skipped single-line blocks. Ask what a finding's *detection* depends on before treating its
   count as the size of the problem, and pin the defect by its own shape.
+- **A runtime upgrade can change what an unspecified call returns without deprecating anything, and only running the
+  suite on the new runtime shows it.** Java 25 made `File("")` the working directory (JDK-8024695). This codebase
+  uses `""` for "not set", so the default configuration shipped a `server.properties` *directory*, and Kotlin's
+  `deleteRecursively()` of an empty path emptied the working directory, while every guard stayed green on Java 21,
+  which cannot tell the two branch orders apart. The characterization tests found it the first time they ran on 25.
+  So a JDK bump is not done when it compiles: run the whole suite on the new runtime *before* shipping its JRE, and
+  order the history so the fix lands ahead of the runtime that needs it. A guard whose failure would be destructive
+  (here, a recursive delete) runs in a child process with a scratch working directory, so its own red is safe.
+- **An agreement test is only as good as the assumption that both sides are built the same way, so ask the real
+  one.** The reset countdown computes "the next reset" beside the scheduler. The first version built its trigger with
+  an explicit zone, and a unit test comparing it with a trigger built the same way would have passed for ever. The
+  agreement test instead asks the trigger the scheduler itself registered, which on Spring 7 is zone-less and takes
+  its zone from the clock it is asked with. That is how the mismatch showed. When two components must agree, pin them
+  against the real instance of the other, never against a copy of your understanding of it.
+- **A stub over a function with defaulted parameters can match nothing, and a test can still pass for another
+  reason.** `checkConfiguration(any<PackConfig>())` binds the defaulted `configCheck` and `quietCheck` to fresh values,
+  so the stub never matched: the call threw `MockKException` instead of returning the stubbed failure, and an existing
+  test asserting only that the queue survived stayed green. Match every parameter (`any()` for the defaulted ones),
+  and make the test observe that the stub was reached (a latch, a `verify`) before trusting what follows it.
+- **A response a servlet filter writes never reaches Spring's CORS handling.** The maintenance filter's 503 and the
+  upload limit's 429 carried no `Access-Control-Allow-Origin` although their route allows any origin, so a browser on
+  another origin saw status 0 where a same-origin page saw the reason. No unit test or `curl` could show it; a real
+  browser on a second origin did at once. A filter that answers a cross-origin route itself carries that route's CORS
+  header, held to the controller's annotation by a test that reads it.
+- **MockMvc's `multipart()` hands `DispatcherServlet` a request that is already resolved, so it skips the
+  `MultipartResolver` entirely.** A guard about what happens before multipart resolution has to send raw multipart
+  (`post` with a multipart content type and parts) and prove its spy was reached on the admitted path, or it passes
+  whatever the order is.
+- **Know which address a proxy connects from before reading a per-address result.** Through the Quasar dev server,
+  `localhost` resolved to `::1`, so the browser counted as `::/64` while `curl` to `127.0.0.1` counted separately,
+  and the first browser upload was admitted against a limit the shell had just used up.
+- **A timeout that guards against a hang must preempt from another thread.** JUnit's `@Timeout` interrupts the test
+  thread by default, and a socket write blocked on a peer that stopped reading ignores interrupts; the mutation that
+  removed the clamd client's deadline hung the run until it was stopped by hand. `threadMode = SEPARATE_THREAD` makes
+  the same guard fail in 30 s.
+- **A measurement taken across a sleep measures the sleep.** clamd's time limits run on the Docker VM's wall clock,
+  which jumps forward when the host wakes, so scans looked as if they hit a ten-minute limit after one to three minutes.
+  The tell was a log whose timestamps jumped by hours; the fix was a monotonic clock on the measuring side and
+  `caffeinate` around the run.
+- **A setting is only as live as its reader, so ask who reads a key before restoring it.** `server.error.*` was dead
+  twice over: Boot 4 stopped binding the names, and two years earlier `ErrorRedirect` had replaced
+  `BasicErrorController`, the only reader of `include-message`. Moving the key to `spring.web.error.*` alone would
+  have shipped a second key that does nothing; the fix was to make the replacement read it, pinned in a real context.
+- **A whole-document `save` of something read earlier is two bugs at once: lost updates and resurrection.** Without
+  `@Version`, Spring Data's `save` inserts what it no longer finds, so a counter that read its pack before a reset's
+  wipe wrote the pack back after it. A counter is one atomic `$inc` that cannot insert; a hundred concurrent votes
+  counted 11 before the change, which is the measurement that made the race visible at all.
+- **Keeping a value out of the log is checked where it is logged, not where it is produced.** The first version of the
+  clamd fix logged a cut-off reply by its length only, and its own test said so, while the screening's warning on the
+  next line still quoted the bytes, because `ScanOutcome.of` had put them into the outcome's reason. A pin that captures
+  every logger the value passes through, end to end, is what found it.
+- **A repeated fixture measures the cache, not the work.** clamd remembers what it found clean, so the second scan of
+  the same 10 MiB took 0.1 s after the first took 25.7 s, and a capacity run built on repeats would have measured
+  memory lookups. The harness now refuses a level whose repeats are far faster than the first scan, and the measured
+  clamd runs with its cache off; ask what a system remembers before timing it twice.
+- **A recovery path that repeats the failed operation inherits its failure.** The upload page's handler for a report
+  that threw while notifying called the notification again before freeing the form, so it only survived a notification
+  that failed once. A recovery frees what it must free first, then tries to tell anyone, and a pin has to make the
+  failure persistent, not one-shot.

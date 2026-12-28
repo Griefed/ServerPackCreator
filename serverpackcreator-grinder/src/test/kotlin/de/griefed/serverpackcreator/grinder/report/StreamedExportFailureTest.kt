@@ -29,6 +29,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
+import java.time.Duration
 
 /**
  * A streamed export commits its 200 before the first row is written, so a failure part-way cannot become an error
@@ -58,7 +59,9 @@ internal class StreamedExportFailureTest {
     private fun assertFailsVisibly(path: String) = capturingLogsOf(ReportServer::class.java) { log ->
         val server = ReportServer(storeWithAnUnrenderableRow(), requestedPort = 0).start()
         try {
-            val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${server.port}$path")).build()
+            val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${server.port}$path"))
+                .timeout(Duration.ofSeconds(30))
+                .build()
             Assertions.assertThrows(IOException::class.java, {
                 HttpClient.newHttpClient().send(request, BodyHandlers.ofString())
             }, "$path completed although a row failed to render")

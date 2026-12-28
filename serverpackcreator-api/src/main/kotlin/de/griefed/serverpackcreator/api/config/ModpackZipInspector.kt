@@ -203,7 +203,7 @@ class ModpackZipInspector(
             // One pass, partitioned: calling the two per-kind methods instead would open the archive
             // and read the whole central directory twice for the same headers. Directories come first.
             openZip(zipFile).use { archive ->
-                val (directories, files) = archive.fileHeaders.partition { header -> header.isDirectory }
+                val [directories, files] = archive.fileHeaders.partition { header -> header.isDirectory }
                 filesAndDirectories.addAll(directories.map { header -> header.fileName })
                 filesAndDirectories.addAll(files.map { header -> header.fileName })
             }

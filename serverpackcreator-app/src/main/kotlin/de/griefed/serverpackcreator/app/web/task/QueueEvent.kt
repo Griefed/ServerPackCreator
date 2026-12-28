@@ -21,14 +21,26 @@ package de.griefed.serverpackcreator.app.web.task
 
 import de.griefed.serverpackcreator.app.web.modpack.ModPackStatus
 import org.springframework.data.annotation.PersistenceCreator
+import org.springframework.data.mongodb.core.index.CompoundIndex
+import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.mapping.DBRef
 import org.springframework.data.mongodb.core.mapping.Document
 import org.springframework.data.mongodb.core.mapping.FieldType
 import org.springframework.data.mongodb.core.mapping.MongoId
 import java.util.*
 
-/** One moment in a modpack's processing, written as the queue advances. Append-only: the SPA polls these to show progress. */
+/**
+ * One moment in a modpack's processing, written as the queue advances. Append-only: the SPA polls these to show progress.
+ * Each event list's filter and `EventService.ORDER` are served by one of the indexes, which `ListOrderIndexTest` keeps in
+ * step with that order.
+ */
 @Document
+@CompoundIndexes(
+    CompoundIndex(name = "newestFirst", def = "{'timestamp': -1, '_id': -1}"),
+    CompoundIndex(name = "modPackNewestFirst", def = "{'modPackId': 1, 'timestamp': -1, '_id': -1}"),
+    CompoundIndex(name = "serverPackNewestFirst", def = "{'serverPackId': 1, 'timestamp': -1, '_id': -1}"),
+    CompoundIndex(name = "statusNewestFirst", def = "{'status': 1, 'timestamp': -1, '_id': -1}")
+)
 class QueueEvent() {
 
     /** The document id, assigned by MongoDB. `private set` so only Spring Data's persistence constructor fills it. */

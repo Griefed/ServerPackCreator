@@ -26,12 +26,15 @@ import de.griefed.serverpackcreator.app.gui.GuiProps
 import de.griefed.serverpackcreator.app.gui.components.*
 import de.griefed.serverpackcreator.app.gui.themes.ThemeManager
 import de.griefed.serverpackcreator.app.gui.window.settings.components.Editor
+import java.awt.Font
+import java.awt.GraphicsEnvironment
 import java.awt.event.ActionListener
 import javax.swing.DefaultComboBoxModel
 import javax.swing.event.ChangeListener
+import javax.swing.plaf.FontUIResource
 
 /**
- * The settings editor for the GUI itself — theme, font size, focus behaviour and manual editing.
+ * The settings editor for the GUI itself — theme, font size and family, focus behaviour and manual editing.
  *
  * @author Griefed
  */
@@ -50,6 +53,16 @@ class GuiSettings(
     }
     private val fontSizeReset = BalloonTipButton(null, guiProps.resetIcon,Translations.settings_reset.toString(), guiProps) {
         fontSizeSetting.value = 12
+    }
+
+    private val fontFamilyIcon = StatusIcon(guiProps, Translations.settings_gui_font_family_tooltip.toString())
+    private val fontFamilyLabel = ElementLabel(Translations.settings_gui_font_family_label.toString())
+    private val fontFamilySetting = ActionComboBox(DefaultComboBoxModel(fontFamilies()), actionListener)
+    private val fontFamilyRevert = BalloonTipButton(null, guiProps.revertIcon, Translations.settings_revert.toString(), guiProps) {
+        fontFamilySetting.selectedItem = guiProps.fontFamily
+    }
+    private val fontFamilyReset = BalloonTipButton(null, guiProps.resetIcon, Translations.settings_reset.toString(), guiProps) {
+        fontFamilySetting.selectedItem = GuiProps.DEFAULT_FONT_FAMILY
     }
 
     private val startFocusIcon = StatusIcon(guiProps,Translations.settings_gui_focus_start_tooltip.toString())
@@ -117,6 +130,13 @@ class GuiSettings(
         panel.add(fontSizeReset, "cell 4 0")
 
         y++
+        panel.add(fontFamilyIcon, "cell 0 $y")
+        panel.add(fontFamilyLabel, "cell 1 $y")
+        panel.add(fontFamilySetting, "cell 2 $y, grow")
+        panel.add(fontFamilyRevert, "cell 3 $y")
+        panel.add(fontFamilyReset, "cell 4 $y")
+
+        y++
         panel.add(startFocusIcon, "cell 0 $y")
         panel.add(startFocusLabel, "cell 1 $y")
         panel.add(startFocusSetting, "cell 2 $y, grow")
@@ -148,6 +168,7 @@ class GuiSettings(
     /** Fills the widgets from the stored GUI settings. */
     override fun loadSettings() {
         fontSizeSetting.value = guiProps.fontSize
+        fontFamilySetting.selectedItem = guiProps.fontFamily
         startFocusSetting.isSelected = guiProps.startFocusEnabled
         generationFocusSetting.isSelected = guiProps.generationFocusEnabled
         loadThemeFromProperties()
@@ -157,6 +178,7 @@ class GuiSettings(
     /** Writes the widgets into the stored GUI settings. The owning panel re-loads afterwards, so the dirty-check reads the normalised values. */
     override fun saveSettings() {
         guiProps.fontSize = fontSizeSetting.value
+        guiProps.font = FontUIResource(fontFamilySetting.selectedItem.toString(), Font.PLAIN, fontSizeSetting.value)
         guiProps.startFocusEnabled = startFocusSetting.isSelected
         guiProps.generationFocusEnabled = generationFocusSetting.isSelected
         themeManager.setTheme(themeManager.getThemeInfo(themeSetting.selectedItem.toString())!!)
@@ -184,9 +206,9 @@ class GuiSettings(
     /** Whether the GUI widgets differ from what is stored, compared against the normalised getters. */
     override fun hasUnsavedChanges(): Boolean {
         val changes = fontSizeSetting.value != guiProps.fontSize ||
+                fontFamilySetting.selectedItem != guiProps.fontFamily ||
                 startFocusSetting.isSelected != guiProps.startFocusEnabled ||
                 generationFocusSetting.isSelected != guiProps.generationFocusEnabled ||
-                fontSizeSetting.value != guiProps.fontSize ||
                 themeSetting.selectedItem != guiProps.theme ||
                 manualEditSetting.isSelected != guiProps.allowManualEditing
         if (changes) {
@@ -211,4 +233,13 @@ class GuiSettings(
         }
     }
 
+
+    /**
+     * The font families this system offers, plus the stored one when it is not among them, so the box can show what
+     * is saved instead of silently selecting another family.
+     */
+    private fun fontFamilies(): Array<String> {
+        val installed = GraphicsEnvironment.getLocalGraphicsEnvironment().availableFontFamilyNames.toList()
+        return (if (guiProps.fontFamily in installed) installed else installed + guiProps.fontFamily).toTypedArray()
+    }
 }

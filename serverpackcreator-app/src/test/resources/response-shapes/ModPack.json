@@ -1,0 +1,41 @@
+{
+  "dateCreated": "2023-11-14T22:13:20.000Z",
+  "downloads": 3,
+  "fileID": "file-mp",
+  "id": "mp1",
+  "name": "Pack",
+  "projectID": "123",
+  "serverPacks": [
+    {
+      "confirmedWorking": 2,
+      "dateCreated": "2023-11-14T22:13:20.000Z",
+      "downloads": 7,
+      "fileID": "file-sp",
+      "fileName": "Pack_server_pack.zip",
+      "id": "sp1",
+      "modpackId": "mp1",
+      "runConfiguration": {
+        "clientMods": [
+          "oculus-"
+        ],
+        "id": "rc1",
+        "minecraftVersion": "1.20.1",
+        "modloader": "Forge",
+        "modloaderVersion": "47.2.0",
+        "startArgs": [
+          "-Xmx4G"
+        ],
+        "whitelistedMods": [
+          "lazydfu-"
+        ]
+      },
+      "sha256": "beef",
+      "size": 2048
+    }
+  ],
+  "sha256": "cafe",
+  "size": 4096,
+  "source": "CURSEFORGE",
+  "status": "QUEUED",
+  "versionID": "456"
+}

@@ -64,6 +64,9 @@ object ClientsideReportRenderer {
     /** A terminal escape sequence, which a server console uses for colour and a comment can only print as noise. */
     private val TERMINAL_ESCAPE = Regex("\u001B\\[[0-?]*[ -/]*[@-~]|\u001B")
 
+    /** Any run of whitespace, line breaks included. */
+    private val WHITESPACE = Regex("\\s+")
+
     /**
      * Build the full Markdown comment for [report], with the end of each target's server console from
      * [consoleOf] — `null` or empty where none was recorded — and [evidenceNote] saying where the rest is kept.
@@ -130,6 +133,7 @@ object ClientsideReportRenderer {
             )
         }
         builder.appendLine()
+        builder.append(skippedLines(report))
 
         // Surface the crash-output inline so a maintainer can judge *why* the server died — a crash
         // raises confidence but is no proof of clientside-only-ness.
@@ -157,6 +161,30 @@ object ClientsideReportRenderer {
         builder.append(notes(report.perTarget.mapNotNull { it.note }.distinct(), noteBudget))
         return builder.toString()
     }
+
+    /**
+     * The lines selection could not boot, each with its reason, so a short or empty table is explained. A report with
+     * no row and nothing skipped had no file naming a Minecraft version, and says that instead.
+     */
+    private fun skippedLines(report: ClientsideReport): String {
+        if (report.skippedLines.isEmpty()) {
+            return if (report.perTarget.isEmpty()) {
+                "_No published file names a Minecraft version, so nothing could be ground._\n\n"
+            } else {
+                ""
+            }
+        }
+        val builder = StringBuilder("### Minecraft versions not ground\n")
+        // The reason quotes loader names and versions the platform published, so a line break in one must not start
+        // a heading or a list of its own.
+        report.skippedLines.forEach {
+            builder.append("- Minecraft ${oneLine(it.minecraftLine)}: ${oneLine(it.reason)}\n")
+        }
+        return builder.append("\n").toString()
+    }
+
+    /** [text] made [printable], with every run of whitespace, line breaks included, as one space. */
+    private fun oneLine(text: String): String = printable(text).replace(WHITESPACE, " ").trim()
 
     /** The notes block within [budget] characters; see [head]. */
     private fun notes(notes: List<String>, budget: Int): String {

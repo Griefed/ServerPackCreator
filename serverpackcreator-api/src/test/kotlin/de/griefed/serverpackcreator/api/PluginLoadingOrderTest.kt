@@ -60,7 +60,7 @@ internal class PluginLoadingOrderTest {
         @JvmStatic
         @BeforeAll
         fun installTheExamplePlugin() {
-            runCatching { File("src/test/resources/testresources/plugins").copyRecursively(pluginsDir, true) }
+            val _ = runCatching { File("src/test/resources/testresources/plugins").copyRecursively(pluginsDir, true) }
         }
     }
 
@@ -88,8 +88,8 @@ internal class PluginLoadingOrderTest {
                 "and the explicit step must still load what is installed in ${pluginsDir.absolutePath}"
             )
         } finally {
-            runCatching { plugins.stopPlugins() }
-            runCatching { plugins.unloadPlugins() }
+            val _ = runCatching { plugins.stopPlugins() }
+            val _ = runCatching { plugins.unloadPlugins() }
         }
     }
 

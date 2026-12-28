@@ -23,6 +23,7 @@ import Translations
 import com.electronwill.nightconfig.toml.TomlParser
 import de.comahe.i18n4k.Locale
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.api.settings.ScriptTemplatesConfig
 import de.griefed.serverpackcreator.api.settings.WebserviceConfig
 import de.griefed.serverpackcreator.api.utilities.common.filteredWalk
 import de.griefed.serverpackcreator.api.utilities.common.readText
@@ -60,8 +61,11 @@ import java.util.*
  * @author Griefed
  */
 @Suppress("unused")
-class MigrationManager(
-    private val apiProperties: ApiProperties, private val tomlParser: TomlParser
+class MigrationManager internal constructor(
+    private val apiProperties: ApiProperties,
+    private val tomlParser: TomlParser,
+    /** 10.0.0's rolling step; a parameter only so a test can make it fail. */
+    private val logRolling: (String) -> LogRollingMigration.Outcome = LogRollingMigration::migrate
 ) {
     private val log by lazy { cachedLoggerOf(this.javaClass) }
     private val migrationMethods = MigrationMethods()
@@ -105,7 +109,7 @@ class MigrationManager(
         val migrationMethods = getMigrationMethods(previous, current)
         if (migrationMethods.isNotEmpty()) {
             for (method in migrationMethods) {
-                log.info("Resolving migrations for: ${toSemantic(method!!.name)}")
+                log.info("Resolving migrations for: ${toSemantic(method.name)}")
                 try {
                     method.isAccessible = true
                     method.invoke(this.migrationMethods)
@@ -138,34 +142,24 @@ class MigrationManager(
         )
     }
 
+    /** Orders versions by major, then minor, then patch. As text, 10.0.0 would sort before 9.0.0. */
+    private val versionOrder: Comparator<String> =
+        compareBy({ semantics(it)[0] }, { semantics(it)[1] }, { semantics(it)[2] })
+
     /**
-     * The migration-methods to execute for a move from [oldVersion] to [currentVersion]: every method
-     * matching a version newer than the one passed.
+     * The migration-methods to execute for a move from [oldVersion] to [currentVersion], in version order: every
+     * method whose version is newer than [oldVersion] and not newer than [currentVersion]. A synthetic method, which
+     * the compiler adds for a lambda and names after the method holding it, is no migration.
      *
      * @author Griefed
      */
-    private fun getMigrationMethods(oldVersion: String, currentVersion: String): List<Method?> {
-        val run: MutableList<Method?> = ArrayList(100)
-        val methods = migrationMethods.javaClass.declaredMethods
-        val methodMap = HashMap<String, Method>(100)
-        val methodVersions = TreeSet<String>()
-        for (method in methods) {
-            val methodVersion = toSemantic(method.name.replace(LAMBDA_SUFFIX, ""))
-            methodMap[methodVersion] = method
-            methodVersions.add(methodVersion)
-        }
-        for (methodVersion in methodVersions) {
-            if (isNewer(
-                    oldVersion, methodVersion
-                ) && isOlderOrSame(
-                    currentVersion, methodVersion
-                )
-            ) {
-                run.add(methodMap[methodVersion])
-            }
-        }
-        return run
-    }
+    private fun getMigrationMethods(oldVersion: String, currentVersion: String): List<Method> =
+        migrationMethods.javaClass.declaredMethods
+            .filterNot { it.isSynthetic }
+            .map { method -> toSemantic(method.name.replace(LAMBDA_SUFFIX, "")) to method }
+            .filter { (version, _) -> isNewer(oldVersion, version) && versionOrder.compare(version, currentVersion) <= 0 }
+            .sortedWith(compareBy(versionOrder) { it.first })
+            .map { (_, method) -> method }
 
     /**
      * [textVersion] converted to a semantic representation, usable in version comparisons.
@@ -238,17 +232,6 @@ class MigrationManager(
     }
 
     /**
-     * Whether [old] is the same version as [checkAgainst], the version currently in use, or older.
-     *
-     * @author Griefed
-     */
-    private fun isOlderOrSame(old: String, checkAgainst: String): Boolean {
-        return oldOrSame(
-            semantics(old), semantics(checkAgainst)
-        )
-    }
-
-    /**
      * Whether the semantic version numbers [checkAgainst] represent a newer version than [old].
      *
      * @author Griefed
@@ -264,60 +247,6 @@ class MigrationManager(
                 checkAgainst[0] == old[0] && checkAgainst[1] > old[1])
                 // Method MAJOR equal, method MINOR equal, method PATCH bigger?
                 || (checkAgainst[0] == old[0] && checkAgainst[1] == old[1] && checkAgainst[2] > old[2])
-    }
-
-    /**
-     * Whether the semantic version numbers [checkAgainst] represent the same version as [old] or an
-     * older one.
-     *
-     * @author Griefed
-     */
-    private fun oldOrSame(old: IntArray, checkAgainst: IntArray): Boolean {
-        return checkAgainst[0] <= old[0] && checkAgainst[1] <= old[1] && checkAgainst[2] <= old[2]
-    }
-
-    /**
-     * Whether [current] is the same version as [checkAgainst] or newer.
-     *
-     * @author Griefed
-     */
-    private fun isNewerOrSame(current: String, checkAgainst: String): Boolean {
-        return newOrSame(semantics(current), semantics(checkAgainst))
-    }
-
-    /**
-     * Whether the semantic version numbers [checkAgainst] represent the same version as [current] or
-     * a newer one.
-     *
-     * @author Griefed
-     */
-    private fun newOrSame(current: IntArray, checkAgainst: IntArray): Boolean {
-        return checkAgainst[0] >= current[0] && checkAgainst[1] >= current[1] && checkAgainst[2] >= current[2]
-    }
-
-    /**
-     * Convert a semantic version to text-based representation.
-     *
-     * @author Griefed
-     */
-    private fun toText(version: String): String {
-        val textVersion = StringBuilder()
-        for (character in version.toCharArray()) {
-            when (character.toString()) {
-                "0" -> textVersion.append("Zero")
-                "1" -> textVersion.append("One")
-                "2" -> textVersion.append("Two")
-                "3" -> textVersion.append("Three")
-                "4" -> textVersion.append("Four")
-                "5" -> textVersion.append("Five")
-                "6" -> textVersion.append("Six")
-                "7" -> textVersion.append("Seven")
-                "8" -> textVersion.append("Eight")
-                "9" -> textVersion.append("Nine")
-                "." -> textVersion.append("Point")
-            }
-        }
-        return textVersion.toString()
     }
 
     /**
@@ -484,7 +413,7 @@ class MigrationManager(
 
             if (apiProperties.language.language.lowercase() == "en_us") {
                 val old = apiProperties.language.language.split("_")
-                apiProperties.changeLocale(Locale("en_GB"))
+                apiProperties.changeLocale(Locale.of("en_GB"))
                 changes.add(Translations.migrationmanager_migration_fourpointzeropointzero_locale(old))
             }
 
@@ -498,59 +427,177 @@ class MigrationManager(
         }
 
         /**
-         * Reads and writes the deprecated flat `scriptTemplates` list deliberately: migrating a 5.0.0
-         * installation means touching the representation *that* version wrote. Pointing it at the
-         * replacement would migrate the wrong setting.
+         * Carries the start-script templates a pre-6.0.0 installation listed under
+         * [ScriptTemplatesConfig.LEGACY_SCRIPT_TEMPLATES_KEY] into the per-type templates, keeping the default for
+         * every type the list does not name. The list is read from the properties file, the only place that still
+         * holds it, and nothing is carried once a per-type template is configured, because that is the newer choice.
          */
-        @Suppress("DEPRECATION")
-        private fun FivePointZeroPointZero() {
-            val changes: MutableList<String> = ArrayList(10)
-            val previousSetting = apiProperties.scriptTemplates.joinToString(",")
-            val currentFiles = apiProperties.serverFilesDirectory.walk().maxDepth(1).filter {
-                it.name.endsWith("sh",ignoreCase = true) ||
-                        it.name.endsWith("fish",ignoreCase = true) ||
-                        it.name.endsWith("ps1",ignoreCase = true) ||
-                        it.name.endsWith("bat",ignoreCase = true)
-            }.filter { !it.name.contains("default_template",ignoreCase = true)}.toList()
-            val templates = TreeSet<File>()
-
-            if (previousSetting == "default_template.ps1,default_template.sh") {
-                changes.add(Translations.migrationmanager_migration_fivepointzeropointzero_scripts_default.toString())
-                apiProperties.scriptTemplates = TreeSet(apiProperties.defaultScriptTemplates())
-            } else if (currentFiles.isNotEmpty()) {
-                changes.add(Translations.migrationmanager_migration_fivepointzeropointzero_scripts_custom.toString())
-                for (file in currentFiles) {
-                    templates.add(file.absoluteFile)
+        private fun SixPointZeroPointZero() {
+            val stored = storedProperties()
+            val listed = stored.getProperty(ScriptTemplatesConfig.LEGACY_SCRIPT_TEMPLATES_KEY) ?: return
+            val prefix = ScriptTemplatesConfig.START_SCRIPT_TEMPLATES_PREFIX
+            if (stored.stringPropertyNames().any { it.startsWith(prefix) }) {
+                return
+            }
+            val templates = apiProperties.defaultStartScriptTemplates()
+            val carried = listed.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                .map { entry ->
+                    val named = File(entry)
+                    if (named.isAbsolute) named else File(apiProperties.serverFilesDirectory, entry)
                 }
-                apiProperties.scriptTemplates = templates
+                .filter { template -> isCarriedTemplate(template, templates.keys) }
+                .associateBy({ it.extension.lowercase() }, { it.absolutePath })
+            if (carried.isEmpty()) {
+                return
             }
-
-            if (changes.isNotEmpty()) {
-                migrationMessages.add(
-                    MigrationMessage(
-                        previous, current, changes
-                    )
-                )
+            templates.putAll(carried)
+            apiProperties.startScriptTemplates = templates
+            apiProperties.saveProperties(apiProperties.serverPackCreatorPropertiesFile)
+            val changes = carried.map { (type, path) ->
+                Translations.migrationmanager_migration_sixpointzeropointzero_scripts_template("$type = $path")
             }
+            migrationMessages.add(MigrationMessage(previous, current, changes.toMutableList()))
         }
 
         /**
-         * Reads the deprecated flat `scriptTemplates` list deliberately: this migration's whole job is
-         * to turn what a pre-6.0.0 installation stored into the per-type map 6.0.0 uses, so the old
-         * representation is its input by definition.
+         * Brings a home `log4j2.xml` up to 10.0.0's, which a home never gets otherwise, since it keeps the file it was
+         * first given. It gains an entry for `PluginsLogger` where it has none, writing where its `AddonsLogger` writes,
+         * and ServerPackCreator's appenders move to rolling by size and age where their rolling is one a release shipped
+         * ([LogRollingMigration]). The file is written once, and every change and every appender left alone is reported.
          */
-        @Suppress("DEPRECATION")
-        private fun SixPointZeroPointZero() {
-            val changes: MutableList<String> = ArrayList(10)
-            val previousSetting = apiProperties.scriptTemplates
-            val newSetting = hashMapOf<String, String>()
-
-            var type: String
-            for (template in previousSetting) {
-                type = template.name.substring(template.name.lastIndexOf("."))
-                newSetting[type] = template.absolutePath
-                changes.add(Translations.migrationmanager_migration_sixpointzeropointzero_scripts_template("$type = ${template.absolutePath}"))
+        private fun OneZeroPointZeroPointZero() {
+            val log4j2Xml = File(apiProperties.homeDirectory, "log4j2.xml")
+            try {
+                if (!log4j2Xml.isFile) {
+                    return
+                }
+                val original = log4j2Xml.readText(Charsets.UTF_8)
+                val changes = mutableListOf<String>()
+                var migrated = original
+                withPluginsLogger(migrated)?.let { withLogger ->
+                    migrated = withLogger
+                    changes.add(
+                        Translations.migrationmanager_migration_tenpointzeropointzero_pluginslogger(log4j2Xml.absolutePath)
+                    )
+                }
+                val rolling = rollingOrNull(log4j2Xml, migrated)
+                if (rolling == null) {
+                    changes.add(Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_failed(log4j2Xml.absolutePath))
+                } else {
+                    rolling.migrated?.let { withRolling -> migrated = withRolling }
+                    changes.addAll(rollingChanges(log4j2Xml, rolling))
+                }
+                if (migrated != original) {
+                    log4j2Xml.writeText(migrated, Charsets.UTF_8)
+                }
+                if (changes.isNotEmpty()) {
+                    migrationMessages.add(MigrationMessage(previous, current, changes))
+                }
+            } catch (ex: IOException) {
+                log.error("Could not read or write $log4j2Xml.", ex)
             }
+        }
+    }
+
+    /**
+     * [log4j2Xml]'s rolling moved by [logRolling], or `null` when that failed. A failure is logged and leaves the file's
+     * other 10.0.0 change standing; a stack overflow counts, since the step reads the file with regular expressions.
+     */
+    private fun rollingOrNull(file: File, log4j2Xml: String): LogRollingMigration.Outcome? = try {
+        logRolling(log4j2Xml)
+    } catch (ex: RuntimeException) {
+        log.error("Could not move the log rolling of $file. It was left as it is.", ex)
+        null
+    } catch (ex: StackOverflowError) {
+        log.error("Could not move the log rolling of $file. It was left as it is.", ex)
+        null
+    }
+
+    /** What moving [file]'s log rolling did, as reported to the user, and logged for a run without a window. */
+    private fun rollingChanges(file: File, outcome: LogRollingMigration.Outcome): List<String> {
+        val changes = mutableListOf<String>()
+        if (!outcome.readable) {
+            log.warn("$file is no well-formed XML, so its log rolling was left as it is.")
+            changes.add(Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_unreadable(file.absolutePath))
+        }
+        if (outcome.moved.isNotEmpty()) {
+            log.info("$file: ${outcome.moved} now roll over at 50 MB as well, and delete their archives older than 30 days.")
+            changes.add(
+                Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_moved(
+                    file.absolutePath, outcome.moved.joinToString(", ")
+                )
+            )
+        }
+        if (outcome.customised.isNotEmpty()) {
+            log.warn("$file: the log rolling of ${outcome.customised} matches no shipped configuration and was left as it is.")
+            changes.add(
+                Translations.migrationmanager_migration_tenpointzeropointzero_logrolling_customised(
+                    file.absolutePath, outcome.customised.joinToString(", ")
+                )
+            )
+        }
+        return changes
+    }
+
+    /** The properties file as it is stored on disk, empty when there is none or it cannot be read. */
+    private fun storedProperties(): Properties {
+        val stored = Properties()
+        val file = apiProperties.serverPackCreatorPropertiesFile
+        if (file.isFile) {
+            try {
+                file.inputStream().use { stored.load(it) }
+            } catch (ex: IOException) {
+                log.error("Could not read $file, so no migration reads what it stores.", ex)
+            }
+        }
+        return stored
+    }
+
+    /**
+     * Whether a template a pre-6.0.0 list names becomes a per-type template: not a default, which the per-type
+     * templates already hold, and only an existing file of a script type ServerPackCreator generates.
+     */
+    private fun isCarriedTemplate(template: File, scriptTypes: Set<String>): Boolean = when {
+        template.name.startsWith("default_template") -> false
+        template.extension.lowercase() !in scriptTypes -> {
+            log.warn("Not carrying the start-script template $template over: ${template.extension} is no script type.")
+            false
+        }
+        !template.isFile -> {
+            log.warn("Not carrying the start-script template $template over: it does not exist. The default stays.")
+            false
+        }
+        else -> true
+    }
+
+    /**
+     * [log4j2Xml] with a copy of its `AddonsLogger` entry, renamed `PluginsLogger`, added as its last logger; `null`
+     * when it already declares `PluginsLogger` or has no `AddonsLogger` entry to copy. An entry inside a comment counts
+     * as absent, a self-closing entry is copied as one, and the copy of a full entry never reaches past the next
+     * `<Logger`. The added lines end the way the file's lines end.
+     */
+    private fun withPluginsLogger(log4j2Xml: String): String? {
+        val comments = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL).findAll(log4j2Xml).map { it.range }.toList()
+        val uncommented = { match: MatchResult -> comments.none { comment -> match.range.first in comment } }
+        if (Regex("""<Logger\s+name="PluginsLogger"""").findAll(log4j2Xml).any(uncommented)) {
+            return null
+        }
+        val addonsLoggerEntry = Regex(
+            """<Logger\s+name="AddonsLogger"(?:[^>]*?/>|(?:(?!<Logger).)*?</Logger>)""",
+            RegexOption.DOT_MATCHES_ALL
+        )
+        val addonsLogger = addonsLoggerEntry.findAll(log4j2Xml).firstOrNull(uncommented) ?: return null
+        val loggersEnd = Regex("</Loggers>").findAll(log4j2Xml).lastOrNull(uncommented)?.range?.first ?: return null
+        val lineEnd = if (log4j2Xml.contains("\r\n")) "\r\n" else "\n"
+        val entry = addonsLogger.value.replaceFirst("name=\"AddonsLogger\"", "name=\"PluginsLogger\"")
+        val entryLineStart = log4j2Xml.lastIndexOf('\n', addonsLogger.range.first) + 1
+        val entryIndent = log4j2Xml.substring(entryLineStart, addonsLogger.range.first).takeIf { it.isBlank() } ?: ""
+        val closingLineStart = log4j2Xml.lastIndexOf('\n', loggersEnd) + 1
+        return if (log4j2Xml.substring(closingLineStart, loggersEnd).isBlank()) {
+            val before = log4j2Xml.substring(0, closingLineStart)
+            before + lineEnd + entryIndent + entry + lineEnd + log4j2Xml.substring(closingLineStart)
+        } else {
+            log4j2Xml.substring(0, loggersEnd) + entry + log4j2Xml.substring(loggersEnd)
         }
     }
 

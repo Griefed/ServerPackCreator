@@ -278,7 +278,8 @@ class PathsConfig(
         get() {
             val default = logsDirectory.absolutePath
             val prop = store.properties.getProperty(TOMCAT_LOGS_DIRECTORY_KEY, default)
-            val dir = if (File(prop).canWrite()) {
+            // Java 25 reads an empty path as the working directory, which is writable.
+            val dir = if (prop.isNotEmpty() && File(prop).canWrite()) {
                 store.properties.getProperty(TOMCAT_LOGS_DIRECTORY_KEY, default)
             } else {
                 default
@@ -648,21 +649,6 @@ class PathsConfig(
      * `javaScriptTemplates`.
      */
     val defaultJavaPowerShellScriptTemplate: File get() = File(serverFilesDirectory, "default_java_template.ps1")
-
-    /**
-     * The path a Batch template for the java-install scripts would have, if one existed.
-     *
-     * **Nothing is behind this path and nothing ever was.** No `default_java_template.bat` ships in the
-     * jar, none is staged into `server_files`, and `ScriptTemplatesConfig` registers no `bat` key for
-     * Java installers - because `start.bat` is a wrapper that runs `start.ps1`, which sources
-     * `install_java.ps1`. Pointing a `de.griefed.serverpackcreator.serverpack.java.template.bat`
-     * property at this file yields an `install_java.bat` with nothing in it.
-     */
-    @Deprecated(
-        "No Batch java-installer template exists; the Batch start script delegates to PowerShell.",
-        ReplaceWith("defaultJavaPowerShellScriptTemplate")
-    )
-    val defaultJavaBatchScriptTemplate: File get() = File(serverFilesDirectory, "default_java_template.bat")
 
     /**
      * Directory in which the properties for quick selection are to be stored in and retrieved from.

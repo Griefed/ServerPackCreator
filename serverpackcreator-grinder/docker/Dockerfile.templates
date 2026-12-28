@@ -21,7 +21,7 @@ RUN set -eux; \
 # Microsoft apt repo, which has no arm64 pwsh for Debian — the tarball ships linux-x64 AND linux-arm64,
 # so this builds on amd64 and Apple-Silicon hosts alike. Note: running .ps1 on Linux pwsh validates the
 # script's logic/Java-path/install flow, not Windows-cmdlet fidelity.
-ARG PWSH_VERSION=7.4.6
+ARG PWSH_VERSION=7.6.11
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \

@@ -99,14 +99,14 @@ class InclusionsValidator {
                     configCheck.inclusionErrors.add(Translations.configuration_log_error_checkcopydirs_filenotfound(inclusion.source))
                 }
                 if (inclusion.hasDestination()
-                    && !StringUtilities.checkForInvalidPathCharacters(inclusion.destination!!)) {
+                    && StringUtilities.containsInvalidPathCharacters(inclusion.destination!!)) {
                     log.warn("Invalid destination specified: ${inclusion.destination}.")
                     inclusion.destination = null
                     configCheck.inclusionErrors.add(Translations.configuration_log_error_checkcopydirs_destination(inclusion.source))
                 }
                 if (inclusion.hasInclusionFilter()) {
                     try {
-                        inclusion.inclusionFilter!!.toRegex()
+                        val _ = inclusion.inclusionFilter!!.toRegex()
                     } catch (ex: PatternSyntaxException) {
                         log.error("Invalid inclusion-regex specified: ${inclusion.inclusionFilter}.", ex)
                         configCheck.inclusionErrors.add(Translations.configuration_log_error_checkcopydirs_inclusion(inclusion.inclusionFilter ?: ""))
@@ -114,7 +114,7 @@ class InclusionsValidator {
                 }
                 if (inclusion.hasExclusionFilter()) {
                     try {
-                        inclusion.exclusionFilter!!.toRegex()
+                        val _ = inclusion.exclusionFilter!!.toRegex()
                     } catch (ex: PatternSyntaxException) {
                         log.error("Invalid exclusion-regex specified: ${inclusion.exclusionFilter}.", ex)
                         // The exclusion key, not the inclusion one: reporting a bad exclusion-regex as an

@@ -1,0 +1,11 @@
+{
+  "message": "Refused",
+  "success": false,
+  "modPackId": "mp1",
+  "runConfigId": "rc1",
+  "serverPackId": "sp1",
+  "status": "QUEUED",
+  "rejection": "BLACKLISTED",
+  "retryAfterSeconds": 60,
+  "bannedUntil": "2026-12-14T12:00:00Z"
+}

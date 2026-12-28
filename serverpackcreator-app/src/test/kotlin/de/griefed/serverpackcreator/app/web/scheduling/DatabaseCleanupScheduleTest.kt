@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.app.web.scheduling
 
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.assignEntityId
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
 import de.griefed.serverpackcreator.app.web.modpack.ModPack
 import de.griefed.serverpackcreator.app.web.modpack.ModPackRepository
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.time.Duration
 import java.util.Optional
 import kotlin.io.path.createDirectories
 
@@ -54,6 +56,8 @@ class DatabaseCleanupScheduleTest {
     private val modpackService: ModPackService = mockk()
     private val serverPackRepository: ServerPackRepository = mockk()
 
+    private val maintenanceGate = MaintenanceGate()
+
     private lateinit var modpackRoot: Path
 
     /** Builds the schedule over fresh directories, with the repositories answering [modpacks]/[serverPacks]. */
@@ -66,7 +70,7 @@ class DatabaseCleanupScheduleTest {
         every { modpackRepository.findAll() } returns modpacks
         every { serverPackRepository.findAll() } returns serverPacks
         justRun { modpackService.deleteModpack(any()) }
-        return DatabaseCleanupSchedule(modpackRepository, modpackService, serverPackRepository, apiProperties)
+        return DatabaseCleanupSchedule(modpackRepository, modpackService, serverPackRepository, maintenanceGate, apiProperties)
     }
 
     /** Runs the private, `@Scheduled` sweep. */
@@ -83,6 +87,19 @@ class DatabaseCleanupScheduleTest {
             this.fileID = fileID
             this.status = status
         }
+
+    @Test
+    fun theSweepSkipsWhileMaintenanceRuns() {
+        val schedule = schedule(listOf(modPack("packId", "fileId", ModPackStatus.ERROR)))
+
+        maintenanceGate.closeFor(Duration.ofSeconds(1)) {
+            sweep(schedule)
+            true
+        }
+
+        verify(exactly = 0) { modpackRepository.findAll() }
+        verify(exactly = 0) { modpackService.deleteModpack(any()) }
+    }
 
     @Test
     fun aModpackWhoseArchiveIsStillOnDiskIsKept() {
@@ -107,6 +124,32 @@ class DatabaseCleanupScheduleTest {
     fun everyModpackLeftInErrorIsDeletedEvenWhenItsArchiveIsStillThere() {
         val schedule = schedule(listOf(modPack("packId", "fileId", ModPackStatus.ERROR)))
         modpackRoot.resolve("fileId.zip").toFile().writeText("still here")
+
+        sweep(schedule)
+
+        verify(exactly = 1) { modpackService.deleteModpack("packId") }
+    }
+
+    /**
+     * A modpack left in ERROR by a failed regeneration still holds the server packs earlier builds made, so the sweep
+     * keeps it. Anyone may request a regeneration, and a failing one would otherwise get the upload deleted overnight.
+     */
+    @Test
+    fun aModpackInErrorThatHoldsAServerPackIsKept() {
+        val generated = ServerPack(0, null, "packFile", "pack", null, "packId").apply { assignEntityId(this, "generated") }
+        val schedule = schedule(listOf(modPack("packId", "fileId", ModPackStatus.ERROR).apply { serverPacks.add(generated) }))
+        modpackRoot.resolve("fileId.zip").toFile().writeText("still here")
+
+        sweep(schedule)
+
+        verify(exactly = 0) { modpackService.deleteModpack(any()) }
+    }
+
+    /** Holding a server pack does not keep a modpack whose own archive is gone. */
+    @Test
+    fun aModpackWhoseArchiveIsGoneIsDeletedEvenWhenItHoldsAServerPack() {
+        val generated = ServerPack(0, null, "packFile", "pack", null, "packId").apply { assignEntityId(this, "generated") }
+        val schedule = schedule(listOf(modPack("packId", "fileId", ModPackStatus.ERROR).apply { serverPacks.add(generated) }))
 
         sweep(schedule)
 
@@ -149,5 +192,22 @@ class DatabaseCleanupScheduleTest {
         every { serverPackRepository.delete(any()) } returns Unit
 
         Assertions.assertDoesNotThrow { sweep(schedule) }
+    }
+
+    /** A server pack whose archive is gone is taken off its modpack, field by field, and deleted. */
+    @Test
+    fun aServerPackWhoseArchiveIsGoneIsTakenOffItsModpackAndDeleted() {
+        val owner = modPack("packId", "fileId")
+        val gone = ServerPack(0, null, "goneFile", "pack", null, "packId").apply { assignEntityId(this, "gone") }
+        val schedule = schedule(listOf(owner), listOf(gone))
+        modpackRoot.resolve("fileId.zip").toFile().writeText("still here")
+        every { modpackService.getByServerPack(gone) } returns Optional.of(owner)
+        justRun { modpackService.removeServerPack(any(), any()) }
+        every { serverPackRepository.delete(any()) } returns Unit
+
+        sweep(schedule)
+
+        verify(exactly = 1) { modpackService.removeServerPack("packId", gone) }
+        verify(exactly = 1) { serverPackRepository.delete(gone) }
     }
 }

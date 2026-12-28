@@ -28,6 +28,7 @@ import com.electronwill.nightconfig.toml.TomlWriter
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.config.ConfigCheck
 import de.griefed.serverpackcreator.api.config.PackConfig
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import de.griefed.serverpackcreator.api.plugins.configurationhandler.ConfigCheckExtension
 import de.griefed.serverpackcreator.api.utilities.common.Utilities
 import de.griefed.serverpackcreator.api.versionmeta.VersionMeta
@@ -78,23 +79,23 @@ class ConfigurationCheck : ConfigCheckExtension {
         packSpecificConfigs: ArrayList<CommentedConfig>
     ): Boolean {
         var bool = false
-        LOG_ADDONS.info("I am: $name($version) by $author. $description")
-        LOG_ADDONS.info("I would provide additional checks for a given server pack configuration!")
-        LOG_ADDONS.info(
+        PLUGINS_LOG.info("I am: $name($version) by $author. $description")
+        PLUGINS_LOG.info("I would provide additional checks for a given server pack configuration!")
+        PLUGINS_LOG.info(
             "Maybe something based on this server packs Minecraft version ${packConfig.minecraftVersion}?"
         )
         if (pluginConfig.isPresent) {
-            LOG_ADDONS.info("I got passed the following configuration:")
+            PLUGINS_LOG.info("I got passed the following configuration:")
             val stringWriter = StringWriter()
             tomlWriter.write(pluginConfig.get(), stringWriter)
-            LOG_ADDONS.info(stringWriter)
+            PLUGINS_LOG.info(stringWriter)
         }
-        LOG_ADDONS.info("I got passed the following pack specific configuration(s):")
+        PLUGINS_LOG.info("I got passed the following pack specific configuration(s):")
         for (i in packSpecificConfigs.indices) {
-            LOG_ADDONS.info("Configuration $i of ${packSpecificConfigs.size}:")
+            PLUGINS_LOG.info("Configuration $i of ${packSpecificConfigs.size}:")
             val stringWriter = StringWriter()
             tomlWriter.write(packSpecificConfigs[i], stringWriter)
-            LOG_ADDONS.info(stringWriter)
+            PLUGINS_LOG.info(stringWriter)
             if (packSpecificConfigs[i].get<Any>("text").toString().isNotEmpty()) {
                 bool = true
                 configCheck.pluginsErrors.add("Extension ${packSpecificConfigs[i].get<Any>("extension")} encountered an error.")
@@ -129,11 +130,10 @@ class ConfigurationCheck : ConfigCheckExtension {
         get() = "0.0.1-SNAPSHOT"
 
     /**
-     * The logger every extension in this example writes to. **`AddonsLogger` is the name to use**: ServerPackCreator
-     * configures that appender for plugins specifically, so a plugin logging through it lands in the addons log
-     * rather than being mixed into SPC's own.
+     * The logger every extension in this example writes to. [ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME] is the name
+     * to use: ServerPackCreator routes it to `plugins.log` rather than mixing a plugin's output into its own log.
      */
     companion object {
-        private val LOG_ADDONS = LogManager.getLogger("AddonsLogger")
+        private val PLUGINS_LOG = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
     }
 }

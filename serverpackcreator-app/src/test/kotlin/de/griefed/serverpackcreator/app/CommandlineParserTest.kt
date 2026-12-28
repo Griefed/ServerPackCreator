@@ -228,6 +228,17 @@ internal class CommandlineParserTest {
     }
 
     /**
+     * An empty directory argument names no directory. Java 25 reads an empty path as the working directory, so it
+     * must not be captured as one.
+     */
+    @Test
+    fun anEmptyScanDirectoryIsNotCaptured() {
+        val parser = parse("-scan", "", "--loader", "Forge", "--minecraft", "1.20.1")
+        Assertions.assertEquals(Mode.SCAN, parser.mode)
+        Assertions.assertTrue(parser.scanDirectory.isEmpty)
+    }
+
+    /**
      * Pins that -clientsidereport selects CLIENTSIDE_REPORT mode and captures the project-link.
      */
     @Test

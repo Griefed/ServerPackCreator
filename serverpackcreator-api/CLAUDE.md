@@ -16,7 +16,7 @@
   snapshot** (`src/main/resources/de/griefed/resources/manifests`, seeded into the home by `ApiWrapper.setup()`); a
   newer version costs one `mcserver/<version>.json` fetch. Keep the snapshot in step with its parent: the release in
   `minecraft-manifest.json`'s `latest.release` must have a matching `mcserver/` file.
-  `TestHome.prepare` (a compiled buildSrc class in the java-conventions plugin) wipes the test home before every run
+  `TestHome.prepare` (a compiled build-logic class in the java-conventions plugin) wipes the test home before every run
   but **spares `manifests/`**, so that cache persists.
 
 - **LANDMINE — dependency optionality has two spellings; read both or every dependency becomes required.**
@@ -111,6 +111,13 @@
   - Derive from metadata or compare all components; never hand-roll an era heuristic. Known clean:
     `BootCandidateSelector.minecraftComparator`, `ImageJavaRuntimes` (uses `MinecraftMeta.requiredJavaVersion`),
     `LoaderVersionResolver`.
+- **LANDMINE — fish runs a signal handler only between two commands, never while it waits for one.** So
+  `default_template.fish` runs the server in the background, polls whether it has exited, and takes its exit status
+  from the `--on-process-exit` event; bash's trap-plus-`wait` shape does not translate, and a background job plus
+  `wait` never hears the stop. `stopServer` only records the request and forwards it, and `runJavaCommand` leaves with
+  143: with `exit 143` inside the handler instead, the script was measured ending with 0 (fish 4.9.3). Pinned by
+  `ScriptTemplateContentTest.theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus` (local fish or
+  Alpine), which also runs a server that exits before its handler is registered.
 - **LANDMINE — `-Djava.security.manager=allow` is fatal from Java 24 on** (JEP 486: the VM refuses to start).
   `PackConfig.spcSSJArgsKeyDefaultValue` still defaults `SSJ_FORGE_ARGS` to it because ServerStarterJar needs it on
   older Java, so the templates pass it **only below Java 24**. Do not drop the default (old packs need it) and do
@@ -220,6 +227,17 @@
     goes wrong in plain words and what the line does, rather than naming the mechanism and moving on.
   - **A fish probe must `functions --erase` between templates** — fish keeps a function defined when a later
     `source` fails, so one template's copy silently grades the next.
+- **LANDMINE — on Java 25 an empty path is the working directory (JDK-8024695).** `File("")` used to name
+  nothing: `exists()` and `isDirectory` false, `listFiles()` null. On 25 it is the current directory, Kotlin's
+  `copyTo` of it creates an empty directory under the target's name, and `deleteRecursively()` of it empties the
+  directory the process runs in. Settings use `""` for "not set", so test emptiness **before** asking `File`
+  anything; `isFile` alone is safe, since it stays false. `deleteQuietly()` refuses an empty path, and
+  `copyIcon`/`copyProperties`, `checkConfiguration`'s modpack branch, `suggestInclusions`,
+  `checkForProjectInformation`, the Nekodetector scan and `tomcatLogsDirectory` check emptiness first. Pinned by the
+  `ServerPackHandlerCharacterizationTest` and `ServerPackUpdateSafetyTest` icon/properties cases,
+  `ConfigurationHandlerTest.anEmptyModpackDirectoryIsReportedAsNotSpecified` and `DeleteQuietlyEmptyPathTest`,
+  which runs the call in a JVM of its own with a scratch working directory. **Never call `File("").deleteQuietly()` in-process from a
+  test:** the test JVM's working directory is this module.
 - **LANDMINE — a path derived from the home directory must be computed on access, never captured.**
   `PathsConfig.homeDirectory` re-reads on every access (honouring `-Dde.griefed.serverpackcreator.home` first), so
   derived paths must move when the home moves (`--home`, `-D`, GUI settings). A bare `val x = File(serverFilesDirectory, …)`
@@ -283,6 +301,9 @@
   - **Known benign exceptions:** `ServerPackCreatorPlugin.kt` and `ClassUtilities.kt` open **`jar:` URLs** (no
     socket). Before adding a call, grep `openStream()`/`openConnection()` across `-api` and `-app` rather than
     trusting this list.
+  - **That grep misses Jackson reading a URL itself.** `objectMapper.readValue(URL, …)` and `readTree(URL)` open the
+    connection inside Jackson with the JDK's defaults; `FabricLoaderDetails` and `JsonUtilities.getJson(URL)` did so
+    unnoticed. Grep for a URL handed to `readValue(`/`readTree(` as well, and read from a timed stream instead.
   - **The opener returns `URLConnection` — do not narrow it.** `downloadFile` is published and takes any `URL`; a
     `file:` URL yields `FileURLConnection`, and the resulting `ClassCastException` escapes every `IOException`
     catch. Pinned by `WebUtilitiesTimeoutTest.aNonHttpUrlCanStillBeDownloaded`.
@@ -291,6 +312,13 @@
     turns it green untouched.
   - **A hang guard's bound must not equal the timeout it measures** (`VersionCheckerTimeoutTest`: 45 s vs a 15 s
     default) — equal bounds race. A guard may not depend on the setting it guards, which is why that test is slow.
+- **The modloader check decides from the manifests and asks no network.** Fabric's is the loader list plus Fabric's
+  intermediary manifest, as Quilt's always was: the meta service accepts any listed loader for any game version with
+  intermediary mappings (measured), so asking it per combination only added a failure that read "not compatible" to
+  anyone offline. `ModloaderValidatorFabricTest` fails outright if the check calls `FabricMeta.getLoaderDetails`.
+  Reading a launcher manifest records the icon it names in `PackConfig.modpackIconUrl` and fetches nothing; only
+  `downloadModpackIcon` fetches it, and `generateConfigFromModpack` is what asks. `ModpackIconTest` fails on any
+  download from a manifest read, because the web service runs the check on anonymous uploads.
 - **`ManifestUpdater` owns the manifest refresh, and a check must cost exactly one request.** It exists as a
   testable seam (`VersionMeta` resolves its URLs internally). It sends `If-Modified-Since` and returns on `304`
   without parsing. **Do not re-add a reachability pre-check** (a second full request, plus a fresh handshake because
@@ -314,9 +342,6 @@
   `mergedWithStore`, which publishes the accumulated set to a `@Volatile` field in one assignment (published via
   `ApiProperties`; the GUI reads settings from a `parallelStream`). Pinned by
   `GenerationConfigTest.regexVariantListsAreNotSharedBetweenReads` and `directoryAndFileListsAreNotSharedBetweenReadsOrWrites`.
-- **`PackConfig.save(destination, apiProperties)`** is the primary (injection-required) overload;
-  `save(destination)` is a `@Deprecated` facade resolving `ApiProperties` via the singleton — don't
-  build new call-sites on the deprecated one.
 - **`InclusionSpecification`** has a **manual** `equals`/`hashCode` over its four fields (source,
   destination, inclusion/exclusion filter) — intentionally *not* a `data class`, to keep the public
   API stable for plugins. Verified safe: no hash-based collections of inclusions exist.
@@ -340,6 +365,19 @@
   documented idiom third parties copy; the API must survive it. `PluginLoadingOrderTest` reproduces the real startup
   order (installs the jar in `@BeforeAll`, then triggers `api()`); a test that installs its fixture after the
   singleton is published cannot catch this.
+
+- **The shipped `log4j2.xml` rolls each log at a start and at 50 MB, and its `Delete` removes that log's archives older
+  than 30 days.** `ShippedLogRollingTest` runs the shipped file, which `src/test/resources/log4j2.xml` shadows on the
+  test classpath, in a `LoggerContext` of its own. Two cases run in a JVM of their own:
+  - the startup rollover, since log4j compares the live log's creation time with the JVM's start;
+  - the home's copy, which `ApiProperties` writes as the shipped file with `log-path` and `log-level-spc` set, and
+    nothing else changed.
+
+  Change a value there, in HELP.md's "Log Files" and in the test together. A date-only `filePattern` needs `%i` for the
+  size trigger, and `max` counts only `%i`, so age decides. **A change to the shipped file needs a migration to reach an
+  existing release installation:** `ApiProperties` writes it into the home only when none is there, or on a dev or
+  pre-release build, and logging reads the home's copy. 10.0.0's rolling reaches homes through `-app`'s
+  `LogRollingMigration`.
 
 - **Plugin test jar:** `serverpackcreator-plugin-example-dev.jar` under the API test-resources is a
   build artifact regenerated by `copyPluginsApiUnitTests` — **don't commit rebuilds.** `ApiPluginsTest`

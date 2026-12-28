@@ -1,6 +1,9 @@
 package de.griefed.serverpackcreator.app.web.serverpack.runconfiguration
 
+import de.griefed.serverpackcreator.app.web.Scroll
+import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.assignEntityId
+import de.griefed.serverpackcreator.app.web.pageOf
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import io.mockk.every
 import io.mockk.mockk
@@ -38,11 +41,22 @@ internal class RunConfigurationControllerTest {
      */
     @Test
     fun allRunConfigurationsAreServedAsList() {
-        every { runConfigurationService.loadAll() } returns listOf(runConfig("runconfig1"))
+        every { runConfigurationService.loadPage(any()) } answers { pageOf(firstArg(), 1) { runConfig("runconfig1") } }
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/runconfigs/all"))
             .andExpect(MockMvcResultMatchers.status().isOk)
             .andExpect(MockMvcResultMatchers.jsonPath("$[0].id").value("runconfig1"))
             .andExpect(MockMvcResultMatchers.jsonPath("$[0].minecraftVersion").value("1.20.1"))
+    }
+
+    /** Both run-configuration list routes answer one page at a time, and never read the collection whole. */
+    @Test
+    fun everyRunConfigurationListRouteIsPaged() {
+        val asked = mutableListOf<Scroll>()
+        every { runConfigurationService.loadPage(capture(asked)) } answers { pageOf(firstArg(), 250) { runConfig("runconfig$it") } }
+
+        for (path in listOf("/api/v2/runconfigs/all", "/api/v2/runconfigs/allpaginated")) {
+            mockMvc.assertListRoute(path, asked, RunConfigurationService.ORDER)
+        }
     }
 
     /**

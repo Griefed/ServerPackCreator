@@ -72,6 +72,10 @@ class InteractiveCommandLine(private val apiWrapper: ApiWrapper, updateChecker: 
     /** Inserts an accepted report's entries into the shipped clientside list. */
     val clientsideApplyCommand = ClientsideApplyCommand()
 
+    /**
+     * The picocli root every verb hangs off. A `Runnable` because picocli invokes the top-level command when the
+     * user types nothing recognisable, which is where the help goes.
+     */
     @CommandLine.Command(
         name = "",
         description = ["Interactive commandline with completion and autosuggestions."],
@@ -91,10 +95,6 @@ class InteractiveCommandLine(private val apiWrapper: ApiWrapper, updateChecker: 
             CommandLine.HelpCommand::class
         ]
     )
-    /**
-     * The picocli root every verb hangs off. A `Runnable` because picocli invokes the top-level command when the
-     * user types nothing recognisable, which is where the help goes.
-     */
     class CliCommands(private val apiWrapper: ApiWrapper = ApiWrapper.api()) : Runnable {
         private val log by lazy { cachedLoggerOf(this.javaClass) }
         private var reader: LineReaderImpl? = null
@@ -112,18 +112,18 @@ class InteractiveCommandLine(private val apiWrapper: ApiWrapper, updateChecker: 
             out!!.println(CommandLine(this).usageMessage)
         }
 
-        @CommandLine.Command(
-            mixinStandardHelpOptions = true, subcommands = [CommandLine.HelpCommand::class],
-            description = [
-                "Feeling lucky, Punk? This will generate a server pack config from a passed modpack-directory and generate a server pack in one go. No warranty. No guarantees."
-            ]
-        )
         /**
          * The one-shot convenience path: derive a configuration from a modpack directory, check it, and generate if it
          * passes — the whole flow a new user is walked through, without the questions.
          *
          * Returns whether a server pack was produced, so a headless run can be turned into an exit code.
          */
+        @CommandLine.Command(
+            mixinStandardHelpOptions = true, subcommands = [CommandLine.HelpCommand::class],
+            description = [
+                "Feeling lucky, Punk? This will generate a server pack config from a passed modpack-directory and generate a server pack in one go. No warranty. No guarantees."
+            ]
+        )
         fun feelingLucky(
             @CommandLine.Option(
                 names = ["-m", "--modpackDir"],
@@ -143,7 +143,8 @@ class InteractiveCommandLine(private val apiWrapper: ApiWrapper, updateChecker: 
                 required = false
             ) destination: String?
         ): Boolean {
-            if (modpackDir != null && File(modpackDir).isDirectory) {
+            // Java 25 reads an empty path as the working directory.
+            if (!modpackDir.isNullOrEmpty() && File(modpackDir).isDirectory) {
                 val modpack = File(modpackDir)
                 val packConfig = apiWrapper.configurationHandler.generateConfigFromModpack(modpack)
                 packConfig.customDestination = Optional.ofNullable(destination?.let { File(it) })

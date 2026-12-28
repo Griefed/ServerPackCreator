@@ -23,7 +23,6 @@ import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import java.io.File
 import java.io.IOException
 import java.nio.file.DirectoryNotEmptyException
-import java.nio.file.LinkPermission
 import java.nio.file.Path
 
 /**
@@ -91,7 +90,9 @@ class ServerPackFile {
      * @throws SecurityException             In the case of the default provider, and a security manager is
      * installed, the [checkRead][java.lang.SecurityManager.checkRead] method is invoked to check read access to the source
      * file, the [checkWrite][SecurityManager.checkWrite] is invoked to check write access to the target file. If
-     * a symbolic link is copied the security manager is invoked to check [LinkPermission]`("symbolic")`.
+     * a symbolic link is copied the security manager is invoked to check `LinkPermission("symbolic")`.
+     * (LinkPermission is named in prose only: as of JDK 25 it is deprecated for removal, and a KDoc
+     * link to it would be a reference to a doomed class in a file that never uses it.)
      * @throws UnsupportedOperationException if the array contains a copy option that is not supported.
      * @throws IOException                   if an I/O error occurs
      * @author Griefed

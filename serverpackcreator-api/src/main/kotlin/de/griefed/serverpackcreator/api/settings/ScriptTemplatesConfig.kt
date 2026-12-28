@@ -22,13 +22,11 @@ package de.griefed.serverpackcreator.api.settings
 import de.griefed.serverpackcreator.api.PropertyStore
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import java.io.File
-import java.util.*
 
 /**
  * Settings-group for the start- and java-script-templates used during server pack generation: the per-type
- * template-maps stored under prefixed property-keys, their defaults inside the server_files-directory, and the
- * deprecated list-based template-handling. ApiProperties remains the facade through which consumers access
- * these values.
+ * template-maps stored under prefixed property-keys and their defaults inside the server_files-directory.
+ * ApiProperties remains the facade through which consumers access these values.
  */
 class ScriptTemplatesConfig(
     private val store: PropertyStore,
@@ -51,117 +49,14 @@ class ScriptTemplatesConfig(
         const val JAVA_SCRIPT_TEMPLATES_PREFIX = "de.griefed.serverpackcreator.serverpack.java.template."
 
         /**
-         * Legacy property-key of the deprecated list-based script-templates.
+         * Property-key of the flat start-script template list used before 6.0.0. Only the migration that carries
+         * it over to the per-type keys reads it.
          */
         const val LEGACY_SCRIPT_TEMPLATES_KEY = "de.griefed.serverpackcreator.serverpack.script.template"
     }
 
     /**
-     * Default list of script templates used by ServerPackCreator.
-     *
-     * @author Griefed
-     */
-    @Deprecated("Deprecated as of 6.0.0", ReplaceWith("defaultScriptTemplateMap"))
-    fun defaultScriptTemplates(): List<File> {
-        // See whether we have custom files.
-        val currentFiles = paths.serverFilesDirectory.walk().maxDepth(1).filter {
-            it.name.endsWith("sh", ignoreCase = true) ||
-                    it.name.endsWith("fish", ignoreCase = true) ||
-                    it.name.endsWith("ps1", ignoreCase = true) ||
-                    it.name.endsWith("bat", ignoreCase = true)
-        }.toList()
-        val customTemplates = currentFiles.filter {
-            !it.name.contains("default_template", ignoreCase = true)
-        }
-
-        val newTemplates = mutableListOf<File>()
-        var shellPresent = false
-        var fishPresent = false
-        var powershellPresent = false
-        var batchPresent = false
-        for (customTemplate in customTemplates) {
-            when {
-                customTemplate.name.endsWith("sh", ignoreCase = true) && !shellPresent -> {
-                    newTemplates.add(customTemplate.absoluteFile)
-                    shellPresent = true
-                }
-
-                customTemplate.name.endsWith("fish", ignoreCase = true) && !shellPresent -> {
-                    newTemplates.add(customTemplate.absoluteFile)
-                    fishPresent = true
-                }
-
-                customTemplate.name.endsWith("ps1", ignoreCase = true) && !powershellPresent -> {
-                    newTemplates.add(customTemplate.absoluteFile)
-                    powershellPresent = true
-                }
-
-                customTemplate.name.endsWith("bat", ignoreCase = true) && !batchPresent -> {
-                    newTemplates.add(customTemplate.absoluteFile)
-                    batchPresent = true
-                }
-
-                else -> {
-                    newTemplates.add(customTemplate.absoluteFile)
-                }
-            }
-        }
-
-        if (!shellPresent) {
-            newTemplates.add(File(paths.serverFilesDirectory.absolutePath, paths.defaultShellScriptTemplate.name).absoluteFile)
-        }
-        if (!fishPresent) {
-            newTemplates.add(File(paths.serverFilesDirectory.absolutePath, paths.defaultFishScriptTemplate.name).absoluteFile)
-        }
-        if (!powershellPresent) {
-            newTemplates.add(File(paths.serverFilesDirectory.absolutePath, paths.defaultPowerShellScriptTemplate.name).absoluteFile)
-        }
-        if (!batchPresent) {
-            newTemplates.add(File(paths.serverFilesDirectory.absolutePath, paths.defaultBatchScriptTemplate.name).absoluteFile)
-        }
-
-        return newTemplates.toList()
-    }
-
-    /**
-     * The start-script templates generation will use. Sorted, so generated packs are reproducible.
-     *
-     * Reads the equally-deprecated [defaultScriptTemplates] on purpose: both belong to the pre-6.0.0
-     * flat-list representation, and this accessor exists to keep answering in *that* representation
-     * for callers who have not moved to [startScriptTemplates] yet. Delegating to the replacement
-     * instead would change what it returns, which is the one thing a deprecated facade must not do.
-     */
-    @Suppress("DEPRECATION")
-    @Deprecated("Deprecated as of 6.0.0", ReplaceWith("startScriptTemplates"))
-    var scriptTemplates: TreeSet<File> = TreeSet()
-        get() {
-            val scriptSetting = store.properties.getProperty(LEGACY_SCRIPT_TEMPLATES_KEY)
-            val entries =
-                if (scriptSetting != null && scriptSetting == "default_template.ps1,default_template.sh,default_template.fish,default_template.bat") {
-                    defaultScriptTemplates()
-                } else {
-                    store.getList(
-                        LEGACY_SCRIPT_TEMPLATES_KEY,
-                        defaultScriptTemplates().joinToString(",") { it.absolutePath }
-                    ).map { File(it).absoluteFile }
-                }
-            field.clear()
-            field.addAll(entries)
-            return field
-        }
-        set(value) {
-            val entries = value.map { it.absolutePath }
-            store.setList(LEGACY_SCRIPT_TEMPLATES_KEY, entries, ",")
-            field.clear()
-            field.addAll(value.map { it.absoluteFile })
-            log.info("Using script templates:")
-            for (template in field) {
-                log.info("    " + template.path)
-            }
-        }
-
-    /**
-     * Default map of start-script templates: sh, ps1, bat.
+     * Default map of start-script templates: sh, ps1, bat and fish.
      */
     fun defaultStartScriptTemplates(): HashMap<String, String> {
         return hashMapOf(

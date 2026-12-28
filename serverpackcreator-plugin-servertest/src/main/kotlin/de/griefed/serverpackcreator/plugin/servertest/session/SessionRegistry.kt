@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.plugin.servertest.session
 
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import java.io.File
@@ -42,7 +43,7 @@ import java.io.File
  */
 class SessionRegistry {
 
-    private val log: Logger = LogManager.getLogger("AddonsLogger")
+    private val log: Logger = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
 
     /** Live sessions by pack directory. Synchronized: sessions end on their own reader threads. */
     private val sessions = mutableMapOf<String, ServerSession>()

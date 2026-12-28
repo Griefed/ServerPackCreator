@@ -203,7 +203,11 @@ class ServerPackProvisioner(
     fun copyIcon(destination: String, pathToServerIcon: String) {
         log.info("Copying server-icon.png...")
         val customIcon = File(destination, apiProperties.defaultServerIcon.name)
-        if (File(pathToServerIcon).exists()) {
+        // Empty first: Java 25 reads an empty path as the working directory, which exists.
+        if (pathToServerIcon.isEmpty()) {
+            log.info("No custom icon specified or the file doesn't exist.")
+            apiProperties.defaultServerIcon.copyTo(customIcon, true)
+        } else if (File(pathToServerIcon).exists()) {
             try {
                 val originalImage: BufferedImage = ImageIO.read(File(pathToServerIcon))
                 if (originalImage.height == 64 && originalImage.width == 64) {
@@ -227,9 +231,6 @@ class ServerPackProvisioner(
             } catch (ex: Exception) {
                 log.error("Error reading server-icon image.", ex)
             }
-        } else if (pathToServerIcon.isEmpty()) {
-            log.info("No custom icon specified or the file doesn't exist.")
-            apiProperties.defaultServerIcon.copyTo(customIcon, true)
         } else {
             log.error("The specified server-icon does not exist: $pathToServerIcon")
         }
@@ -247,11 +248,12 @@ class ServerPackProvisioner(
     fun copyProperties(destination: String, pathToServerProperties: String) {
         log.info("Copying server.properties...")
         val customProperties = File(destination, apiProperties.defaultServerProperties.name)
-        if (File(pathToServerProperties).exists()) {
-            File(pathToServerProperties).copyTo(customProperties, true)
-        } else if (pathToServerProperties.isEmpty()) {
+        // Empty first: Java 25 reads an empty path as the working directory, which exists.
+        if (pathToServerProperties.isEmpty()) {
             log.info("No custom properties specified or the file doesn't exist.")
             apiProperties.defaultServerProperties.copyTo(customProperties, true)
+        } else if (File(pathToServerProperties).exists()) {
+            File(pathToServerProperties).copyTo(customProperties, true)
         } else {
             log.error("The specified server.properties does not exist: $pathToServerProperties")
         }
@@ -373,9 +375,12 @@ class ServerPackProvisioner(
      * template-maps the creation iterates, so the two cannot end up listing different things.
      */
     val serverRunFileNames: List<String>
-        get() = apiProperties.startScriptTemplates.keys.map { startScriptName(it) } +
-                apiProperties.javaScriptTemplates.keys.map { javaScriptName(it) } +
-                listOf(VARIABLES_NAME, HOW_TO_RUN_NAME)
+        get() = buildList {
+            apiProperties.startScriptTemplates.keys.mapTo(this) { startScriptName(it) }
+            apiProperties.javaScriptTemplates.keys.mapTo(this) { javaScriptName(it) }
+            add(VARIABLES_NAME)
+            add(HOW_TO_RUN_NAME)
+        }
 
     /** The start-script for the template registered under [key], e.g. `sh` becomes `start.sh`. */
     private fun startScriptName(key: String) = "start.$key"

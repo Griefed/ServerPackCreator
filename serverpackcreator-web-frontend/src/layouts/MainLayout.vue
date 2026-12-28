@@ -8,6 +8,7 @@
           <q-img :ratio="323/54" width="256px" alt="ServerPackCreator" fit="contain"
                  src="~@/assets/serverpackcreator.webp" />
         </q-toolbar-title>
+        <ResetCountdown />
       </q-toolbar>
     </q-header>
 
@@ -39,6 +40,7 @@
 <script lang="ts">
 import { defineComponent, ref } from 'vue';
 import DrawerLink from '@/components/DrawerLink.vue';
+import ResetCountdown from '@/components/ResetCountdown.vue';
 
 const linksList = [
   {
@@ -77,7 +79,8 @@ export default defineComponent({
   name: 'MainLayout',
 
   components: {
-    DrawerLink: DrawerLink
+    DrawerLink: DrawerLink,
+    ResetCountdown: ResetCountdown
   },
 
   setup() {

@@ -183,17 +183,65 @@ function downloadIfNotExist --argument-names fileToCheck fileToDownload download
     end
 end
 
+# stopServer
+# Hands a termination request to the running server, so it can save the world and shut down. Registered for
+# TERM only: that is what `docker stop` and `systemctl stop` send, while Ctrl-C already reaches the server
+# directly as SIGINT. runJavaCommand notices the request once the server has exited and leaves with the
+# conventional 128+15.
+#
+# Without this the signal dies here. A pack run under docker or systemd has this script as PID 1, and the
+# kernel discards a signal aimed at PID 1 unless a handler is installed for it -- so the request is lost,
+# the stop window expires, and the server is killed with its world unsaved.
+function stopServer --on-signal TERM
+    set -g STOP_REQUESTED true
+    if set -q SERVER_PID
+        kill -TERM $SERVER_PID 2>/dev/null
+    end
+end
+
 # runJavaCommand command
-# Runs the command $argv[1] using the Java installation set in $JAVA.
+# Runs the command $argv[1] using the Java installation set in $JAVA, in the background, and waits for it --
+# returning the server's own exit status, as a foreground run would.
+#
+# Why it looks like this: fish runs a signal handler only between two commands, never while it waits for one
+# to finish, so a server in the foreground would never hear a stop request. The server therefore runs in the
+# background while this function checks five times a second whether it has exited, and fish tells it the
+# exit status through the `--on-process-exit` event. fish keeps the console attached to a background job,
+# so the server still reads every command typed into it.
+#
 # NOTE: bash's original does an intentionally-unquoted `"$JAVA" ${1}` so the string gets
 # word-split into separate argv entries. Fish does NOT word-split unquoted variables, so that
 # trick doesn't translate directly -- we split explicitly on spaces instead. `--no-empty` drops
 # empty tokens (e.g. from an empty $JAVA_ARGS producing a double space), matching bash's
 # word-splitting -- otherwise Java receives a stray "" argument and reads it as the main class
 # ("Could not find or load main class").
+#
+# A stop requested before the server started - one that arrived while this script was still starting up - ends the
+# script with 143 here, without starting the server at all. A stop that lands during the launch, before the server's
+# pid is known, is forwarded to the server as soon as that pid is.
 function runJavaCommand --argument-names cmd
+    if set -q STOP_REQUESTED
+        exit 143
+    end
+
     set -l args (string split --no-empty " " -- $cmd)
-    "$JAVA" $args
+    "$JAVA" $args &
+    set -g SERVER_PID $last_pid
+    if set -q STOP_REQUESTED
+        kill -TERM $SERVER_PID 2>/dev/null
+    end
+    set -g SERVER_EXIT
+    function serverExited --on-process-exit $SERVER_PID
+        set -g SERVER_EXIT $argv[3]
+    end
+    while test -z "$SERVER_EXIT"
+        sleep 0.2
+    end
+    set -e SERVER_PID
+    if set -q STOP_REQUESTED
+        exit 143
+    end
+    return $SERVER_EXIT
 end
 
 # runInstallerJavaCommand command

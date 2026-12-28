@@ -22,7 +22,6 @@ package de.griefed.serverpackcreator.app.gui.tips
 import Translations
 import de.griefed.serverpackcreator.app.gui.GuiProps
 import de.griefed.serverpackcreator.app.gui.utilities.getAspectRatioScaledInstance
-import io.ktor.util.reflect.*
 import tokyo.northside.tipoftheday.TipOfTheDay
 import tokyo.northside.tipoftheday.plaf.DefaultTipOfTheDayUI
 import java.awt.*
@@ -233,7 +232,7 @@ class CustomTipOfTheDayUI(tipOfTheDay: TipOfTheDay, private val guiProps: GuiPro
         }
         try {
             var parent = tipArea.parent
-            while(!parent.instanceOf(JDialog::class)) {
+            while (parent !is JDialog) {
                 parent = parent.parent
             }
             parent.size = preferredDimension

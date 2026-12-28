@@ -21,6 +21,12 @@ interface SettingsState {
   isMinecraftPreReleasesAvailabilityEnabled: boolean
   aikarsFlags: string
   language: string
+  resetEnabled: boolean
+  /** When the next reset runs, as an ISO-8601 instant; `null` while disabled or set never to run. */
+  nextReset: string | null
+  serverTime: string
+  /** The server's clock minus this browser's, measured when the settings arrived; a countdown adds it to `Date.now()`. */
+  clockOffsetMs: number
 }
 
 export const settingsStore = defineStore('settings', {
@@ -38,7 +44,11 @@ export const settingsStore = defineStore('settings', {
     isAutoExcludingModsEnabled: true,
     isMinecraftPreReleasesAvailabilityEnabled: false,
     aikarsFlags: '',
-    language: ''
+    language: '',
+    resetEnabled: false,
+    nextReset: null,
+    serverTime: '',
+    clockOffsetMs: 0
   }),
 
   actions: {
@@ -63,6 +73,11 @@ export const settingsStore = defineStore('settings', {
         this.isMinecraftPreReleasesAvailabilityEnabled = response.data.isMinecraftPreReleasesAvailabilityEnabled
         this.aikarsFlags = response.data.aikarsFlags
         this.language = response.data.language
+        this.resetEnabled = response.data.resetEnabled === true
+        this.nextReset = response.data.nextReset ?? null
+        this.serverTime = response.data.serverTime ?? ''
+        const serverNow = Date.parse(this.serverTime)
+        this.clockOffsetMs = Number.isNaN(serverNow) ? 0 : serverNow - Date.now()
       })
     }
   }

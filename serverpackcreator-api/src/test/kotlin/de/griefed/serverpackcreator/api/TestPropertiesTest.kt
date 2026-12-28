@@ -75,14 +75,15 @@ internal class TestPropertiesTest {
         )
     }
 
-    /** The generated copy must point at a real JDK, or a generated pack's `JAVA` is a path to nothing. */
+    /** The generated copy names this machine's JDK, which the deprecated global Java path reads in `ApiPropertiesTest`. */
     @Test
     fun theGeneratedTestPropertiesResolveThisMachinesJava() {
         val javaPath = read(generated).getProperty("de.griefed.serverpackcreator.java")
 
         Assertions.assertFalse(
             javaPath.isNullOrBlank(),
-            "the build must fill de.griefed.serverpackcreator.java in; the suite writes it into generated packs"
+            "the build must fill de.griefed.serverpackcreator.java in; " +
+                "ApiPropertiesTest reads it through the deprecated javaPath"
         )
         Assertions.assertTrue(
             File(javaPath).canExecute(),

@@ -99,7 +99,7 @@ internal class BootVerifierLiveLogTest {
             throw IllegalStateException("container vanished")
         }
 
-        runCatching { BootVerifier.runPrepared(pack, runner, null, Duration.ofMinutes(1)) }
+        val _ = runCatching { BootVerifier.runPrepared(pack, runner, null, Duration.ofMinutes(1)) }
 
         Assertions.assertTrue(pack.logFile.isFile, "the log must exist even though the run threw")
         Assertions.assertTrue(

@@ -3,8 +3,8 @@
 
 A digest pin outlives its tag: a registry that drops the manifest turns every build or `compose up` of the
 pinned file into a pull failure, and nothing in a normal build notices until then. This asks the registry
-about each `<image>:<tag>@sha256:<digest>` in the given files (default: every Dockerfile and compose file
-that pins one) and reports the ones it does not answer for.
+about each `<image>[:<tag>]@sha256:<digest>` in the given files (default: every Dockerfile, compose file and
+script that pins one) and reports the ones it does not answer for.
 
 Usage: python3 misc/pinned-digests-check.py [--inspector CMD] [file ...]
        --inspector replaces `docker manifest inspect` (a client-side registry call; no daemon needed).
@@ -22,6 +22,8 @@ DEFAULT_FILES = [
     "docker/docker-compose.yml",
     "serverpackcreator-grinder/docker/Dockerfile",
     "serverpackcreator-homepage/Dockerfile",
+    "misc/build-appimage.sh",
+    "misc/test-appimage-musl.sh",
 ]
 PINNED = re.compile(r"([a-z0-9][a-z0-9._/-]*(?::[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64})")
 

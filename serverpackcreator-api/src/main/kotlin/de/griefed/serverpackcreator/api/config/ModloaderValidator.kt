@@ -86,8 +86,10 @@ class ModloaderValidator(private val versionMeta: VersionMeta) {
                 )
             }
 
+            // Fabric's loader runs on every Minecraft version that has intermediary mappings, so the two manifests
+            // decide; asking the meta service for the exact combination needs the network and tells nothing more.
             "Fabric" -> if (!versionMeta.fabric.isVersionValid(modloaderVersion)
-                || !versionMeta.fabric.getLoaderDetails(minecraftVersion,modloaderVersion).isPresent) {
+                || !versionMeta.fabric.isMinecraftSupported(minecraftVersion)) {
                 configCheck.modloaderVersionErrors.add(
                     Translations.configuration_log_error_checkmodloaderandversion(
                         minecraftVersion, modloader, modloaderVersion

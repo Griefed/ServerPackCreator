@@ -23,7 +23,7 @@
   "the JUnit gate, not the script: @EnabledIfEnvironmentVariable(named = \"GRINDER_DOCKER_IT\", matches = \"1\") on DockerJavaContainerEngineIT and ContainerOwnershipIT"
 
 ".forgejo/workflows/release-build.yml::maven::Sign and publish::GITHUB_ACTOR":
-  "read by Gradle -- buildSrc/.../serverpackcreator.publishing-conventions.gradle.kts, the `GitHubPackages` repository's username"
+  "read by Gradle -- serverpackcreator.publishing-conventions.gradle.kts, the `GitHubPackages` repository's username"
 ".forgejo/workflows/release-build.yml::maven::Sign and publish::GITHUB_TOKEN":
   "read by Gradle, the GitHub Packages repository credential, beside GITHUB_ACTOR"
 ".forgejo/workflows/release-build.yml::maven::Sign and publish::FORGEJO_ACTOR":

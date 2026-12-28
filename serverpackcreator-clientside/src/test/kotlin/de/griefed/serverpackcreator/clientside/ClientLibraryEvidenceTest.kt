@@ -66,7 +66,7 @@ internal class ClientLibraryEvidenceTest {
             "a dedicated server never ships LWJGL, so this is client-only evidence"
         )
         Assertions.assertTrue(
-            classified.decidedBy?.decisive == true,
+            classified.decidedBy.decisive,
             "and it has to be decisive, or it still cannot publish"
         )
     }
@@ -92,7 +92,7 @@ internal class ClientLibraryEvidenceTest {
         )
 
         Assertions.assertEquals(BootResult.CRASHED, classified.result, "a zero exit must not hide this")
-        Assertions.assertTrue(classified.decidedBy?.decisive == true)
+        Assertions.assertTrue(classified.decidedBy.decisive)
     }
 
     /**

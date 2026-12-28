@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "limit": 5,
+  "remaining": 2,
+  "resetsAt": "2026-12-13T13:00:00Z",
+  "retryAfterSeconds": 60,
+  "banned": true,
+  "bannedUntil": "2026-12-14T12:00:00Z",
+  "blacklisted": false
+}

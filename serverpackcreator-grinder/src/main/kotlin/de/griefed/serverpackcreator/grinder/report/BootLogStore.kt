@@ -138,7 +138,7 @@ class BootLogStore(
     fun adoptLegacy(legacyDirectory: File): Int {
         val legacy = legacyDirectory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(SUFFIX) }
         if (legacy.isEmpty()) {
-            runCatching { legacyDirectory.takeIf { it.isDirectory && it.listFiles().orEmpty().isEmpty() }?.delete() }
+            val _ = runCatching { legacyDirectory.takeIf { it.isDirectory && it.listFiles().orEmpty().isEmpty() }?.delete() }
             return 0
         }
         directory.mkdirs()
@@ -149,7 +149,7 @@ class BootLogStore(
             val adopted = fileName(file.name.removeSuffix(SUFFIX), LEGACY_ATTEMPT, BootArtifacts.CONSOLE_NAME)
             runCatching { file.renameTo(File(directory, adopted)) }.getOrDefault(false)
         }
-        runCatching { legacyDirectory.takeIf { it.listFiles().orEmpty().isEmpty() }?.delete() }
+        val _ = runCatching { legacyDirectory.takeIf { it.listFiles().orEmpty().isEmpty() }?.delete() }
         log.info("Adopted $moved log(s) from the superseded ${legacyDirectory.absolutePath}.")
         return moved
     }

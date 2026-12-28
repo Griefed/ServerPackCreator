@@ -919,9 +919,27 @@ de.griefed.serverpackcreator.serverpack.cleanup.enabled=true
 de.griefed.serverpackcreator.serverpack.overwrite.enabled=true
 de.griefed.serverpackcreator.serverpack.zip.exclude=minecraft_server.MINECRAFT_VERSION.jar,server.jar,libraries/net/minecraft/server/MINECRAFT_VERSION/server-MINECRAFT_VERSION.jar
 de.griefed.serverpackcreator.serverpack.zip.exclude.enabled=true
+de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled=true
+de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit=10
+de.griefed.serverpackcreator.spring.generation-queue.capacity=50
+de.griefed.serverpackcreator.spring.quarantine.budget-mb=0
+de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb=5120
+de.griefed.serverpackcreator.spring.reset.enabled=false
 de.griefed.serverpackcreator.spring.schedules.database.cleanup=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.files.cleanup=0 30 0 * * *
+de.griefed.serverpackcreator.spring.schedules.reset=0 0 0 * * *
 de.griefed.serverpackcreator.spring.schedules.versions.refresh=0 0 0 * * *
+de.griefed.serverpackcreator.spring.security.ban-uploader-ip=true
+de.griefed.serverpackcreator.spring.security.clamav.enabled=false
+de.griefed.serverpackcreator.spring.security.clamav.fail-open=false
+de.griefed.serverpackcreator.spring.security.clamav.host=localhost
+de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans=10
+de.griefed.serverpackcreator.spring.security.clamav.port=3310
+de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds=900
+de.griefed.serverpackcreator.spring.security.ip-blacklist=
+de.griefed.serverpackcreator.spring.security.ip-whitelist=
+de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=true
+de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit=5
 de.griefed.serverpackcreator.versioncheck.prerelease=false
 de.griefed.serverpackcreator.serverpack.script.template.bat=
 de.griefed.serverpackcreator.serverpack.script.template.ps1=
@@ -931,9 +949,6 @@ de.griefed.serverpackcreator.serverpack.java.template.sh=
 de.griefed.serverpackcreator.serverpack.update=false
 de.griefed.serverpackcreator.serverpack.update.protected=banned-ips.json,banned-players.json,crash-reports,eula.txt,logs,ops.json,server.properties,usercache.json,variables.txt,whitelist.json,world,world_nether,world_the_end
 # Webservice-specific props
-server.error.include-message=ALWAYS
-server.error.include-stacktrace=ALWAYS
-server.error.whitelabel.enabled=false
 server.port=8080
 server.tomcat.accesslog.directory=logs
 server.tomcat.accesslog.enabled=true
@@ -943,20 +958,10 @@ server.tomcat.accesslog.prefix=tomcat_access
 server.tomcat.accesslog.suffix=.log
 server.tomcat.basedir=
 spring.application.name=ServerPackCreator
-spring.datasource.tomcat.max-active=50
-spring.datasource.tomcat.max-idle=15
-spring.datasource.tomcat.min-idle=8
 spring.mongodb.uri=mongodb\://<USER>:<PASSWORD>@localhost\:27017/serverpackcreatordb
-spring.jdbc.template.query-timeout=3600
-spring.jpa.generate-ddl=true
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.open-in-view=false
-spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
-spring.jpa.properties.hibernate.jdbc.use_streams_for_binary=true
 spring.output.ansi.enabled=ALWAYS
 spring.servlet.multipart.max-file-size=5000MB
 spring.servlet.multipart.max-request-size=5000MB
-spring.transaction.default-timeout=3600
 ```
 
 | Property                                                             | Description                                                                                                                                                                            |
@@ -970,7 +975,7 @@ spring.transaction.default-timeout=3600
 | de.griefed.serverpackcreator.configuration.hastebinserver            | Address of a HasteBin server to use for config and logs uploading.                                                                                                                     |
 | de.griefed.serverpackcreator.configuration.modswhitelist             | Whitelisted mods which will always get included, no matter if they are present in the clienstide-list or detected by ServerPackCreator automatically.                                  |
 | de.griefed.serverpackcreator.home                                    | The home-directory of ServerPackCreator. Only change this manually if you know what you are doing.                                                                                     |
-| de.griefed.serverpackcreator.java                                    | Path to the Java installation used by ServerPackCreator. Currently has no effect on anything.                                                                                          |
+| de.griefed.serverpackcreator.java                                    | Deprecated, read by nothing, removed in 11.0.0. Java is picked per Minecraft version.                                                                                                  |
 | de.griefed.serverpackcreator.language                                | The language in which ServerPackCreator should run.                                                                                                                                    |
 | de.griefed.serverpackcreator.minecraft.snapshots                     | `true` or `false`. Whether Minecraft snapshot versions should be available to the user in the GUI.                                                                                     |
 | de.griefed.serverpackcreator.script.java.autoupdate                  | `true` or `false`. Whether the `java`-placeholder in the script settings of a server pack config should be updated with local Java paths (if they are configured accordingly).         |
@@ -980,9 +985,27 @@ spring.transaction.default-timeout=3600
 | de.griefed.serverpackcreator.serverpack.overwrite.enabled            | `true` or `false`. Whether an already existing server pack should be emptied before generating. Ignored when `serverpack.update` is enabled and the destination holds a previous server pack. |
 | de.griefed.serverpackcreator.serverpack.zip.exclude                  | Files to exclude from the server pack ZIP-archive. You may use `MINECRAFT_VERSION` as a placeholder for the Minecraft version of your modpack/server pack if a files name contains it. | 
 | de.griefed.serverpackcreator.serverpack.zip.exclude.enabled          | `true` or `false`. Whether exclusion of files from a server packs ZIP-archive is enabled.                                                                                              | 
+| de.griefed.serverpackcreator.spring.reset.enabled                    | Web-only. `true` or `false`, default `false`. Whether the webservice deletes every modpack, server pack and record it holds on `spring.schedules.reset`. See [Resetting the Webservice](#resetting-the-webservice). |
 | de.griefed.serverpackcreator.spring.schedules.database.cleanup       | Web-only. Cron-schedule at which checks are run and server packs cleaned up.                                                                                                           |
 | de.griefed.serverpackcreator.spring.schedules.files.cleanup          | Web-only. Cron-schedule at which checks are run and files from server pack generations are cleaned up.                                                                                 |
+| de.griefed.serverpackcreator.spring.schedules.reset                  | Web-only. Cron-schedule of the reset, default `0 0 0 * * *`. Read only while `spring.reset.enabled` is `true`; `-` means it never runs.                                                |
 | de.griefed.serverpackcreator.spring.schedules.versions.refresh       | Web-only. Cron-schedule at which the available Minecraft, Forge and Fabric versions are refreshed.                                                                                     |
+| de.griefed.serverpackcreator.spring.security.ban-uploader-ip         | Web-only. `true` or `false`, default `true`. Whether an address that uploaded a threat is refused every API request for 24 hours. See [Bans](#bans). |
+| de.griefed.serverpackcreator.spring.security.clamav.enabled          | Web-only. `true` or `false`, default `false`. Whether ClamAV scans every upload before it is stored. See [Scanning Uploads](#scanning-uploads). |
+| de.griefed.serverpackcreator.spring.security.clamav.fail-open        | Web-only. `true` or `false`, default `false`. Whether an upload is stored unscanned while clamd cannot be reached, instead of being refused. |
+| de.griefed.serverpackcreator.spring.security.clamav.host             | Web-only. The host clamd listens on, default `localhost`.                                                                              |
+| de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans | Web-only. How many uploads are scanned at once, `1` to `64`, default `10`. Must not exceed clamd's `MaxThreads`.                 |
+| de.griefed.serverpackcreator.spring.security.clamav.port             | Web-only. The TCP port clamd listens on, default `3310`.                                                                               |
+| de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds  | Web-only. How many seconds one scan may take in total, the transfer included, default `900`.                                         |
+| de.griefed.serverpackcreator.spring.security.ip-blacklist            | Web-only. Comma-separated addresses and CIDR ranges that are refused every API request, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
+| de.griefed.serverpackcreator.spring.security.ip-whitelist            | Web-only. Comma-separated addresses and CIDR ranges that are never banned, empty by default. See [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses). |
+| de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled    | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many modpacks one address may upload in any hour. Only `false` switches it off. See [Limiting Uploads](#limiting-uploads). |
+| de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit | Web-only. How many uploads one address may make in any hour, default `5`. A value that is not a whole number of at least 1 falls back to `5`. |
+| de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled | Web-only. `true` or `false`, default `true`. Whether the webservice limits how many server pack generations one address may request in any hour. Only `false` switches it off. See [Limiting Generations](#limiting-generations). |
+| de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit | Web-only. How many generations one address may request in any hour, default `10`. A value that is not a whole number of at least 1 falls back to `10`. |
+| de.griefed.serverpackcreator.spring.generation-queue.capacity        | Web-only. How many server pack generations may be queued or running at once, default `50`. A value that is not a whole number of at least 1 falls back to `50`. |
+| de.griefed.serverpackcreator.spring.quarantine.budget-mb | Web-only. How many MiB the uploads waiting for their virus scan may hold together, default `0`, which sets no budget. An upload that would pass it is refused with `503`. A value that is not a whole number of at least 0 falls back to `0` and logs a warning. |
+| de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb | Web-only. How many MiB must stay free on the quarantine's disk once an upload has landed, default `5120`. An upload that would leave less is refused with `503`. A value that is not a whole number of at least 0 falls back to `5120` and logs a warning. |
 | de.griefed.serverpackcreator.versioncheck.prerelease                 | `true` or `false`. Whether to check for available pre-releases, too, when checking for updates.                                                                                        |
 | de.griefed.serverpackcreator.serverpack.script.template.bat          | Path to the default Batch-template used for start-script generation.                                                                                                                   |
 | de.griefed.serverpackcreator.serverpack.script.template.ps1          | Path to the default PowerShell-template used for start-script generation.                                                                                                              |
@@ -1012,6 +1035,13 @@ comment.
 | spring.servlet.multipart.max-file-size    | Maximum filesize for uploads.                                             |
 | spring.servlet.multipart.max-request-size | Maximum request size for file uploads.                                    |
 | spring.config.import                      | Additional properties-file to import properties from.                     |
+
+The webservice's own `application.properties` decides what a failed request is answered with.
+`spring.web.error.include-message=always` gives a failed API request a `ProblemDetail` whose `detail` is the error's
+message, and `spring.web.error.whitelabel.enabled=false` keeps Spring Boot's own error page away, since a failed page
+request goes to ServerPackCreator's error page instead. A stack trace is never included. These replace
+`server.error.include-message` and `server.error.whitelabel.enabled`, which Spring Boot 4 no longer reads, so an
+`overrides.properties` that still sets the old names changes nothing.
 
 ## i18n in ServerPackCreator
 
@@ -1076,6 +1106,451 @@ That being said: You can delete a server pack by removing the corresponding file
 4. Note down the `fileid` of the desired server pack
 5. Delete the server pack from the `server-packs`-directory which has the previously noted ID as its name.
 6. Wait till the `de.griefed.serverpackcreator.spring.schedules.database.cleanup`-schedule runs. The server pack will be deleted from the database.
+
+## How Long Data Is Kept
+
+The webservice keeps what it stores until someone deletes it: uploaded modpacks and the server packs generated from
+them, their run configurations, the history of the generation queue, and the record of every download. It runs no
+age-based cleanup of any of them and promises no retention period. Keeping them bounded is up to you as the operator.
+
+Only three things remove any of it:
+- the nightly database cleanup, which deletes a modpack whose archive is gone, or whose build failed while it holds no
+  server pack, and a server pack whose archive is gone. A modpack with server packs survives a failed regeneration, which
+  anyone may request. The server packs of a modpack it deletes stay, listed and downloadable, because someone may still
+  be using one;
+- the nightly file cleanup, which deletes files no record names;
+- the optional reset (below), which wipes everything.
+
+Every list route reads its page through an index, so a page stays cheap to read as these records grow. ServerPackCreator
+creates its indexes once it has started, so the first start after an upgrade that adds one builds it over the records
+already there. MongoDB keeps serving meanwhile, and locks the collection only briefly, at the start and the end of the
+build; see MongoDB's [Index Builds on Populated Collections](https://www.mongodb.com/docs/manual/core/index-creation/).
+
+## Resetting the Webservice
+
+A webservice open to everyone collects modpacks and server packs. With
+`de.griefed.serverpackcreator.spring.reset.enabled=true`, ServerPackCreator deletes everything its webservice has
+produced on the schedule in `de.griefed.serverpackcreator.spring.schedules.reset`: by default every day at midnight,
+`0 0 0 * * *` (the six fields are second, minute, hour, day of month, month and day of week). The reset is **off** by
+default. While it is on, the web UI shows a countdown to the next reset, and in the last ten minutes it warns that
+anything uploaded now will be lost.
+
+A reset deletes:
+- every uploaded modpack and every generated server pack, from the database, from GridFS and from the `modpacks` and
+  `server-packs` directories;
+- every run configuration, download record, error entry and queue event.
+
+The statistics are counted from those records, so they start again from zero.
+
+A reset keeps the Minecraft and modloader manifests, the version caches and ServerPackCreator's own settings.
+
+While a reset runs:
+- uploads and generation requests are answered with `503 Service Unavailable` and a `Retry-After` header. **An upload
+  still being received when the reset starts is lost**, and the uploader has to send it again afterwards;
+- queued generations are dropped. A generation still running after five minutes is cancelled: it finishes in the
+  background and its result is discarded;
+- the database and file cleanups skip their turn.
+
+Uploads and cleanups already running when the reset starts get a minute to finish. After that the reset goes ahead
+without them, because what they would keep is about to be deleted, and its summary in the log is a warning saying so:
+anything they store after the wipe stays until the next reset.
+
+The `modpacks` and `server-packs` directories are emptied only when each is a real directory inside
+ServerPackCreator's home directory. A server-packs directory configured somewhere else, a symbolic link, or a directory
+that is or contains your user's home directory is left untouched, and the reset logs an error naming it. If the reset
+cannot reach the database, it deletes no file and logs an error; the next reset completes the job. Any other step that
+fails, deleting a file or pausing the generation queue, is logged as an error and the reset carries on with the rest;
+its summary then reads `Reset INCOMPLETE`, and the next reset completes the job too.
+
+The schedule follows the server's time zone. On the day the clocks go forward, the skipped hour does not happen, so a
+reset scheduled inside it does not run that day; the countdown shows the run that will actually happen.
+
+While the reset is enabled, an invalid schedule stops ServerPackCreator at startup with a message naming the property.
+A schedule of `-` means the reset never runs.
+
+In the Docker image, the variables `SPC_RESET_ENABLED` and `SPC_SCHEDULE_RESET` set the two properties.
+
+## Limiting Uploads
+
+A webservice open to everyone can be flooded with uploads, so ServerPackCreator limits how many modpacks one address
+may upload: by default **five in any hour**. The limit is **on** by default, also on an installation upgraded from a
+version without it; set `de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled=false` to switch it off.
+
+Each upload counts from the moment it is accepted until it is an hour old, so five uploads at 11:55 allow the next one
+at 12:55, not at 12:00. An upload counts even when it then fails, for example because it is not a valid modpack or is
+already stored.
+
+| Property                                                                 | Default | Meaning                                                                                                                              |
+|--------------------------------------------------------------------------|---------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled`      | `true`  | `false` switches the limit off. Any other value keeps it on and logs a warning.                                                      |
+| `de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit` | `5`     | How many uploads one address may make in any hour. A value that is not a whole number of at least 1 falls back to `5` and logs a warning. |
+
+Changes take effect on the next start. In the Docker image, the variables `SPC_UPLOAD_IP_RESTRICTION_ENABLED` and
+`SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT` set the two properties.
+
+An upload over the limit is refused before it is read, with `429 Too Many Requests`, a `Retry-After` header and a JSON
+body whose `rejection` is `HOURLY_LIMIT` and whose `retryAfterSeconds` says when the next upload is accepted. The web UI
+asks `GET /api/v2/modpacks/upload/allowance` for the remaining allowance before it offers an upload and shows how many
+uploads are left; while none are, it disables the upload and says when the next one is possible. If ServerPackCreator
+cannot reach its database, it refuses uploads with `503 Service Unavailable` rather than accepting them unchecked.
+
+### Addresses, and running behind a reverse proxy
+
+The limit counts the address the connection comes from, as the servlet container reports it. An IPv6 address counts as
+its /64, the block one subscriber is usually given, so changing the second half of the address does not get around the
+limit. An IPv4 address written as IPv6, such as `::ffff:203.0.113.7`, counts as the IPv4 address. A machine that reaches
+ServerPackCreator over both IPv4 and IPv6 is counted once per protocol.
+
+**Behind a reverse proxy, every connection comes from the proxy, so all users share one limit** unless the servlet
+container is told to read the client's address from the proxy's headers. ServerPackCreator never reads
+`X-Forwarded-For` itself, because anyone can send that header. Turn on the container's forwarded-header handling, which
+reads it only from proxies it trusts:
+
+```properties
+server.request.header.forwarded.strategy=web-server
+```
+
+Tomcat then trusts proxies on loopback and private addresses: `server.tomcat.remoteip.internal-proxies`, by default
+`10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`, `169.254.0.0/16`, `100.64.0.0/10`, `127.0.0.0/8`, `::1/128`,
+`fc00::/7` and `fe80::/10`. A proxy on any other address has to be added there. On a cloud platform Spring Boot
+detects, such as Kubernetes, the handling is already on.
+
+The webservice does not start with `server.request.header.forwarded.strategy=framework`, nor with the older
+`server.forward-headers-strategy=framework`, and its log says why. That strategy reads the client's address from the
+first `Forwarded` or `X-Forwarded-For` value without asking whether a proxy set it, so every client could choose the
+address its uploads count against, escape a ban or the blacklist, or claim a whitelisted address, even behind a proxy
+that replaces `X-Forwarded-For`.
+
+**The proxy has to replace the `X-Forwarded-For` header a client sends, not pass it on.** Tomcat believes what a trusted
+proxy puts there, so a header passed through lets any user choose the address their uploads count against, or get
+another address banned. nginx passes the client's header on unchanged unless told otherwise. Where users connect to
+nginx directly, add this beside the `proxy_pass` that serves ServerPackCreator:
+
+```nginx
+proxy_set_header X-Forwarded-For $remote_addr;
+```
+
+A `location` that sets any `proxy_set_header` of its own inherits none from the enclosing block, so keep the line with
+the others. If nginx itself sits behind another proxy, use `$proxy_add_x_forwarded_for` instead, which adds the address
+nginx sees to what that proxy sent, and make sure Tomcat trusts that proxy's address too.
+
+To check the setup, upload once, then ask `GET /api/v2/modpacks/upload/allowance` three times: from the same machine,
+from the same machine with a made-up `X-Forwarded-For` header, and from a machine on another network. Only the last
+should show the full allowance.
+
+Put the proxy's own address on the whitelist as well, so that a setup in which every upload arrives from the proxy cannot
+get everyone banned at once; see [Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses).
+
+While the handling is off, the first upload that arrives from a loopback or private address logs a warning that all
+users may share one limit. The Docker compose files in this repository run without a proxy. Docker usually passes each
+client's own address through to the container, but its userland proxy and Docker Desktop connect from an internal
+address instead; that warning says when this happens.
+
+The list routes' `Link` headers are query-only references, such as `<?after=…&size=100>; rel="next"`, which a client
+resolves against the URL it asked, so they hold behind a proxy that strips a path prefix. A proxy must pass the `Link`
+header on: the web app follows it to read each list, and stops with an error, rather than show part of a list, when an
+answer holds fewer rows than its `X-Total-Count` and has no `Link` header.
+
+### Privacy
+
+To enforce the limit, ServerPackCreator stores one record per accepted upload in the `uploadAdmission` collection: the
+address it counted against (the full IPv4 address, or the IPv6 /64) and when the upload was accepted. Nothing else about
+the upload is in it. A record is deleted an hour after the upload; MongoDB removes expired records about once a minute.
+The records survive a restart and a reset, so neither hands out a fresh hour. While the limit is switched off, nothing
+is recorded.
+
+To lift someone's limit early, delete their records from the `uploadAdmission` collection, matching on `clientKey`.
+
+## Limiting Generations
+
+Anyone who can reach the webservice can ask it to generate a server pack from a stored modpack, and every generation
+is a build on its one worker, so ServerPackCreator bounds them:
+
+- **Ten requests per address in any hour.** A request counts from the moment it is accepted until it is an hour old,
+  like an upload, and counts even when it is then refused, for example because that server pack already exists.
+  Uploads and generation requests are counted apart, and neither uses the other's allowance.
+- **Fifty builds queued or running.** A request that finds that many is refused before it counts against the address.
+  A build an upload queues is never refused for this, but it takes a place.
+- **A build is queued once.** A request for a modpack with a run configuration that is already queued or being
+  generated is refused with `409 Conflict`, naming both ids. Once that build has ended, the same request is accepted
+  again; if the build left a server pack, the request is answered with that pack instead.
+
+| Property                                                                     | Default | Meaning                                                                                                                                  |
+|------------------------------------------------------------------------------|---------|------------------------------------------------------------------------------------------------------------------------------------------|
+| `de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled`      | `true`  | `false` switches the per-address limit off. Any other value keeps it on and logs a warning. The queue's capacity holds either way.        |
+| `de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit` | `10`    | How many generations one address may request in any hour. A value that is not a whole number of at least 1 falls back to `10` and logs a warning. |
+| `de.griefed.serverpackcreator.spring.generation-queue.capacity`              | `50`    | How many builds may be queued or running at once. A value that is not a whole number of at least 1 falls back to `50` and logs a warning. |
+
+Changes take effect on the next start. In the Docker image, the variables `SPC_GENERATION_IP_RESTRICTION_ENABLED`,
+`SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT` and `SPC_GENERATION_QUEUE_CAPACITY` set the three properties.
+
+A request over the limit is refused before it is read, with `429 Too Many Requests`, a `Retry-After` header and a JSON
+body whose `rejection` is `HOURLY_LIMIT` and whose `retryAfterSeconds` says when the next request is accepted. A request
+that finds the queue full is refused with `503 Service Unavailable`, `Retry-After: 60` and `rejection` `QUEUE_FULL`. If
+ServerPackCreator cannot reach its database, it refuses generation requests with `503` rather than accepting them
+unchecked.
+
+The address is the one uploads are counted by, so [Addresses, and running behind a reverse proxy](#addresses-and-running-behind-a-reverse-proxy)
+applies unchanged: behind a reverse proxy, turn on the container's forwarded-header handling, or all users share one
+limit. A banned or blacklisted address is refused before its request counts, as everywhere in the API: see
+[Bans](#bans).
+
+The limit keeps one record per accepted request in the `generationAdmission` collection, with the same content and
+lifetime as an upload's record in `uploadAdmission`, and it too survives a restart and a reset. To lift someone's limit
+early, delete their records there, matching on `clientKey`.
+
+## Limiting Reads
+
+ServerPackCreator limits uploads and generations itself, but not reads: the lists, the downloads and the statistics
+answer every request at any rate. Each list request answers at most 100 rows through an index, so one request stays
+cheap, but a client asking many times a second is still served. To bound that, limit `GET` requests in your reverse
+proxy. With nginx, one bucket per client address, and writes left to ServerPackCreator's own limits:
+
+```nginx
+# In the http block. Only GET and HEAD get a key; nginx does not count a request whose key is empty.
+map $request_method $spc_read_key {
+    GET     $binary_remote_addr;
+    HEAD    $binary_remote_addr;
+    default "";
+}
+# 10 MB holds 80,000 to 160,000 addresses, depending on the platform.
+limit_req_zone $spc_read_key zone=spc_reads:10m rate=10r/s;
+
+server {
+    location / {
+        proxy_pass http://localhost:8080;
+        proxy_set_header X-Forwarded-For $remote_addr;
+
+        # A page load fetches a few dozen files at once, and a download manager asks for several ranges.
+        limit_req zone=spc_reads burst=40 nodelay;
+        limit_req_status 429;
+    }
+}
+```
+
+The rate and the burst are examples: choose them from your own traffic. See nginx's
+[`limit_req`](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) documentation.
+
+## Scanning Uploads
+
+ServerPackCreator can have [ClamAV](https://www.clamav.net) scan every uploaded modpack before it stores anything of
+it. The scan is **off** by default; set `de.griefed.serverpackcreator.spring.security.clamav.enabled=true` and point it
+at a clamd that listens on TCP.
+
+| Property                                                                     | Default     | Meaning                                                                                                     |
+|------------------------------------------------------------------------------|-------------|-------------------------------------------------------------------------------------------------------------|
+| `de.griefed.serverpackcreator.spring.security.clamav.enabled`                | `false`     | `true` scans every upload.                                                                                  |
+| `de.griefed.serverpackcreator.spring.security.clamav.host`                   | `localhost` | The host clamd listens on.                                                                                  |
+| `de.griefed.serverpackcreator.spring.security.clamav.port`                   | `3310`      | The TCP port clamd listens on.                                                                              |
+| `de.griefed.serverpackcreator.spring.security.clamav.timeout-seconds`        | `900`       | How long one scan may take in total, the transfer included. Keep it above clamd's `MaxScanTime`.           |
+| `de.griefed.serverpackcreator.spring.security.clamav.fail-open`              | `false`     | `true` stores uploads unscanned while clamd cannot be reached, instead of refusing them.                   |
+| `de.griefed.serverpackcreator.spring.security.clamav.max-concurrent-scans`   | `10`        | How many uploads are scanned at once, `1` to `64`. Must not exceed clamd's `MaxThreads`.                    |
+| `de.griefed.serverpackcreator.spring.quarantine.budget-mb` | `0` | How many MiB the uploads waiting for their scan may hold together; `0` sets no budget. |
+| `de.griefed.serverpackcreator.spring.quarantine.free-space-floor-mb` | `5120` | How many MiB must stay free on the quarantine's disk once an upload has landed. |
+| `de.griefed.serverpackcreator.spring.security.ban-uploader-ip`               | `true`      | `true` bars an address that uploaded a threat from uploading for 24 hours.                                  |
+
+A switch that is neither `true` nor `false`, and a number outside its range, keep their default and log a warning.
+Changes take effect on the next start. In the Docker image, the variables `SPC_SECURITY_CLAMAV_ENABLED`,
+`SPC_SECURITY_CLAMAV_HOST`, `SPC_SECURITY_CLAMAV_PORT`, `SPC_SECURITY_CLAMAV_TIMEOUT_SECONDS`,
+`SPC_SECURITY_CLAMAV_FAIL_OPEN`, `SPC_SECURITY_CLAMAV_MAX_CONCURRENT_SCANS`, `SPC_QUARANTINE_BUDGET_MB`,
+`SPC_QUARANTINE_FREE_SPACE_FLOOR_MB` and `SPC_SECURITY_BAN_UPLOADER_IP` set them.
+
+An upload is answered at once with `202`, its `uploadId` and a `Location` to follow its status at,
+`GET /api/v2/modpacks/upload/{uploadId}`. The scan runs afterwards, as described under
+[Scans take minutes](#scans-take-minutes), and the upload ends in one of five ways, which its status reports as its
+`state` and its `answer`:
+
+| Outcome                                                                      | State and answer                                      | Ban                       |
+|------------------------------------------------------------------------------|-------------------------------------------------------|---------------------------|
+| Clean                                                                        | `STORED`, stored and queued as before                 | No                        |
+| A signature matched                                                          | `REFUSED`, discarded, `rejection` `THREAT`            | Yes, unless switched off  |
+| Not scannable in full: too large, too deep, encrypted, any `Heuristics.*` name | `REFUSED`, `rejection` `NOT_SCANNABLE`                | No                        |
+| clamd gave no answer: refused, timed out, anything else                      | `REFUSED`, `rejection` `SCANNER_UNAVAILABLE`          | No                        |
+| clamd's verdict was cut off, or came whole in no shape clamd answers in      | `REFUSED`, `rejection` `SCANNER_UNAVAILABLE`          | No                        |
+
+A threat's answer carries `bannedUntil` only when the address was banned, and never names the signature, which is logged
+with the address at WARN instead. An upload that clamd could not be asked about is never reported as malicious. With
+`fail-open` it is stored unscanned and a warning is logged, except when clamd had begun its verdict on the upload and
+the verdict was cut off, or arrived in no shape clamd answers in, a trailing newline or a doubled space say: that
+verdict may have named a threat, so the upload is refused even with `fail-open`. The scan runs after the cheap checks of
+the upload's form and before a run configuration or the archive is stored, so a refused upload leaves nothing behind.
+
+### Bans
+
+While an address is banned, every request it makes to the API is refused before it is read, with `403`, `rejection`
+`BANNED`, a `Retry-After` header and `bannedUntil`. That holds for uploads, generation requests, votes, downloads and
+every read alike, and none of them uses an hourly allowance. Three things stay open:
+- the upload allowance, `GET /api/v2/modpacks/upload/allowance`, which says until when the ban holds;
+- an upload's progress, `GET /api/v2/modpacks/upload/{id}`, so the threat that caused the ban can still be read;
+- CORS preflights, so a page on another origin can read the refusal that follows.
+
+The web app itself still loads. Its upload form says until when uploads are paused, and its other pages report the
+refusals. With bans on and the database out of reach, a request to the API is refused with `503` and `Retry-After: 60`
+rather than let through unchecked. While bans are on, the check costs each request to the API from an address not on the
+whitelist one lookup of its address in MongoDB, by an index; the three things left open above skip it, an upload's
+progress among them. A ban lasts 24 hours from the threat; a second threat starts a new 24 hours. Bans are stored one
+per address in the `uploadBan` collection and survive a restart and a reset. There is no admin page: **to lift a ban,
+delete its document from the `uploadBan` collection**, matching on `clientKey`, which is the address as described under
+[Limiting Uploads](#limiting-uploads). With `ban-uploader-ip=false`, no ban is created and none is enforced. An address
+on the whitelist is never banned, and one on the blacklist is refused every request to the API for good: see
+[Whitelisting and Blacklisting Addresses](#whitelisting-and-blacklisting-addresses).
+
+To keep a ban, ServerPackCreator stores the address (the full IPv4 address, or the IPv6 /64) and when the ban ends, for
+those 24 hours; MongoDB removes the document then.
+
+### Running clamd
+
+The Docker compose files in this repository carry an optional `clamav` service, started with the `clamav` profile:
+
+```shell
+docker compose --profile clamav up -d
+```
+
+Set `SPC_SECURITY_CLAMAV_ENABLED: true` for the `serverpackcreator` service; `SPC_SECURITY_CLAMAV_HOST` already names
+the `clamav` service. The image is `clamav/clamav-debian`, pinned by digest, because the Alpine-based `clamav/clamav`
+publishes no ARM64 image. clamd needs about 1 GB of memory with the full signature set, and on its first start a
+little while to download the signatures into the `clamav-db` volume, which keeps them across restarts. Its health check
+waits up to 15 minutes for that. Until clamd answers, uploads are refused as unavailable.
+
+The service's `clamd.conf` is written into the compose file, beside the database's init script. Its limits decide what
+an upload meets:
+
+- **ClamAV cannot scan a file larger than 2 GB.** `StreamMaxLength` and `MaxFileSize` are `2000M`, so a larger upload,
+  which the webservice otherwise accepts up to 5000 MB, is refused as not scannable.
+- **A modpack is a great many files to ClamAV**, because it unpacks every jar and counts every class. One modpack of
+  238 jars came to more than 100,000 files, so `MaxFiles` is raised to a million and `MaxScanSize` to `4000M`.
+- **`MaxScanTime` is ten minutes**, and a scan that runs out of it is refused as not scannable.
+- **`AlertExceedsMax` and `AlertEncrypted` are on**, so an upload that cannot be scanned in full, or is encrypted, is
+  reported and refused rather than half-scanned.
+- **`MaxThreads` is 10**; `max-concurrent-scans` must not exceed it. After the first scan clamd answers, ServerPackCreator
+  asks clamd's `STATS` for its `MaxThreads` once and logs a warning when `max-concurrent-scans` is higher.
+
+When you run your own clamd instead, it has to listen on TCP, and the same limits apply: clamd's defaults
+(`StreamMaxLength` and `MaxFileSize` of 100M, `MaxFiles` of 10,000, `MaxScanTime` of two minutes) refuse most
+modpacks.
+
+### Scans take minutes
+
+Scanning a modpack is slow: one of 214 MiB, 238 jars, took about five and a half minutes on one processor core. Larger
+modpacks take proportionally longer and may run out of `MaxScanTime`. So the upload's request does not wait for its scan.
+ServerPackCreator answers as soon as the upload has arrived and is in its `quarantine` directory, inside its home
+directory, then scans it in the background and stores or refuses it. The web UI shows the upload as being checked and
+says when it was stored, or why it was refused.
+
+As many uploads are scanned at once as `max-concurrent-scans` allows, at most 64, and four times as many may wait their
+turn in the quarantine; a value outside `1` to `64` is reported in the log, and the default of 10 applies instead.
+An upload arriving beyond that is refused at once with `503`, `rejection` `SCANNER_UNAVAILABLE` and a
+`Retry-After` header. One that would push the uploads waiting in the quarantine over `quarantine.budget-mb` (`0`, the
+default, sets no budget) or leave less than `quarantine.free-space-floor-mb` free on its disk (5 GiB by default) is
+refused the same way with `rejection` `QUARANTINE_FULL`, whether scanning is on or off: every upload waits in
+`<home>/quarantine`, so the floor protects the disk ServerPackCreator's home is on.
+What an upload came to stays available for an hour after it ended. A restart loses it, along
+with any scan still running, and empties the quarantine, so such an upload has to be sent again.
+
+**The default of 10 scans at once has not been measured on a production host, and it can be too many for yours.** A
+scan keeps one processor core busy, and `MaxScanTime` counts wall-clock time, so scans beyond the cores clamd may use
+slow each other down. On one core, with the full signature database, a scan read about 0.6 MiB per second, and two
+scans at once each took twice as long as one alone: two 205 MiB packs scanned together both passed the ten minutes and
+were refused as not scannable, although clean, and a 464 MiB pack passed them even alone. On a host with few cores, set
+`max-concurrent-scans` to about the number of cores the clamav container may use. At that rate a pack above roughly
+360 MiB (`600 s × 0.6 MiB/s`) is refused even with a core to itself, and one above roughly 180 MiB when two scans share
+a core. `claude-docs/SCAN-CAPACITY.md`, in
+ServerPackCreator's repository, describes how to measure a host and choose the value from it.
+
+**Behind a reverse proxy, the proxy has to accept large uploads, and wait while ServerPackCreator takes one in.** nginx
+refuses a request body over 1 MB by default. It also waits 60 seconds by default for ServerPackCreator's answer, which
+comes once the upload is in the quarantine. For an upload of several gigabytes on a slow disk that can take longer, so
+give it room in the `location` that proxies ServerPackCreator:
+
+```nginx
+location / {
+    proxy_pass http://localhost:8080;
+    proxy_set_header X-Forwarded-For $remote_addr;
+
+    # Room for ServerPackCreator to put a large upload into its quarantine before it answers.
+    # The virus scan runs afterwards, in the background, so it needs no room here.
+    proxy_read_timeout 300s;
+
+    # nginx refuses a request body over 1 MB by default. This matches spring.servlet.multipart.max-request-size.
+    client_max_body_size 5000m;
+}
+```
+
+The `proxy_set_header` line is the one the upload limit needs, explained under Limiting Uploads.
+
+## Whitelisting and Blacklisting Addresses
+
+Two lists decide about addresses up front. Both are empty by default.
+
+| Property                                                    | Default | Meaning                                              |
+|-------------------------------------------------------------|---------|------------------------------------------------------|
+| `de.griefed.serverpackcreator.spring.security.ip-whitelist` | empty   | Addresses and ranges that are never banned.          |
+| `de.griefed.serverpackcreator.spring.security.ip-blacklist` | empty   | Addresses and ranges refused every API request.      |
+
+Each is a comma-separated list of IPv4 and IPv6 addresses and CIDR ranges:
+
+```properties
+de.griefed.serverpackcreator.spring.security.ip-whitelist=172.9.0.1,192.168.178.1,10.8.0.0/16
+de.griefed.serverpackcreator.spring.security.ip-blacklist=80.234.0.0/16,2.95.255.126,2001:db8::/32
+```
+
+Changes take effect on the next start, which logs what both lists hold. In the Docker image, the variables
+`SPC_SECURITY_IP_WHITELIST` and `SPC_SECURITY_IP_BLACKLIST` set them.
+
+An address on the **whitelist** is never banned. A threat it uploads is still discarded, but its address is not paused,
+and a ban stored for it earlier no longer holds it. Its uploads are still scanned and still count against the hourly
+limit. **Behind a reverse proxy, put the proxy's own address on it**: whenever forwarded-header handling is off or
+misconfigured, every request arrives from the proxy, and a single threat would otherwise shut everyone out of the API
+for 24 hours.
+
+An address on the **blacklist** is refused every request to the API, writes and reads alike, before it is read. The
+answer is `403`, a `rejection` of `BLACKLISTED` and no `Retry-After`, since no wait changes that, and the request uses
+none of the hourly allowances. The routes that stay open during a ban stay open for it too, and the web app itself still
+loads and tells the address it may not upload. The blacklist holds whether or not the upload limit, the virus scan and
+bans are switched on. To keep an address away from the web app as well, block it at your reverse proxy or firewall.
+
+How an entry is read:
+
+- An IPv4 address is written in full, such as `10.8.0.1`, and a range adds its prefix length, such as `10.8.0.0/16`. A
+  shortened address such as `10.8` is not read, because Java would take it for `10.0.0.8`.
+- An IPv6 entry is matched against the whole address: `2001:db8::1` is that one address, not the /64 its uploads count
+  under for the limit. Write `2001:db8::/64` for the block.
+- An IPv4 address written as IPv6, such as `::ffff:203.0.113.7`, is the IPv4 address.
+- Host names are not resolved, so they are not entries.
+- An entry that is neither an address nor a range is left out, and the start logs it with its property, without
+  stopping: as an error on the blacklist, because the address it was meant to bar can still upload, and as a warning
+  on the whitelist.
+- A range with bits set past its prefix, such as `10.8.1.0/16`, is read without them, as `10.8.0.0/16`, with a warning.
+
+When both lists hold an address, the narrower entry decides. With `10.8.0.0/16` whitelisted and `10.8.5.0/24`
+blacklisted, `10.8.5.1` is blacklisted and `10.8.6.1` whitelisted; with `80.234.0.0/16` blacklisted and `80.234.1.2`
+whitelisted, `80.234.1.2` may upload and the rest of the range may not. An entry that is on both lists counts as
+blacklisted, with a warning.
+
+The lists match the address the servlet container resolved for the connection. Behind a reverse proxy they see your
+users' own addresses only while forwarded-header handling is on; see [Limiting Uploads](#limiting-uploads).
+
+## Writes From Other Websites
+
+A page on another website could make its visitors' browsers send your instance an upload, a generation request or a
+vote, spending their addresses' upload and generation allowances and, with the scanner on, getting those addresses
+banned from the whole API. So a `POST`
+to `/api/v2/modpacks/upload`, `/api/v2/modpacks/generate` or `/api/v2/serverpacks/vote/…` that the browser marks
+`Sec-Fetch-Site: cross-site` is refused before it is read, with `403` and `rejection` `CROSS_SITE`, and uses none of
+the address's allowance. Nothing else changes:
+
+- ServerPackCreator's own page sends `same-origin`, behind a reverse proxy too, and a page on another host of the same
+  site sends `same-site`; both write as before.
+- Reads stay open to every website.
+- A client outside a browser sends no `Sec-Fetch-Site` and writes as before, under the upload limit and the bans.
+
+The refusal needs HTTPS. A browser sends `Sec-Fetch-Site` only to a potentially trustworthy address, one served over
+HTTPS or from `localhost`, as the W3C's [Fetch Metadata Request Headers](https://www.w3.org/TR/fetch-metadata/)
+specify. Reached over plain HTTP, an instance receives no such header and refuses nothing. HTTPS that ends at a reverse
+proxy in front of ServerPackCreator counts, since the browser sees an HTTPS address.
+
+ServerPackCreator does not authenticate anyone. Who can reach an instance at all is up to its deployment: a firewall, a
+reverse proxy or a VPN in front of it.
 
 ## Keeping Data
 
@@ -1176,6 +1651,30 @@ from being rewritten at all. In either case check the archive before sharing it.
 3. Check the Advanced-section and notice the updated Java path:
 
 ![java-updated](img/Javas-Updated.png)
+
+## Log Files
+
+ServerPackCreator writes `serverpackcreator.log`, and plugins write `plugins.log`, in the `logs` directory of its home,
+whichever way it runs: GUI, command line or webservice. Each log is rolled over into `logs/archive` whenever
+ServerPackCreator starts and whenever it reaches 50 MB, into an archive named after the date and time and an index,
+such as `serverpackcreator.12-14-2026-10-30-1.log`. Each rollover deletes that log's archives older than 30 days. An
+archive keeps the time its log was last written, so a log last written more than 30 days ago is archived at the next
+start and deleted by that same rollover.
+It touches nothing else in `logs/archive`, so copy an archive elsewhere to keep it longer.
+
+This is the `log4j2.xml` ServerPackCreator ships. It writes that file into its home directory when none is there, and at
+every start of a development or pre-release build. An installation of an earlier release keeps the file it has, and the
+upgrade to 10.0.0 edits that file in place. Only the rolling of ServerPackCreator's two appenders, `ApplicationLogger`
+and `PluginsLogger`, changes, and only where it is still one a release shipped:
+- 6.0.0 to 7.2.7 rolled at 10 MB and kept five numbered archives, such as `serverpackcreator.log.1`;
+- 7.2.8 to 9.x rolled only at a start, into date-named archives it never deleted.
+
+Everything else in the file stays as it is. The first rollover afterwards deletes date-named archives older than 30
+days, those 7.2.8 to 9.x left included. Numbered archives are not deleted.
+
+An appender whose rolling was changed by hand is left as it is, and so is a file that is no well-formed XML, or one whose
+rolling the upgrade could not move. The upgrade says so, in the GUI's migration messages and in `serverpackcreator.log`. To take the shipped configuration instead,
+delete `log4j2.xml` from the home directory and start ServerPackCreator.
 
 ## Tips
 

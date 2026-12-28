@@ -151,12 +151,14 @@ working copy:
 git clone https://git.griefed.de/Griefed/ServerPackCreator.git /tmp/spc-verify
 cd /tmp/spc-verify && git checkout alpha
 CI=true npx --yes \
-  -p semantic-release@24 \
-  -p @semantic-release/changelog@7 \
-  -p @semantic-release/git@11 \
-  -p conventional-changelog-conventionalcommits@9 \
+  -p semantic-release@26 \
+  -p @semantic-release/changelog@8 \
+  -p @semantic-release/git@12 \
+  -p conventional-changelog-conventionalcommits@10 \
   semantic-release --dry-run
 ```
+
+The pins are `release-generate.yml`'s, and move with it; this stack needs Node 26.13 or newer.
 
 **Expect `Found git tag 9.0.0-alpha.5 associated with version 9.0.0-alpha.5 on branch alpha` and
 `The next release version is 9.0.0-alpha.6`**, with release notes that start at

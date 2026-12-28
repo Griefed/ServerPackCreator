@@ -97,9 +97,9 @@ plugin's build file already records as a reason.
   successfully, and reporting that as free hands a server a port it may still lose.
 - **The configured port range is clamped, never validated.** It comes from a hand-editable
   `config.toml` and the allocator is built while the tab is — see the next entry.
-- **`ApiPlugins.addTabExtensionTabs` calls `getTab` OUTSIDE its own try-block.** An exception in
-  `ServerTestTab`'s constructor escapes into GUI assembly rather than being logged as a plugin error,
-  taking every later plugin's tab with it. Everything reachable from that constructor therefore reports
+- **A throwing `ServerTestTab` constructor costs the plugin its tab.** `ApiPlugins.addTabExtensionTab`
+  guards the whole registration, so the exception is logged as a plugin error and the other plugins keep
+  their tabs, but this one is never added. Everything reachable from that constructor therefore reports
   rather than throws: an unreadable server-packs directory, a corrupt manifest, a damaged setting.
 - **`ServerSession` knows nothing about Swing.** Callbacks arrive on its reader thread and each pane
   marshals with `SwingUtilities.invokeLater` — which is also what lets all of `core` be tested headless

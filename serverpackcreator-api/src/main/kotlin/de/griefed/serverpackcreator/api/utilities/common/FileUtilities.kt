@@ -77,12 +77,10 @@ class FileUtilities {
          * [zipFile] — The path to the ZIP-archive which we want to unzip. [destinationDirectory] — The directory
          * into which the ZIP-archive will be unzipped into.
          *
+         * @throws IOException when the archive cannot be read or extracted, a rejected zip-slip entry included.
          * @author Griefed
          */
-        // Deliberately NOT @Throws(IOException::class). Kotlin propagates the exception either way; the
-        // annotation's only effect is to put `throws IOException` in the Java-facing signature, which
-        // makes every existing Java caller of this published method stop compiling. Source compatibility
-        // within a major version is the policy, and the fix does not need the annotation to work.
+        @Throws(IOException::class)
         fun unzipArchive(zipFile: String, destinationDirectory: String) {
             log.info("Extracting ZIP-file: $zipFile")
             // Deliberately not caught. A failure here leaves the destination empty or half-written, and
@@ -411,11 +409,16 @@ class FileUtilities {
  * * No guarantee is made whether the file or directory is successfully deleted
  * * No exceptions are thrown if an error occurs
  * * No information is carried outside should an exception occur, meaning you have no information about why the deletion, if it failed
+ * * An empty path deletes nothing and yields `false`
  *
  * @author Griefed
  */
 fun File.deleteQuietly(): Boolean =
-    if (this.isFile) {
+    if (path.isEmpty()) {
+        // Java 25 reads an empty path as the working directory, and a recursive delete of that empties the directory
+        // the process runs in.
+        false
+    } else if (this.isFile) {
         try {
             this.delete()
         } catch (ignored: Exception) {
@@ -641,6 +644,6 @@ fun File.testFileWrite() : Boolean {
         false
     } finally {
         // Litter in a user's home outlives the process that dropped it, so removal must survive a failed probe.
-        probe?.let { runCatching { Files.deleteIfExists(it) } }
+        probe?.let { val _ = runCatching { Files.deleteIfExists(it) } }
     }
 }

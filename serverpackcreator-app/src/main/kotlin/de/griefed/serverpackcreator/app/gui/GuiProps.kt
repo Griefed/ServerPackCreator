@@ -48,7 +48,6 @@ private const val focusGenerationProp = "focus.generation"
 private const val fontSizeProp = "font.size"
 private const val defaultFontProp = "defaultFont"
 private const val fontFamilyProp = "font.family"
-private const val defaultFont = "Arial Unicode MS"
 private const val tipsViewedProp = "tips.viewed"
 private const val tipsShowOnStartupProp = "tips.show"
 private const val falseAsStr = "false"
@@ -548,21 +547,24 @@ class GuiProps(private val apiProperties: ApiProperties) {
             UIManager.put(defaultFontProp,FontUIResource(currentFont.fontName, currentFont.style, value))
             FlatLaf.updateUI()
         }
+    /** The font family as stored, which may name a family this system lacks; [font] then resolves to Dialog. */
+    val fontFamily: String
+        get() = getGuiProperty(fontFamilyProp, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_FONT_FAMILY
+
     /**
-     * The GUI font. Only the *family* of an assigned value is kept — size comes from [fontSize] and the style is
+     * The GUI font. Only the *name* of an assigned value is kept — size comes from [fontSize] and the style is
      * always plain — so the two settings cannot disagree about how big the UI is.
      */
-    var font: FontUIResource = FontUIResource(defaultFont,Font.PLAIN,fontSize)
+    var font: FontUIResource = FontUIResource(DEFAULT_FONT_FAMILY,Font.PLAIN,fontSize)
         get() {
-            val prop = FontUIResource(defaultFont,Font.PLAIN,fontSize)
-            field = prop
+            field = FontUIResource(fontFamily, Font.PLAIN, fontSize)
             return field
         }
         set(value) {
-            val font = FontUIResource(value.family,Font.PLAIN,fontSize)
+            val font = FontUIResource(value.name,Font.PLAIN,fontSize)
             field = font
             UIManager.put(defaultFontProp,font)
-            storeGuiProperty(fontFamilyProp,font.family)
+            storeGuiProperty(fontFamilyProp,value.name)
             FlatLaf.updateUI()
         }
     /**
@@ -685,5 +687,10 @@ class GuiProps(private val apiProperties: ApiProperties) {
         val currentFont = UIManager.get(defaultFontProp) as Font
         UIManager.put(defaultFontProp,FontUIResource(currentFont.fontName, currentFont.style, value))
         FlatLaf.updateUI()
+    }
+
+    companion object {
+        /** The GUI font family used until the user picks another. */
+        const val DEFAULT_FONT_FAMILY = "Arial Unicode MS"
     }
 }

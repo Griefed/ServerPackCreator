@@ -6,6 +6,9 @@ plugins {
 
 application {
     mainClass.set("de.griefed.serverpackcreator.grinder.GrinderApplication")
+    // docker-java's transport loads native code through JNA, which Java 24+ warns about (JEP 472) unless
+    // native access is enabled.
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
 

@@ -63,6 +63,7 @@ internal class ModPackDuplicateCheckTest {
             mockk<ConfigurationHandler>(relaxed = true),
             mockk<ModPackDownloadRepository>(relaxed = true),
             mockk<ServerPackRepository>(relaxed = true),
+            mockk(),
             mockk(relaxed = true),
             mockk(relaxed = true),
             apiProperties

@@ -39,13 +39,13 @@ internal class FabricLoader(
     /** Commonly used utilities across ServerPackCreator. */
     private val utilities: Utilities
 ) {
-    @Suppress("MemberVisibilityCanBePrivate")
     /**
      * Published as an **immutable snapshot behind `@Volatile`**, not as a collection [update] mutates in
      * place. The refresh runs on a background coroutine while callers read; clearing and refilling a
      * shared list let a reader throw `ConcurrentModificationException` or silently observe the empty
      * window between the two.
      */
+    @Suppress("MemberVisibilityCanBePrivate")
     @Volatile
     var loaders: List<String> = emptyList()
         private set

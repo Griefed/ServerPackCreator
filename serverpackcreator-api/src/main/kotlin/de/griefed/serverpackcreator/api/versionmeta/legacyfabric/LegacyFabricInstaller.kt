@@ -55,8 +55,8 @@ class LegacyFabricInstaller(
     var allVersions: List<String> = emptyList()
         private set
 
-    @Suppress("MemberVisibilityCanBePrivate")
     /** URL template the installer download is built from, with the version substituted in. */
+    @Suppress("MemberVisibilityCanBePrivate")
     val installerUrlTemplate = VersionMetaConfig.LEGACYFABRIC_INSTALLER_TEMPLATE
     /** Newest installer version the manifest advertises, or `null` before the manifest has been read. */
     var latest: String? = null

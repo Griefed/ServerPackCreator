@@ -3560,3 +3560,1077 @@ Each finding of the two 2026-11-25 sections, and what closed it. Commits are nam
   still `"8.0"` after it, no `E`/`F` log line; the app authenticated, listed and served existing packs, and
   generated a new one; FCV raised to `"9.0"` with `confirm: true`, still `"9.0"` and working after a restart.
   Tests still run MongoDB 8.3.2, so this run remains the only check against 9.0.
+
+# 2026-12-13 — analysis of `origin/develop..develop` (17 commits, the 10.0.0 batch)
+
+The range is `develop` after Griefed's per-branch squash, from `milestone(java): ServerPackCreator requires and
+targets Java 25` to `docs: record the 10.0.0 batch and the asynchronous intake`. The commits it absorbed, each pin
+committed red before its fix, survive under the tag `archive/develop-before-squash-2026-12-13`. Five read-only
+reviewers covered the range in commit clusters; every HIGH and MEDIUM below was then re-verified while
+consolidating, by reading the code at the tip or, for M10-1, by executing it. **CONFIRMED** marks what was
+re-verified, **REVIEWER** what only a reviewer read. Ids `M10-n` are shared with the audit section of the same date
+in `REFACTOR-AUDIT.md`. Line numbers are as of `83cbfbb1b`. The hashes are this squash's and change with the next
+history rewrite; the subjects do not.
+
+| Hash | Subject |
+|---|---|
+| `3933b10aa` | `milestone(java): ServerPackCreator requires and targets Java 25` |
+| `16fefd722` | `fix(deps): every dependency to its newest release, the advisories open against develop included` |
+| `fef7852c1` | `feat(web): an optional scheduled reset wipes everything the webservice has produced` |
+| `2012ea8b1` | `feat(web): limit uploads per client address, five an hour by default` |
+| `e98322f2f` | `feat(web): ClamAV scans every upload, and a threat pauses its address for a day` |
+| `e52fc7c33` | `feat(web): an IP whitelist that is never banned and a blacklist that may never upload` |
+| `1f2ec9582` | `fix(api): a Fabric configuration check decides from the manifests, not from a request that fails offline` |
+| `5804c211b` | `breaking(api): remove the seven deprecated API members` |
+| `d5e41d2e5` | `breaking(api): plugins log through PluginsLogger alone` |
+| `33eb9c746` | `breaking(api): published utilities declare what they throw and say what they answer` |
+| `5ec64a643` | `breaking(api): a configuration check reads a manifest's icon and fetches nothing` |
+| `b22008510` | `breaking(web): a vote on a server pack is a POST` |
+| `59baa055a` | `fix(web): the published API description lists required properties again` |
+| `aa919eb43` | `breaking(web): an upload is answered at once and scanned in the background` |
+
+The three docs-only commits (`c771d2109`, `4a63088ce`, `83cbfbb1b`) gave no finding.
+
+## HIGH
+
+- **M10-1 — CONFIRMED (executed) — on Java 25 an empty modpack directory is checked as the working directory.**
+  `ConfigurationHandler.checkConfiguration` (`ConfigurationHandler.kt:305`) branches on
+  `File(packConfig.modpackDir).isDirectory` with no emptiness check. A one-file probe measured `File("").isDirectory()`
+  as `false` on JDK 21.0.6 and `true` on 25.0.5.1 (`exists()` likewise). Since the Java 25 milestone an empty
+  `modpackDir`, which is `PackConfig`'s default, no longer reports `configuration_log_error_checkmodpackdir` ("Modpack
+  directory not specified"). It runs `isDir` instead, which checks only the inclusions, so whether the check passes
+  depends on them alone. The milestone's empty-path sweep guarded the later calls (`scanModpackForInfections`,
+  `checkForProjectInformation`, `suggestInclusions`) but not this branch.
+  - Fix: `packConfig.modpackDir.isNotEmpty() && modpack.isDirectory`, so an empty value reaches the existing error.
+    Same class, PLAUSIBLE: `CommandlineParser.pathAfter` turns `-cgen ""`, `-config ""` and `-feelinglucky ""` into
+    `File("")`.
+  - Pin: `checkConfiguration` on a `PackConfig()` with the empty default fails the modpack check with that error;
+    red on the Java 25 toolchain before the fix.
+- **M10-2 — CONFIRMED (code), pre-existing — `MigrationManager` skips a migration whose minor or patch is above the
+  running version's.** `getMigrationMethods` (`MigrationManager.kt:157`) keeps a method when
+  `isNewer(previous, method) && isOlderOrSame(current, method)`, and `oldOrSame` (`:266`) compares component by
+  component: `method[0] <= current[0] && method[1] <= current[1] && method[2] <= current[2]`. For a current 10.0.0
+  the 3.15.0 method fails on `15 <= 0`. Of the five migrations only `ThreePointOneFivePointZero` has a non-zero minor,
+  so a home upgrading from before 3.15.0 to any release whose minor is below 15 (every release since 4.0.0) never
+  gets it. Every future migration with a non-zero minor or patch is skipped the same way as soon as the running
+  version's own minor or patch is lower, which any later major makes so. `newer` is lexicographic, so the two
+  disagree. The comparison predates the batch: `breaking(api): remove the seven deprecated API members` rewrote the
+  sort beside it, and its ordering tests (8.1.1 → 10.0.0, 9.5.1 → 10.0.0) never cross the case.
+  - Fix: decide "not newer than current" with the class's own `versionOrder` comparator; delete `oldOrSame` and the
+    unused `isNewerOrSame`, `newOrSame` and `toText`.
+  - Pin: previous 3.0.0 and current 10.0.0 run `ThreePointOneFivePointZero`; red today.
+
+## MEDIUM
+
+- **M10-3 — CONFIRMED (source) — under the `framework` forwarded-header strategy any client chooses its address,
+  behind the documented proxy too.** `ForwardedHeaderHandling.isOn` (`ForwardedHeaderHandling.kt:45`) treats every
+  strategy but `none` as handled. Under `framework` the address comes from Spring's
+  `ForwardedHeaderUtils.parseForwardedFor`, which in spring-web 7.1.0 (the version `-app` resolves; read from its
+  sources jar) reads `Forwarded` first, then `X-Forwarded-For`, takes the **leftmost** value of either and checks no
+  peer. HELP.md's nginx block replaces only `X-Forwarded-For`, so a client-sent `Forwarded: for=10.8.0.5` still
+  decides the address. A client can claim a whitelisted address and is then never banned, can escape the blacklist,
+  and can escape the hourly limit by claiming a new address per request. The deprecated
+  `server.forward-headers-strategy=framework` is the same filter. HELP.md documents `web-server`, Tomcat's
+  `RemoteIpValve`, which reads only `X-Forwarded-For` and only from internal proxies, so it is not affected.
+  - Fix, Griefed's call: warn at startup, or refuse to start the limiter, under `framework`; or document that it
+    trusts every client and needs `proxy_set_header Forwarded "";` as well.
+  - Pin: a `ForwardedHeaderHandling` test for the chosen behaviour.
+- **M10-4 — CONFIRMED (code) — vote and download counters read, change and `save` the whole document.**
+  `ServerPackService.voteForServerPack` (`ServerPackService.kt:106`), the server-pack download count in the same
+  class (`:75-77`, `:93-94`) and `ModPackService.updateDownloadStats` do `findById`, `++`/`--`, `save`. (a)
+  Concurrent votes or downloads lose updates (pre-existing). (b) Since the scheduled reset, a vote or download that
+  read its document just before the reset's database wipe writes it back afterwards: neither entity has `@Version`,
+  so `save` inserts a missing document. The result is a row whose files the reset's file step then deletes. These
+  routes are outside the maintenance gate (`MaintenanceFilter.GUARDED_PATHS` holds only upload and generate), and a
+  download also inserts a `ServerPackDownload`/`ModPackDownload` row.
+  - Fix: one atomic `$inc` through `MongoTemplate.updateFirst`, which never inserts, recording the download only when
+    it matched. This closes both.
+  - Pin: a Mongo IT casting N votes in parallel expects N; a vote for a deleted id creates nothing.
+- **M10-5 — CONFIRMED (code) — a reset that fails after its database step escapes unreported.** `ResetService.wipe`
+  catches only `store.wipe` (`ResetService.kt:87`). An exception from `StorageWipe.wipe` (`:98`), `queue.pause`,
+  `awaitIdle` or `cancelRunning` leaves `reset()` with no `ResetOutcome`, so `report` never runs and only the
+  scheduler logs the bare exception. The gate and the queue are restored by their `finally` blocks, and the next
+  reset completes the files, which bounds the damage.
+  - Fix: catch per directory and fold failures into an incomplete outcome.
+  - Pin: `ResetServiceTest` with a throwing `StorageWipe` double expects the gate open, the queue resumed and the
+    failure reported.
+- **M10-6 — CONFIRMED (code) — design decision: a reset proceeds when the gate did not drain.**
+  `closeFor(DRAIN_TIMEOUT)` passes `drained` to `wipe` only as a report flag, so work still inside the gate after the
+  timeout, such as an `UploadCommit` writing its row and file, can land during or after the wipe. REVIEWER: a
+  cancelled generation is similar, since `TaskExecutionServiceImpl`'s `save`/`record` check `cancelled` and then
+  write, not atomically. The window is narrow.
+  - Decide: abort and retry at the next cron when not drained, or proceed as now. Pin the choice with a gate that
+    cannot drain.
+- **M10-7 — CONFIRMED (code) — an `Error` during a background scan leaves the upload SCANNING forever.**
+  `UploadIntake.process` (`UploadIntake.kt:93`) catches `RuntimeException` (`:96`). The terminal write
+  `uploads[uploadId] = Tracked(…, clock.instant())` (`:104`) comes after the `try`/`finally`, so an
+  `OutOfMemoryError` or `NoClassDefFoundError` skips it. `forgetEndedBefore` (`:107`) evicts only entries that have
+  an `endedAt`, so the entry is never removed and the page polls it forever. The `finally` still deletes the file.
+  - Fix: write a terminal state in the `finally`, a failure when no answer was produced, then rethrow.
+  - Pin: a commit double that throws an `Error`; the state ends terminal and is evicted after the hour.
+- **M10-8 — CONFIRMED (code) — a failed landing leaves a partial file in the quarantine until restart.**
+  `StorageSystem.land`'s two `catch` blocks (`StorageSystem.kt:85-93`) return `Optional.empty()` without deleting
+  `destination`. Since the background scan the destination is `<home>/quarantine`, which the 00:30 sweep
+  deliberately skips; only `UploadQuarantine.prepare` empties it, at startup. A disk-full copy failure, the likeliest
+  cause, therefore keeps its partial file until a restart.
+  - Fix: `Files.deleteIfExists(destination)` in both blocks.
+  - Pin: a `MultipartFile` double whose `transferTo` writes bytes, then throws; the directory ends empty.
+    `UploadIntakeTest` stubs `land`, so nothing exercises the real one today.
+- **M10-9 — CONFIRMED (code) — the upload page reports a refusal on any failed status poll.**
+  `SubmitModPackForm.followUpload` (`SubmitModPackForm.vue:769`) hands every rejection except a 404 to
+  `uploadRefused`. A network blip, or a proxy's 502, during a scan of several minutes tells the user the upload
+  failed while the server goes on to store it. A re-upload is then refused as a duplicate and uses another hourly
+  slot. The `.catch` also receives exceptions thrown by `uploadStored` in the `.then`.
+  - Fix: retry transient failures (no response, 5xx) at the same interval a few times, then say the status is
+    unknown and point at the modpack list; keep `.then` errors out of the refusal path.
+  - Pin: the first poll rejects with 500, the second answers STORED; the form reports a stored upload.
+- **M10-10 — CONFIRMED (code) — the error-page settings were deleted, not moved to their Boot 4 names.** The
+  dependency commit removed `server.error.whitelabel.enabled=false`, `server.error.include-message=ALWAYS` (its
+  comment: the messages "are what the SPA shows the user") and `server.error.include-stacktrace=NEVER`. Boot 4.0
+  stopped binding `server.error.*`: its metadata deprecates them at level `error`, with `spring.web.error.*` as
+  replacements. So the commit changed nothing at runtime. Since the Boot 4 move the defaults have applied: the
+  whitelabel page is on, and the message and stack trace are omitted. What was lost is the recorded intent of the
+  first two.
+  - Decide: `spring.web.error.include-message=always` and `spring.web.error.whitelabel.enabled=false`, with an
+    explicit `spring.web.error.include-stacktrace=never`; or record that the defaults are intended.
+    `ShippedSpringPropertiesTest` validates whichever keys ship.
+  - With it: `StorageSystem.land`'s comment (`StorageSystem.kt:87`) still says the shipped properties set
+    `include-stacktrace=ALWAYS`, and `serverpackcreator-api/src/test/resources/application.properties` still sets the
+    dead `server.error.*` keys.
+- **M10-11 — CONFIRMED (code) — an exported call changed behaviour without a row in `API-BEHAVIOUR-CHANGES.md`.**
+  `JsonUtilities.getJson(URL)` (`JsonUtilities.kt:193`) was `objectMapper.readTree(url)`, with the JDK's unbounded
+  timeouts. Since the Fabric commit it opens a timed connection with the `NetworkConfig` defaults, so a slow host
+  now fails with `IOException` instead of hanging. The row that commit added covers only the Fabric validator.
+  - Fix: one row. Optional (LOW): rows for the deprecated `StringUtilities` predicates and their replacements, the
+    additive `-api` settings (reset, upload limit, ClamAV, IP lists), and the exported dependency moves:
+    `api(libs.jacksonDatabind)` 2.23.0, `api(libs.bouncycastle)` 1.87, and Kotlin 2.5 metadata. The Kotlin floor this
+    sets for plugin builds has not been checked here.
+- **M10-12 — REVIEWER — most of the Java 25 empty-path guards have no pin.** The milestone pinned `deleteQuietly`,
+  `ConsolePrompt` and `CommandlineParser`'s `-scan`. The guards in `suggestInclusions("")`,
+  `checkForProjectInformation`, the Nekodetector branch, `PathsConfig.tomcatLogsDirectory` with an empty property,
+  `InteractiveCommandLine`, `ConfigEditor` and `OpenModpackItem` can each be removed without a failing test, and
+  M10-1 shows this class of gap is real.
+  - Pin each on the Java 25 toolchain, observed red with its guard removed.
+- **M10-13 — CONFIRMED (code) — docs that now mislead.** `serverpackcreator-api/CLAUDE.md:337-338` still calls
+  `PackConfig.save(destination)` a deprecated facade, but `breaking(api): remove the seven deprecated API members`
+  removed it. The vote route's KDoc (`ServerPackController.kt:171`) says it is a POST because "a GET could be sent
+  from any page a visitor opens". That is true, but the controller is `@CrossOrigin(origins = ["*"])` and has no
+  CSRF protection, so a cross-site form POST still votes. POST stops link previews, prefetchers and `<img>` tags,
+  not forgery. Forged and repeated votes stay with B42's open authentication question.
+  - Fix: reword both.
+
+## LOW
+
+- **M10-14 — CONFIRMED (code) — the reset countdown can stick on "resetting".** `ResetCountdown.refetchAfter`
+  (`ResetCountdown.vue:70`) retries only after a 503. A network error or a 500 leaves `resetting` set until the page
+  is reloaded. Fix: back off on any failure. Pin: the refetch rejects without a response, then succeeds.
+- **M10-15 — CONFIRMED (code) — following an upload outlives the form.** `beforeUnmount` clears only the pending
+  timer. A poll in flight at unmount reschedules itself, polls every 3 s until the scan ends, then notifies from the
+  unmounted form. The frontend `CLAUDE.md`'s "stops on unmount" holds only between polls. Fix: an unmounted flag, or
+  an `AbortController`, checked before rescheduling. Pin: unmount with a pending `get`, resolve it SCANNING, and
+  expect no further `get`.
+- **M10-16 — CONFIRMED (code) — quarantine names are not unique.** `StorageSystem.land` names the file
+  `<currentTimeMillis>-orig-<client base name>`. Two same-named uploads that land in the same millisecond share a
+  path that now lives for minutes: one replaces the other's file, and one task's `finally` deletes the other's.
+  REVIEWER: an over-long name fails with `IOException` and a 400; a disk-full landing is answered 400 for a server
+  fault; a NUL in the name would throw `InvalidPathException` outside the `try` (PLAUSIBLE, if the container passes
+  one through). Fix: land under the intake's UUID, which already exists, truncate the name, and answer an I/O
+  failure with a 5xx.
+- **M10-17 — REVIEWER — `clamav.max-concurrent-scans` is bounded only by `Int.MAX_VALUE`.**
+  `workers * WAITING_PER_WORKER` (`UploadIntakeConfiguration.kt:49`) overflows above about 536 million and the
+  queue's constructor throws at boot; any large value starts that many threads. Fix: cap the range, with a
+  `WebserviceConfigTest` case.
+- **M10-18 — REVIEWER — address-list and allowance edges.** A malformed blacklist entry is skipped with a WARN, so a
+  mistyped ban fails open (consider ERROR, or refusing to start). A single IPv6 blacklist entry matches the whole
+  address while limits and bans key on the /64; HELP.md documents this, and a startup hint could suggest the /64.
+  `UploadAllowanceController` turns an unreachable database into a 500 where the filter answers 503 (cosmetic: the
+  store swallows it). `upload-allowance-store` keeps `Date.parse` of a malformed instant as `NaN` and then never
+  refreshes.
+- **M10-19 — the 10.0.0 log4j2.xml migration's string edit.** REVIEWER: in `withPluginsLogger`, a commented-out
+  `PluginsLogger` suppresses the migration, a commented-out `AddonsLogger` is copied, a self-closing `AddonsLogger`
+  returns `null` silently, and a CRLF file gets LF lines; none of these is tested. CONFIRMED: the new message key
+  `tenpointzeropointzero.pluginslogger` exists only in `Translations_en_GB.properties`, as
+  `ninepointzeropointzero.databaseuri` already did. i18n4k's fallback to the source locale was not re-checked.
+- **M10-20 — dead code and hidden coupling.** CONFIRMED: `ClamdClient.ping()` (`ClamdClient.kt:84`) has no caller in
+  `src/main`, so either wire it to a startup WARN when scanning is on but clamd is silent, or delete it.
+  `MigrationManager.isNewerOrSame`, `newOrSame` and `toText` are unused; delete them with M10-2. PLAUSIBLE: the scan
+  pool's `ThreadPoolExecutor` bean is an `Executor`, which makes Boot's `applicationTaskExecutor` back off. Nothing
+  in `-app` uses async MVC or `@Async` (CONFIRMED by grep), so this only affects a future one.
+- **M10-21 — CONFIRMED (code) — documentation in the past tense.** The KDoc of `UploadProgress`
+  (`UploadProgress.kt:36`, "the answer the upload route used to give itself") and those of `UploadResponsesTest` and
+  `UploadIntakeTest` describe the route's former behaviour. Reword them in the present tense; the history is in the
+  commit.
+- **M10-22 — REVIEWER — tests worth adding**, each observed red against a mutation:
+  - clamd replies truncated without a NUL, longer than 4096 bytes, and split across reads;
+  - a real `ThreadPoolExecutor` rejection with a full queue, which must delete the file and drop the entry;
+  - the status route with an uppercase or garbage id;
+  - `MaintenanceGate` under many concurrent `runUnlessClosed` calls racing `closeFor`;
+  - `docker/tests/init-spc-config-test.sh` with `SPC_SECURITY_IP_WHITELIST=` set empty;
+  - POST `/api/v2/modpacks/upload/` (trailing slash) never reaching the controller;
+  - `checkForIllegalCharacters`, which has no test, and `+`, which is legal in a path but not in a file name;
+  - `downloadModpackIcon` with `HTTP://`, a blank or null name, a malformed URL, and an ATLauncher manifest;
+  - `JavaReferencesTest` asserting `enable-native-access=ALL-UNNAMED` per launcher;
+  - a buildSrc or `dependencyInsight` guard for the build-time advisory constraints, since
+    `configurations.matching` by name silently matches nothing after a rename;
+  - `GrindPoolShutdownTest` asserting that the stopper finished.
+- **M10-23, M10-24 — commit grouping.** Recorded in `REFACTOR-AUDIT.md` under the same date.
+
+## Decided and recorded; questioned by a reviewer, not a finding
+
+- **The shipped `log4j2.xml` lost its `AddonsLogger` route** (B43, under "Do them all"; recorded in
+  `API-BEHAVIOUR-CHANGES.md`). Existing homes keep theirs through the 10.0.0 migration. On a new home, a plugin that
+  calls `LogManager.getLogger("AddonsLogger")` itself logs to `serverpackcreator.log`. The shipped file's own comment
+  gave the reason for keeping the route: "the name is baked into the published API and into every third-party plugin
+  compiled against it". Three lines routed to the plugins appender would restore it at no cost. To re-confirm.
+- **A threat's ban lands when its scan ends**, minutes after the request. Until then the address can queue further
+  uploads up to its hourly limit, each taking a scan slot.
+- **An IPv6 blacklist entry matches the whole address**; HELP.md says so.
+
+## Verified clean — do not re-litigate
+
+- **The 6.0.0 migration's guard works on a real upgrade.** A reviewer suspected that startup writes per-type
+  template keys before `migrate()` runs, so that "skip when any per-type key is stored" always skipped. It does not:
+  the jar's default `serverpackcreator.properties` holds no per-type key, the getter of
+  `ScriptTemplatesConfig.startScriptTemplates` falls back by setting only its backing field, and nothing calls the
+  setter before `migrate()`. So the save in `ApiProperties`' `init` writes no per-type key ahead of the migration.
+- **Reset:** the gate counts before it checks and loses no wakeup. The database goes first, and a database failure
+  touches no file. `MongoResetStore` removes documents, so indexes survive. `ResetCollections` is an explicit
+  WIPE/KEEP list. `StorageWipe` refuses symlink roots, filesystem roots and anything containing the home, and
+  follows no link. No route can trigger a reset, and `ResetTimer` matches `@Scheduled`'s trigger.
+- **Upload limit and IP lists:** `ClientKey` handles IPv4-mapped addresses, the /64, zones and brackets, and
+  resolves nothing. `AddressRange` rejects `10.8`, `/33`, `/129`, `/-1` and mapped prefixes, and masks host bits
+  with a warning. The narrower entry wins, and a tie blacklists. Check and record share a striped lock. The filter
+  order is blacklist, ban, limit, and it fails closed with a 503. Early refusals carry CORS, and the docker s6 lines
+  are guarded.
+- **ClamAV and the intake:** the INSTREAM framing, the early-reply check, the deadline and the 4096-byte reply cap
+  are correct. In `ScanOutcome`'s mapping only a signature bans, and fail-open admits only Unavailable. The rejection
+  path deletes the file and drops the entry, and every `process` outcome deletes in its `finally`. Client names are
+  reduced to a base name, the status-id pattern leaves `allowance` alone, and the 202 carries a `Location`.
+- **API:** the seven members are gone along with their callers, and `PLUGINS_LOGGER_NAME` is used everywhere. The
+  new predicates keep the old character sets, and their call sites were inverted correctly. `unzipArchive`'s
+  zip-slip rejection is unchanged. `downloadModpackIcon` accepts only http(s), reduces the name, and is called only
+  from the GUI and CLI paths, so the web SSRF stays closed. The vote route, the frontend, api-docs and Writerside
+  are in step, and the response shapes are compared as trees.
+- **Java 25 and dependencies:** every Java reference agrees with the catalog, and `JavaReferencesTest`'s patterns
+  are anchored. Native access is set in every launcher. The `Locale.of` conversions are mechanical. The Dokka
+  javadoc output moved and nothing consumed the old location. The grinder's `awaitStop` keeps the interrupt, and the
+  `val _` additions are behaviour-neutral. `ShippedSpringPropertiesTest` reads Boot's own metadata.
+- **Boundaries:** in none of the 17 commits does `-api` gain a dependency on Spring web, the frontend, or Swing
+  beyond the carve-out, and no reviewer found a new `!!`.
+
+# 2026-12-13 — resolution of M10-1 to M10-24
+
+Every finding of the analysis above is resolved, with Griefed's six decisions applied, on top of `develop` after the
+M10-23/M10-24 split. Each repair's pin was run red before its fix and failed for the reason quoted; a guard pinning
+behaviour that was already right was shown to bite with a named mutation. The repairs were then folded into the goal
+commits they repair (Griefed's call): each goal commit's message lists the repairs it absorbed with their red, and the
+repair commits survive one by one under `archive/develop-before-fold-2026-12-13`. M10-2 and M10-4 fix shipped behaviour and stay their own commits.
+
+| Id | Resolution | Lives in |
+|---|---|---|
+| M10-1 | `checkConfiguration` and `-cgen` test emptiness first | `milestone(java): ServerPackCreator requires and targets Java 25` |
+| M10-2 | The filter asks `versionOrder`; 3.0.0 → 10.0.0 runs 3.15.0 first; the unused helpers go | `fix(app): an upgrade runs every migration newer than the home, whatever its minor or patch`, its own commit: it fixes shipped behaviour |
+| M10-3 | `framework` refused at startup under both properties (decision 1) | `feat(web): an IP whitelist that is never banned and a blacklist that may never upload` |
+| M10-4 | One atomic `$inc` that never inserts; 100 concurrent votes counted 11 before | `fix(web): every vote and download is counted, and none brings back a pack a reset deleted`, its own commit: the lost update predates the batch |
+| M10-5, M10-6 | Every step attempted and recorded; an undrained reset goes on, its summary a warning (decision 2) | `feat(web): an optional scheduled reset wipes everything the webservice has produced` |
+| M10-7, M10-8, M10-16 | An `Error` ends the upload; a partial landing is deleted; names unique and cut to 150 bytes; a disk failure is 500 | `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-9, M10-15 | Non-404 poll failures retried, five in a row say the state is unknown; unmount aborts the poll in flight | `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-10 | `spring.web.error.include-message=always` and `whitelabel.enabled=false`, read by `ErrorRedirect` (decision 3) | `fix(web): the shipped configuration sets only Spring keys that act, its error settings under Boot 4's names` |
+| M10-11 | The rows for the exported dependencies, `getJson(URL)`, the predicates and `WebserviceConfig`'s settings | `fix(deps): every dependency to its newest release, the advisories open against develop included`, `fix(api): a Fabric configuration check decides from the manifests, not from a request that fails offline`, `feat(api): the character predicates say what they answer`, `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-12 | Six guards pinned, each red under its mutation; `ConfigEditor`'s chooser guard pinned with the chooser fix | `milestone(java): ServerPackCreator requires and targets Java 25`; `fix(app): the modpack chooser opens beside a bare archive name instead of failing, and its start folder is pinned` |
+| M10-13 | `-api` context without `save(destination)`; the vote KDoc without the forgery claim | `breaking(api): remove the seven deprecated API members`, `breaking(web): a vote on a server pack is a POST` |
+| M10-14 | Backs off on any failure, 5 s doubling to 60 s | `feat(web): an optional scheduled reset wipes everything the webservice has produced` |
+| M10-17 | 1 to `MAX_SCAN_CONCURRENCY`, 64, else the default with a warning | `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-18 | Malformed blacklist entry an ERROR naming it, start goes on (decision 6); allowance 503; the store's NaN | `feat(web): an IP whitelist that is never banned and a blacklist that may never upload`, `feat(web): ClamAV scans every upload, and a threat pauses its address for a day` |
+| M10-19 | Comments, a self-closing entry and CRLF; the migration messages in pt_BR and zn_GB | `breaking(api): plugins log through PluginsLogger, and AddonsLogger reaches the same file` |
+| `AddonsLogger` | Routed to the plugins appender in both configurations (decision 5) | `breaking(api): plugins log through PluginsLogger, and AddonsLogger reaches the same file` |
+| M10-20 | Unused helpers with M10-2; `ping()` had no caller; the executor note confirmed in Boot 4.2's sources and fixed | `fix(app): an upgrade runs every migration newer than the home, whatever its minor or patch`, `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`, `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-21 | `UploadProgress` and two test KDocs in the present tense | `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-22 | Every listed guard, each observed red; one found the blank icon-name defect, fixed | `milestone(java): ServerPackCreator requires and targets Java 25`, `fix(grinder): stopping the pool no longer swallows the stopper's interrupt`, `fix(deps): every dependency to its newest release, the advisories open against develop included`, `feat(web): an optional scheduled reset wipes everything the webservice has produced`, `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`, `feat(web): an IP whitelist that is never banned and a blacklist that may never upload`, `feat(api): the character predicates say what they answer`, `breaking(api): a configuration check reads a manifest's icon and fetches nothing`, `breaking(web): an upload is answered at once and scanned in the background` |
+| M10-23, M10-24 | Split by tree replay (decision 4) | `fix(web): the shipped configuration sets only Spring keys that act, its error settings under Boot 4's names`, `fix(grinder): stopping the pool no longer swallows the stopper's interrupt`, `fix(deps): every dependency to its newest release, the advisories open against develop included`; `breaking(api): unzipArchive declares the IOException it throws`, `feat(api): the character predicates say what they answer` |
+
+## Found on the way
+
+- **`downloadModpackIcon` fetched an icon into a hidden `.png`** for a blank name or one ending in a separator; it answers
+  `false` now (folded into `breaking(api): a configuration check reads a manifest's icon and fetches nothing`). Found by an M10-22 guard.
+- **Restoring the error keys alone would have changed nothing:** `ErrorRedirect` replaced `BasicErrorController` in 2024,
+  so `include-message` had no reader even before Boot 4. Recorded in `REFACTOR-STATE.md`.
+- **The modpack chooser threw for a bare archive name** (`File(File(path).parent)` with no parent), older than the
+  batch, found while pinning its Java 25 guard: `fix(app): the modpack chooser opens beside a bare archive name instead of failing, and its start folder is pinned`.
+
+## Left as they are, with the reason
+
+Each is a `BACKLOG.md` entry of the same date with the context to pick it up.
+- **`ClamdClient.readReply` returns the text that arrived when clamd closes without its NUL** (B64). Pinned as it stands:
+  a partial threat name reads as Unavailable in `ScanOutcome.of`, which fails safe. A strict reading would make it an
+  `IOException`; Griefed's call.
+- **The upload page's `.then` error path is unpinned** (B65). An exception thrown inside `uploadStored` no longer reaches
+  the refusal path; pinning it leaves an unhandled rejection that fails Vitest.
+- **B62's scan measurement on a production-like host** (B66), which sizing `max-concurrent-scans` was to rest on.
+- **Forged and repeated votes** stay with B42's open authentication question; the vote KDoc says so.
+
+## Verified clean — do not re-litigate
+
+- The split chain's tip tree equals the 17-commit tip's; `ShippedSpringPropertiesTest` and `GrindPoolShutdownTest` pass at
+  the split-out commits, `FileUtilitiesTest` and `StringUtilitiesTest` at the `unzipArchive` one.
+- Against the unfolded tip under `archive/develop-before-fold-2026-12-13` plus the chooser fix, the folded tip holds
+  every production source, resource, build script, HELP.md and `CLAUDE.md` byte for byte. `MigrationManagerTest`,
+  `WebServiceContextTest` and `UploadLimitWiringTest` hold the same lines in another order; otherwise only `claude-docs`
+  differs.
+- No warning in the gate falls on a line this work wrote; the four core modules' main sources stay at 25.
+
+
+# 2026-12-14 — analysis of `origin/develop..develop` (24 commits: the follow-ups and Griefed's decisions), pass 1
+
+The range is local `develop` after the fast-forward to `feat(web): a ban or the blacklist refuses every API request from
+its address, not only its uploads`. It holds the seven follow-up commits and the 17 that applied Griefed's decisions on
+B64, B42, B60 and B66, the log migration, retention and the address ban.
+
+Five read-only reviewers covered it in clusters. Every HIGH and MEDIUM below was then re-verified while consolidating:
+- **CONFIRMED (code)** means read at the tip;
+- **CONFIRMED (spec)** means checked against the cited specification or JDK documentation;
+- **REVIEWER** means only a reviewer read it.
+
+Ids `A1-n` are shared with the audit section of the same date in `REFACTOR-AUDIT.md`. Line numbers are as of `5e1621b62`.
+
+| Hash | Subject |
+|---|---|
+| `0179020ff` | `improv(web): a clamd reply cut off before its NUL is logged, by its length only` |
+| `54031e9f6` | `fix(frontend): a stored upload whose report fails is still reported, and the form is freed` |
+| `b52b0a657` | `test(web): measure clamd's scan capacity on a host, through the webservice's own scanner` |
+| `da8151232` | `docs: B42's remaining decisions, analysed: authentication, the unbounded list routes, retention` |
+| `e026da569` | `docs: B60 analysed, i18n4k's Gradle 10 failure deferred until the first 10.0 release candidate` |
+| `00887de3a` | `test: every swallowed failure in the test sources is discarded on purpose, and they compile without warnings` |
+| `a513d1863` | `docs: record the follow-ups to the 10.0.0 batch, and the lessons they taught` |
+| `a2c5bffeb` | `fix(web): a clamd verdict cut off before its end is refused, even under fail-open` |
+| `e0ebb46f8` | `improv(web): an unexpected clamd reply is logged escaped and capped, with its length` |
+| `f9c371e59` | `fix(web): a browser's write from another website is refused` |
+| `553e001f9` | `fix(web): a size-limit answer cut off by a reset still refuses the upload as not scannable` |
+| `2aba2e2f2` | `breaking(web): every list route answers one page of at most 100 rows, with its total and links` |
+| `f36087778` | `fix(api): the logs roll at 50 MB as well as at a start, and archives older than 30 days are deleted` |
+| `8b9879ec4` | `fix(web): a build already queued or being generated is not queued again` |
+| `dfe94f52f` | `test(web): the gate's racing test waits twenty seconds for a drain, so a loaded host cannot fail it` |
+| `5db895c3f` | `refactor(web): the per-address limit's parts are named and shaped for more than uploads` |
+| `40eb2be97` | `feat(web): generation requests are limited per address, and the generation queue holds at most fifty builds` |
+| `bec0fe143` | `docs: B60 keeps the i18n4k plugin until the first Gradle 10 RC, with a migration checklist` |
+| `ebbf88be1` | `docs: B66 leaves the scan concurrency unmeasured, and HELP.md names the risk to operators` |
+| `6738fc6c3` | `fix(web): a modpack is written field by field, so no build or cleanup undoes another's write` |
+| `9da9d8ec4` | `docs: log Griefed's decisions on B64, B42, B60 and B66 as applied, and the gate that checked them` |
+| `99e055af9` | `fix(app): the upgrade to 10.0.0 moves a home's log4j2.xml to rolling by size and age, editing only its rolling` |
+| `5bfb62ed3` | `docs: the webservice's data is kept until someone deletes it, and its retention is the operator's` |
+| `5e1621b62` | `feat(web): a ban or the blacklist refuses every API request from its address, not only its uploads` |
+
+## HIGH
+
+- **A1-3a — CONFIRMED (code) — security, pre-existing — one anonymous failed regeneration gets someone else's upload
+  deleted overnight.** Three facts at the tip combine:
+  1. A build whose check or generation fails sets the shared modpack's `status` to `ERROR`: `TaskExecutionServiceImpl`
+     at 318 and 368, and the failure report at 163, written through `save` and `recordProgress`.
+  2. `DatabaseCleanupSchedule` (line 69) deletes every modpack whose status is `ERROR`.
+  3. `ModPackService.deleteModpack` removes the row and the archive, and leaves the modpack's server packs behind,
+     orphaned.
+
+  So `POST /api/v2/modpacks/generate` with an invalid configuration, sent by anyone for any listed modpack id, deletes
+  that upload at the next nightly cleanup. HELP.md's "How Long Data Is Kept" describes the rule ("a modpack whose build
+  failed") without that consequence. The whole-document save before `fix(web): a modpack is written field by field, so
+  no build or cleanup undoes another's write` did the same.
+  - Decide (D1):
+    - the cleanup deletes an `ERROR` modpack only when it holds no server pack;
+    - or that, and a failed build leaves the status of a modpack that already has a pack alone;
+    - or document it as it is.
+  - Pin: an `ERROR` modpack holding a pack whose archive exists survives the cleanup.
+
+## MEDIUM
+
+- **A1-1 — CONFIRMED (code) — real defect — the 10.0.0 migration loses its `PluginsLogger` change when the rolling step
+  throws anything but an `IOException`.**
+  - `MigrationMethods.OneZeroPointZeroPointZero` catches only `IOException`.
+  - `LogRollingMigration.migrate` can throw:
+    - `IllegalStateException`, from its `check(isWellFormed(...))` and `checkNotNull`;
+    - `ParserConfigurationException`, from `newDocumentBuilder()`, which `isWellFormed` does not catch;
+    - a `StackOverflowError`, from a lazy `DOT_MATCHES_ALL` regex on a huge file.
+  - Such an exception leaves the method as an `InvocationTargetException`. `migrate()` logs it and records the new
+    version, so the migration is never retried.
+  - The single write has not happened by then, so the `PluginsLogger` entry `withPluginsLogger` produced is lost as well,
+    and the GUI shows no message.
+  - Fix: run the rolling step behind a catch of `RuntimeException`, still write the `PluginsLogger` change, and report
+    that the rolling was left as it is; make `isWellFormed` answer false on a parser configuration failure.
+  - Pin: through `migrate()`, a file lacking `PluginsLogger` with a rolling step that throws (a seam is needed) still
+    gains the entry and reports both.
+- **A1-2 — CONFIRMED (code) — real defect, narrow race — a finished build can be queued again.**
+  - `ModPackController.queueGeneration` checks "Server Pack already exists" on the modpack it read before
+    `createRunConfig` and `admit`. `admit` refuses only builds still in flight.
+  - A build that records its pack and leaves the registry between that read and `admit` is therefore queued a second time,
+    producing a second pack for the same run configuration.
+  - Fix: look for the pack again after the build's place is reserved, from a fresh read.
+  - Pin: the read returns a copy without the pack while the store already has it; the request must not queue.
+- **A1-3 — CONFIRMED (code) — partly a misleading record, partly a decision — `recordProgress` is still last-writer-wins
+  for `status`, `projectID`, `versionID` and `source`.**
+  - The task's stale copy writes all four. A build whose copy predates another build's check resets the project fields
+    to their empty defaults.
+  - The modpack's `status` is the last build's. The nightly cleanup deletes a modpack whose status is `ERROR`, so a failed
+    build after a good one can lose a modpack that has a good pack. That is pre-existing semantics: the whole-document
+    save had the same.
+  - `fix(web): a modpack is written field by field, so no build or cleanup undoes another's write` overclaims in its
+    subject.
+  - Fix: write the project fields only when the check found them.
+  - Decide: what a modpack's status means across builds, and whether the cleanup should key on it.
+- **A1-4 — CONFIRMED (code) — real defect — the SPA's `everyPage` keeps 100 rows when `X-Total-Count` does not arrive.**
+  - `pages.ts:24-25`: `Number(undefined)` is `NaN`, so `pages` is 1, and `Number('')` is 0. Either way the walk ends after
+    a full first page.
+  - Its own doc promises it stops when "a page comes back short".
+  - Fix: without a readable total, walk until a short page, under a hard page cap.
+  - Pin: a server paging 250 rows without the header yields 250.
+- **A1-5 — CONFIRMED (spec) — real defect, pre-existing, found in passing — the "per day" statistics count per minute.**
+  - `DownloadStatsService.dateToString` and `CreationStatsService` key each date with `DateFormat.getInstance()`. The JDK
+    documents that as "a default date/time formatter that uses the SHORT style for both the date and the time", in the
+    default locale and zone, so two downloads on one day in different minutes are two "days".
+  - The counting is also quadratic.
+  - Fix, in its own commit: a `LocalDate` in one fixed zone, counted in one pass.
+  - Pin: two dates in one day, minutes apart, count as one day of two.
+- **A1-6 — CONFIRMED (code) — B64-1's intent — a cut-off reply that is a strict prefix of `stream:` follows fail-open.**
+  - `ScanOutcome.of` makes only a cut-off reply that starts with the whole `stream:` an `IncompleteVerdict`. One cut
+    after `stre` is `Unavailable`, which fail-open stores.
+  - Fix: any non-empty prefix of `stream:` that arrived cut off is an `IncompleteVerdict`. B64-1's reason, that a cut-off
+    verdict may have named a threat, applies to it.
+- **A1-7 — CONFIRMED (code) — hardening, Griefed's call — a complete `stream:` reply in no known shape follows
+  fail-open.**
+  - `MATCH = ^stream: (\S.*) FOUND$` with `matchEntire` refuses a trailing newline, a trailing space or a doubled space.
+    `stream: Eicar FOUND\n` is therefore `Unavailable`.
+  - clamd ends its replies with a NUL and adds no newline, so only a proxy or wrapper could produce this.
+  - Proposal: refuse any complete reply that begins `stream:` and is neither `stream: OK`, a verdict, nor a known `ERROR`.
+- **A1-8 — CONFIRMED (spec) — documentation issue — the cross-site guard needs HTTPS.**
+  - The W3C Fetch Metadata draft sets `Sec-Fetch-Site` only for potentially trustworthy URLs: HTTPS, and localhost.
+  - On a plain-HTTP instance a browser sends no header, the missing header passes as decided, and nothing is refused.
+    HELP.md promises the refusal without that condition.
+  - Fix: say so in HELP.md, the filter's KDoc and the behaviour row.
+- **A1-9 — CONFIRMED (code) — performance claim and decision — no list's sort is backed by an index.** Checked on every
+  entity, the download records' `downloadedAt` and the histories' `@DBRef` filters included.
+  - `dateCreated`, `timestamp` and `downloadedAt` carry no `@Indexed`, so every page sorts its whole collection in
+    MongoDB.
+  - `page` has no upper bound, and a large `page` skips accordingly.
+  - B42b's "no unbounded read" holds for rows transferred, not for work done.
+  - Decide: compound indexes on each order (`dateCreated`/`timestamp`/`downloadedAt` with `_id`), or document the cost.
+- **A1-10 — CONFIRMED (code) — test gap prone to a silent failure — the cross-site guard lists its routes.**
+  - `CrossSiteWriteFilter` guards the upload and generate paths and the `/vote/` prefix by name. A fourth write route
+    would be unguarded, and no test would say so.
+  - Fix: guard every non-safe method under `/api/`, which is equivalent today and is the address ban's shape.
+  - Pin: a write to an unlisted `/api/` path from another site is refused.
+- **A1-11 — CONFIRMED (code) — test gap — the log configuration's startup rollover and its reach are unpinned.**
+  - `ShippedLogRollingTest` builds an `XmlConfiguration` straight from the file. Two things are unpinned:
+    - `OnStartupTriggeringPolicy`, half of "a start and 50 MB";
+    - `ApiProperties`'s claim that it changes nothing but `log-path`.
+  - Pin: a live log older than the JVM's start rolls when a context starts, and the home's `log4j2.xml` that
+    `ApiProperties` writes is the shipped file with only `log-path` changed.
+- **A1-12 — CONFIRMED (code) — test gap — paging is asked of a real MongoDB for two lists only.**
+  - `ListPagingIT` walks modpacks and events. Not asked of a real runtime:
+    - the server packs and run configurations;
+    - the download histories, a `@DBRef` query with an id tie-breaker;
+    - the CORS `Access-Control-Expose-Headers` the SPA depends on.
+  - `DownloadStatsService.perDay` has no test of its own.
+- **A1-13 — CONFIRMED (code) — test gap — the queue's drop at `take()` is unpinned.** No test makes the worker drop a
+  cancelled queued task and then admits another at capacity. A failing step freeing capacity is pinned, by
+  `aFullQueueRefusesANewBuildUntilOneEnds`.
+- **A1-14 — CONFIRMED (code) — harness defect — `SPC_MEASURE_ROUNDS=0` crashes the measurement.** The value is parsed
+  unchecked (`ClamdCapacityIT.kt:62`), so `CapacityLevel.of` reaches `samples.first()` on an empty level and throws
+  `NoSuchElementException`. Fix: `require` rounds and levels of at least 1.
+- **A1-15 — CONFIRMED (code) — harness defect — levels not ascending can abort a valid run.** The cache baseline is the
+  first scan finished at the fixture's first level as given (`ClamdCapacityIT.kt:89`), so `8,1` takes a contended scan as
+  the baseline. Fix: sort the levels, or require them ascending.
+- **A1-16 — REVIEWER — test gap — the percentiles are pinned for twenty samples only.** One and three samples, and a
+  mutation of the rank, are untested.
+- **A1-17 — CONFIRMED (code) — accepted cost, to be recorded — the address ban reads MongoDB on every API request while
+  bans are on.** With the database out of reach, even reads that need no database answer 503; the behaviour row states
+  that. The per-request cost, which the upload page's progress polling multiplies, is recorded nowhere.
+
+## LOW
+
+Each LOW's classification, tests needed and outcome are in the resolution section that follows this pass.
+
+- **A1-18** — "No log carries its bytes" (`serverpackcreator-app/CLAUDE.md`, 0179020ff) is broader than the code: a
+  cut-off `FOUND` or size-limit reply reaches the log escaped and capped. Reword.
+- **A1-19** — `ClamdClient`'s "reply has no end" path (4096 bytes without a NUL) is untested.
+- **A1-20** — `SubmitModPackForm`: `uploadUnreported` is pinned for a stored upload only. A refused upload whose report
+  throws is told to check the modpack list, where nothing was stored.
+- **A1-21** — `SubmitModPackForm.test.ts` stacks two doc comments away from the declarations they describe (about lines
+  375-381).
+- **A1-22** — The capacity harness counts a failed scan's bytes in MiB/s.
+- **A1-23** — The capacity IT's sampler catches only `IOException`, and `awaitTermination` is unbounded.
+- **A1-24** — `Threat.signature` and `NotScannable.reason` hold escaped, capped text, and their KDoc does not say so.
+- **A1-25** — `ScanOutcome.of`'s KDoc speaks of the past ("is still", "as before").
+- **A1-26** — `CrossSiteWriteFilterTest` has no case for an upper-case `CROSS-SITE`, a context path or `;jsessionid`.
+- **A1-27** — A percent-encoded parameter name, such as `%70age`, survives `Paging`'s Link filter and duplicates `page`.
+- **A1-28** — A duplicated `page` or `size` binds first-wins. A page beyond the last answers 200 with an empty body, and
+  its `prev` points one below it rather than at the last page. Decide.
+- **A1-29** — `Link` behind a context path or a prefix-stripping proxy is unpinned.
+- **A1-30** — The per-day paginated routes page by downloads, not by the day rows they answer; the help topics do not
+  say so.
+- **A1-31** — `api-docs.yaml` declares neither `Link`, `X-Total-Count` nor the 400s. Declaring them needs
+  `@ApiResponse(headers = …)` on the main classpath, while springdoc is `developmentOnly`. That is a new dependency, so it
+  is deferred until Griefed permits it.
+- **A1-32** — Unused imports: `HttpHeaders` and `MimeTypeUtils` in `EventController`, and `PageRequest` in
+  `ModPackService`, `ServerPackService` and `EventService`.
+- **A1-33** — `ListPagingIT` uses `.id!!`.
+- **A1-34** — A build whose modpack was deleted mid-run stores its server pack and archive, and `recordProgress` then
+  matches nothing. That orphan is pre-existing.
+- **A1-35** — `ModPackService.removeServerPack` takes a whole `ModPack` and uses only its id.
+- **A1-36** — The age `Delete` can remove the archive a start just made when the previous run's last write is more than
+  30 days old: a rename keeps the time. Accepted, since age decides; HELP.md should say so.
+- **A1-37** — `LogRollingMigration` passes over a `RollingRandomAccessFile` or a single-quoted name of a shipped appender
+  without reporting it. It fails safe, since the file is left as it is.
+- **A1-38** — The address ban: `HEAD` to the two open routes is refused (only GET is exempt), and `//api/…` relies on
+  Tomcat's normalisation, which no test asks of a real runtime.
+- **A1-39** — B42b's findings in `BACKLOG.md` (about lines 618-650) read as current at the tip. Add a pointer to the
+  decision below them.
+
+## Accepted, recorded or not a finding
+
+- **I18nConfigTest's `Locale`** (00887de3a) — a reviewer could not rule out a type change. Not a finding: it compiles
+  and passes in every gate since.
+- **Duplicate requests while the queue is full** get the filter's 503, not 409. Accepted; the order is documented.
+- **The SPA reports a banned client's refusals per table.** Recorded in B42 as decided.
+- **The remaining unpaged statistics reads** are recorded in B42b.
+
+## Verified clean — do not re-litigate
+
+- The in-flight registry's release paths: a step's end, a drop at `take()`, a pause's drain, and an admission that
+  failed or was paused. Capacity counts reservations and the running build; the duplicate is checked before capacity.
+- `5db895c3f` is a pure rename plus the warning extraction, with no assertion changed.
+- `GenerationLimitConfiguration` builds no second `HourlyLimiter` or `AdmissionStore` bean.
+- The escaping of every reply text that reaches a log, the replies' US-ASCII decoding, and the screening's
+  outcome-to-answer table.
+- `Paging`'s validation and headers, the id tie-breakers, CORS `exposedHeaders` on all five controllers, and
+  `everyPage`'s termination and dedupe with a total present.
+- The log glob matches neither the live log, `plugins.*`, nor the numbered archives. The migration's offsets, CRLF,
+  DOCTYPE refusal, comments and idempotence hold.
+- The address ban's order and `remoteAddr`-only key; the blacklist answers before the database is asked.
+- `misc/commit-body-reference-check.py` is clean on all 24 commits.
+
+# 2026-12-18 — resolution of A1-1 to A1-39 (pass 1)
+
+Applied on `claude-audit-a1`, from local `develop` at `feat(web): a ban or the blacklist refuses every API request from
+its address, not only its uploads`, after the record commit `docs: record the pass-1 analysis and audit of the
+follow-ups and Griefed's decisions`. Griefed decided four items:
+- D1: the cleanup keeps a modpack that holds server packs;
+- D2: an odd complete `stream:` reply is refused;
+- D3: indexes are added;
+- D4: a duplicated page or size answers 400, and a page past the last links back to the last.
+
+Every fix and test was written red first, or, for a test gap, given teeth by a mutation, and its commit quotes both. A
+commit labelled `refactor` changes no assertion.
+
+**Validation.** A dry run of `./gradlew --offline --rerun-tasks --continue build -x :serverpackcreator-web-frontend:build`
+listed no frontend, Node or npm task. The first full run was red on five tests that none of this pass's commits touched:
+- `VersionMetaTest.fabric` exposed a pre-existing defect, shipped since 9.0.0: `FabricInstaller` and `QuiltInstaller`
+  filled their URL maps from the previous list. Fixed by `fix(api): every installer a Fabric or Quilt manifest lists has
+  its URL from the first read on`.
+- Four clientside tests assumed that the newest Minecraft release has no patch neighbour, and Mojang's 26.4.1 of
+  2026-12-17 has 26.4. Fixed by `test(clientside): the cross-platform and fork tests assert their order, whichever
+  Minecraft release is newest`.
+
+Both surfaced because `ManifestUpdater` refreshed the test homes' manifests from upstream during the gate, as it does
+whenever the network answers.
+
+The rerun at `docs(dev): the api-docs recipe gives its run a Preferences node of its own` was green: 132 tasks, no
+failures.
+- **Tests:** `-api` 630, `-app` 730, `-clientside` 753, `-grinder` 587, the plugins 3, 95, 17 and 117, and `buildSrc` 31.
+- **Skips:** `-app` 4, the `ClamdIT` and `ClamdCapacityIT` cases that need a real clamd; `-grinder` 27; `servertest` 1.
+  Every MongoDB IT ran.
+- **Compiler warnings:** the same 30 in `buildSrc` and the four modules as the base `5e1621b62`, compiled in a worktree
+  with `--rerun-tasks` and compared file by file. Two in `plugin-servertest` lie outside that scope, and test sources have
+  none.
+- **Frontend:** the gate excludes it. Vitest (22 files, 124 tests), `npm run type-check` and `npm run lint` passed with
+  the installed tooling at `fix(frontend): a refused upload whose report fails is not sent to look for it in the modpack
+  list`, the last frontend change.
+
+| Id | Severity | Classification | Outcome | Commit | Tests |
+|---|---|---|---|---|---|
+| A1-1 | MEDIUM | real defect | fixed | `fix(app): a failed move of the log rolling leaves the 10.0.0 migration's PluginsLogger change standing` | `MigrationManagerTest.upgradingToTenZeroZeroKeepsThePluginsLoggerWhenMovingTheRollingFails` |
+| A1-2 | MEDIUM | real defect | fixed | `fix(web): a build generated while its request was read is answered as existing, not queued again` | `TaskExecutionServiceImplTest.aBuildGeneratedAfterTheRequestWasReadIsAnsweredAsBuiltOnceItsPlaceIsReserved`, `ModPackControllerTest.aBuildGeneratedMeanwhileIsAnsweredAsExisting` |
+| A1-3 | MEDIUM | real defect | fixed | `fix(web): a build no longer resets the project another build's check found` | `ModPackFieldUpdatesIT.aStaleCopyLeavesTheProjectAnotherBuildFound` |
+| A1-3a | HIGH | real defect, pre-existing | fixed per D1 | `fix(web): a failed regeneration no longer gets an upload with server packs deleted overnight` | `DatabaseCleanupScheduleTest.aModpackInErrorThatHoldsAServerPackIsKept`, `aModpackWhoseArchiveIsGoneIsDeletedEvenWhenItHoldsAServerPack` |
+| A1-4 | MEDIUM | real defect | fixed | `fix(frontend): the page walk reads every row when the total does not arrive` | four `pages.test.ts` cases: no header, an empty or unreadable one, a server ignoring the page, the cap |
+| A1-5 | MEDIUM | real defect, pre-existing | fixed | `fix(web): the per-day statistics count days, not minutes` | `PerDayTest` (five cases, both services) |
+| A1-6 | MEDIUM | real defect | fixed | `fix(web): fail-open no longer stores an upload whose clamd reply may be a verdict` | `UploadScreeningTest.aCutOffStartOfAVerdictIsRefusedWhetherOrNotFailOpenIsOn`, `ScanOutcomeTest` cut-off list |
+| A1-7 | MEDIUM | security hardening | fixed per D2, same commit | as A1-6 | `UploadScreeningTest.aVerdictInNoKnownShapeIsRefusedWhetherOrNotFailOpenIsOn`, `ScanOutcomeTest.aCompleteVerdictInNoKnownShapeIsUnrecognised` |
+| A1-8 | MEDIUM | documentation issue | fixed | `docs(web): the cross-site guard needs HTTPS, since the browser decides when it sends the header` | none, documentation |
+| A1-9 | MEDIUM | performance, decision | fixed per D3 | `perf(web): every list route reads its page through an index instead of sorting the collection` | `ListOrderIndexTest`, `ListIndexIT` (the planner: an index scan, no `SORT`) |
+| A1-10 | MEDIUM | test gap | test added; the filter keeps its list | `test(web): every API route that takes a write must refuse one from another site` | `CrossSiteCoverageIT` |
+| A1-11 | MEDIUM | test gap | tests added | `test(api): pin the shipped logging's startup rollover and the home copy ApiProperties writes` | `ShippedLogRollingTest.aLiveLogFromBeforeTheStartRollsWhenLoggingStarts`, `theHomeCopyIsTheShippedFileWithOnlyItsLogDirectoryAndLevelSet` |
+| A1-12 | MEDIUM | test gap | tests added | `test(web): ask a real MongoDB to page every list, and every list controller to expose its paging headers` | `ListPagingIT`, three new cases; the `perDay` gap is closed by A1-5's `PerDayTest` |
+| A1-13 | MEDIUM | test gap | test added | `test(web): a cancelled build dropped from the queue gives its place back` | `TaskExecutionServiceImplTest.aCancelledBuildDroppedFromTheQueueGivesItsPlaceBack` |
+| A1-14 | MEDIUM | harness defect | fixed | `test(web): the capacity measurement refuses rounds and levels it cannot summarise or compare` | `ScanCapacityMeasurementTest.aMeasurementRefusesRoundsAndLevelsItCannotSummariseOrCompare` |
+| A1-15 | MEDIUM | harness defect | fixed, same commit | as A1-14 | as A1-14 |
+| A1-16 | MEDIUM | test gap | test added | `test(web): the capacity summary counts only clean scans' bytes, and its percentiles are pinned for few scans` | `theSummaryTakesItsPercentilesByNearestRankForAnyNumberOfScans` |
+| A1-17 | MEDIUM | accepted cost | recorded | `docs: state the ban check's cost, when an old log's archive goes, and how the per-day routes page` | none, documentation |
+| A1-18 | LOW | documentation issue | fixed | `docs(web): which clamd replies reach the log, and in what form` | none |
+| A1-19 | LOW | false positive | assertion strengthened | `test(web): a clamd reply past its cap is an error that names none of its bytes` | `ClamdClientTest.aReplyLongerThanTheCapIsAnErrorWithOrWithoutItsNul` |
+| A1-20 | LOW | real defect, wording | fixed | `fix(frontend): a refused upload whose report fails is not sent to look for it in the modpack list` | `reports a refused upload whose own report fails without sending the user to the modpack list` |
+| A1-21 | LOW | documentation issue, test file | fixed, same commit | as A1-20 | none |
+| A1-22 | LOW | harness defect | fixed | as A1-16 | `theThroughputCountsOnlyTheBytesOfCleanScans` |
+| A1-23 | LOW | harness defect | fixed | `test(web): the capacity run's stats sampler survives any failed read, and a level's wait is bounded` | `theStatsSamplerRecordsAFailedReadAndSamplesOn`, `aLevelThatOutlastsItsDeadlineEndsTheMeasurement` |
+| A1-24 | LOW | documentation issue | fixed | as A1-18 | none |
+| A1-25 | LOW | documentation issue | fixed | as A1-6: `of`'s doc was rewritten in the present tense | none |
+| A1-26 | LOW | test gap; the upper-case case a false positive | test added | `test(web): the cross-site guard decides on the container's normalised path` | `CrossSiteWriteFilterTest.theContainersNormalisedPathDecidesNotTheRawUri` |
+| A1-27 | LOW | real defect | fixed | `fix(web): a page or size given twice is refused, and a page past the end links back to the last` | `PagingTest.aLinkNeverRepeatsAPageOrSizeHoweverItWasEncoded` |
+| A1-28 | LOW | decision | fixed per D4, same commit | as A1-27 | `PagingTest.aPageOrSizeGivenTwiceIsRefusedWith400`, `aPagePastTheLastHoldsNoRowsAndLinksBackToTheLastPage`, `ListPagingIT` 400 list |
+| A1-29 | LOW | test gap; one limitation accepted | pinned and documented, same commit | as A1-27 | `PagingTest.aLinkKeepsTheContextPathTheRequestCameThrough` |
+| A1-30 | LOW | documentation issue | fixed | as A1-17 | none |
+| A1-31 | LOW | documentation issue | deferred: it needs a dependency | B67 in `BACKLOG.md` | none |
+| A1-32 | LOW | cleanup | fixed | `refactor(web): drop the unused imports and the non-null assertions the conventions forbid` | none, behaviour preserved |
+| A1-33 | LOW | convention | fixed, same commit | as A1-32 | none |
+| A1-34 | LOW | real defect, pre-existing | fixed | `fix(web): a server pack whose modpack was deleted while it was generated is deleted too` | `TaskExecutionServiceImplTest.aServerPackWhoseModpackWasDeletedDuringItsGenerationIsDeletedToo`, `ModPackFieldUpdatesIT.aModpackDeletedMeanwhileStaysDeleted` |
+| A1-35 | LOW | design | fixed | `refactor(web): taking a server pack off its modpack needs only the modpack's id` | none, behaviour preserved |
+| A1-36 | LOW | accepted behaviour | documented | as A1-17 | none |
+| A1-37 | LOW | accepted behaviour | accepted, unchanged | none | none |
+| A1-38 | LOW | test gap; the `HEAD` half accepted | test added | `test(web): a blacklisted address is refused however a request spells an API path` | `AddressBanNormalisationIT` |
+| A1-39 | LOW | documentation issue | fixed | the records commit that closes this pass | none |
+
+## Corrections to pass 1
+
+- **A1-11.** `ApiProperties` does not change only `log-path` in the home's copy. `setLoggingLevel` also stamps the
+  configured level into `log-level-spc`, `DEBUG` on a dev or pre-release build, at every start. The pin's first run
+  showed it, and the pin expects both values.
+- **A1-17.** The upload page's progress poll is one of the routes the ban leaves open, so it costs no lookup, and so is
+  the allowance refresh `UploadAllowanceNotice` makes once a pause ends.
+  - The one timed request the ban checks is `ResetCountdown`'s refetch of `GET /api/v2/settings/current` once a reset
+    is due. It retries with a doubling delay of at most a minute while it fails, so a banned page asks once a minute.
+  - The other timers toggle a loading view, delay the upload form's pre-selection, or count down a download page's
+    download. That countdown ends in one `HEAD` and one `GET` of the pack, which the ban checks, once per download a
+    user starts, never as a poll. The upload follow's timer polls the progress route, which the ban leaves open.
+  - The message of `docs: state the ban check's cost, when an old log's archive goes, and how the per-day routes page`
+    says the web app polls no other route on a timer. That overstates it, and this is the correction.
+- **A1-19.** Tested since `feat(web): ClamAV scans every upload, and a threat pauses its address for a day`. Only B64's
+  claim that the error carries no bytes was unasserted.
+- **A1-26.** The upper-case `CROSS-SITE` was pinned by `aMalformedFetchSitePassesUnlessItNamesCrossSite`.
+
+## Accepted, with the reason
+
+- **A1-17:** one indexed lookup per API request while bans are on. HELP.md says so.
+- **A1-29:** behind a proxy that strips a path prefix, `Link` lacks the prefix, since ServerPackCreator never sees it.
+  `X-Total-Count`, which the web app reads, is unaffected, and HELP.md says so. Query-only link targets (`<?page=1>`)
+  would remove the limitation at the price of changing every link's format, and that is Griefed's call if wanted.
+- **A1-36:** age decides, and HELP.md says that an old log's archive goes at the next start.
+- **A1-37:** `LogRollingMigration` leaves a `RollingRandomAccessFile` or a single-quoted shipped name as it is, which
+  fails safe.
+- **A1-38, `HEAD`:** neither route left open to a banned address has a use for `HEAD`.
+
+## Found in passing while validating
+
+- **The installer URL maps** (`VersionMetaTest.fabric`): fixed, as above.
+- **The clientside tests' dependence on the release calendar:** fixed, as above.
+- **The shipped-logging probes' Preferences node.** The probe JVMs of A1-11 did not inherit the test JVM's node. They
+  wrote nothing there, since an explicit home is not persisted, but they could have. Fixed by `test(api): the
+  shipped-logging probes run in the test JVM's Preferences node`.
+- **The `api-docs.yaml` recipe's `--home`.** `CommandlineParser` stores `--home` in the Preferences node, and the recipe
+  named none, so it wrote the default node that every installation on the machine reads its home from.
+  - This session's regeneration on 2026-12-14 did exactly that: the default node's home has pointed at that session's
+    scratch directory `regen-home` since then.
+  - The recipe now sets `SPC_PREFERENCES_NODE`: `docs(dev): the api-docs recipe gives its run a Preferences node of its
+    own`.
+  - The value it replaced is not recorded anywhere this session can read, so restoring it is Griefed's call.
+
+## Observed in passing, for pass 2
+
+- `ModPack.equals` compares `projectID`, `versionID`, `name`, `source` and `sha256`, never the id, so two uploads
+  without a project and with one hash are equal. A1-13's first draft met it in a `verify`. No production use of equality
+  was found to depend on it yet.
+
+## Not done here
+
+- `api-docs.yaml` is not regenerated: no route's parameters or serialised shapes changed, and the undeclared paging
+  headers and 400s are B67.
+
+# 2026-12-18 — analysis of `5e1621b62..develop` (33 commits: the pass-1 remediation), pass 2
+
+Five read-only reviewers, each on one slice, checked each claim against the code at `e9682034b`, and the two MEDIUM
+findings were then re-read from the source. The bar for acting: HIGH or MEDIUM, a LOW real defect, or a false statement
+in a document. Other LOW test gaps and convention points may be accepted with a written reason.
+
+## MEDIUM
+
+- **A2-1 — test gap.** `TaskExecutionServiceImpl.admit` gives the reserved place back when `isBuilt` throws:
+  `catch (failure: Throwable) { state.withLock { inFlight.remove(taskDetail) }; throw failure }`.
+  - No test makes it throw. The only `admit` with an `isBuilt` lambda in `TaskExecutionServiceImplTest` returns `true`.
+  - Without the catch, a database failure during the fresh read leaks a place for good, and every later identical
+    request gets `ALREADY_QUEUED`.
+  - Decide: none. Remediation: a pin. Tests: a throwing `isBuilt` propagates, the place is free, and a repeat admission
+    is `QUEUED`.
+- **A2-13 — test gap.** `CrossSiteCoverageIT` and `AddressBanNormalisationIT` carry `@ExtendWith(EmbeddedMongoAvailable)`.
+  - That `ExecutionCondition` disables them where mongod cannot start, yet neither needs a database. The cross-site
+    filter decides on method, path and header, and the blacklist answers from memory.
+  - So on such a runner a new unguarded write route stays green.
+  - Decide: none. Remediation: boot them without the embedded database, as `DeclaredIndexStartupTest` does with
+    `spring.autoconfigure.exclude=...EmbeddedMongoAutoConfiguration`.
+  - Tests: both classes run, and both mutations stay red without a database.
+
+## LOW, real defects
+
+- **A2-2.** `ModPackController.queueGeneration` answers `ALREADY_BUILT` from `builtPackOf`, a third read of the modpack.
+  - If the pack was removed in between, the answer is "already exists" with `serverPackId` null.
+  - The controller test's `returnsMany` repeats its last value, which masks the third read.
+  - Remediation: keep the pack `isBuilt` found. Tests: `getModpack` read exactly twice.
+- **A2-3, pre-existing.** `generateFromZip` checks `cancelled` before it stores the archive and the row, and `save`
+  returns `true` for a cancelled task.
+  - A cancel arriving between that check and the last write therefore leaves a stored pack that no modpack names.
+  - Remediation: delete the pack whenever its link to the modpack was not written, whether the task was cancelled first
+    or the write matched nothing.
+  - Tests: a cancel inside `saveServerPack` deletes the pack. A cancel after a matched `recordProgress` does not, since
+    the modpack names it.
+- **A2-7.** `ScanOutcome.of` reads any reply ending in ` ERROR` as clamd's error, so `stream: X FOUND ERROR` is
+  `Unavailable`, which fail-open stores.
+  - Remediation: an error line must not contain ` FOUND`.
+  - Tests: that reply is `UnrecognisedVerdict` and refused under fail-open, its cut-off form is `IncompleteVerdict`, and
+    a whole error line stays `Unavailable`.
+- **A2-9, latent.** `sampleEvery`'s `catch (failure: Exception)` also catches an `InterruptedException` from `read`.
+  Since that clears the flag, the sampler goes on. Remediation: return on it. Tests: a `read` that throws it ends the
+  sampler.
+- **A2-12.** `DownloadStatsService` still imports `ModPack`, `ServerPack` and `PageRequest`, unused. Each name appears
+  only on its import line. Remediation: remove them.
+- **A2-16, test.** The probe's node assertion compares with `ApiProperties.resolvePreferencesNode()`, which is the
+  default node when no node property is set, while the probe is given `ServerPackCreator-test-probe`. In an IDE run
+  without Gradle's property it fails. Remediation: compute the node once, and assert the child used it.
+- **A2-19, hardening.** `everyPage`'s "adds no row" end applies only without a total.
+  - A server that ignores `page` and names a huge total is walked to that total, about 10^7 requests for 10^9.
+  - Remediation: end on a page that adds no row in both branches. Tests: total 10^9, a repeated page, two requests.
+- **A2-21.** `SubmitModPackForm.followUpload` computes `stored` with `progress.answer !== null`.
+  - An answer that is `undefined` therefore reads as stored while the refusal is reported.
+  - Remediation: `!!progress.answer`, and one branch on `stored`. Tests: `STORED` with a null answer is reported as
+    refused, and its failed report says nothing was stored.
+
+## LOW, test gaps
+
+- **A2-10.** `ScanCapacityMeasurement.run` calls `shutdownNow` only when the deadline passes, not when the waiting
+  thread is interrupted, and a timed-out level writes no rows. Remediation: `shutdownNow` in a `finally`, and the
+  missing rows in SCAN-CAPACITY.md.
+- **A2-11.** `CapacityLevel.of` crashes on `samples.first()` if every worker died on an `Error`. Remediation: a clear
+  `IllegalStateException`.
+- **A2-14.** `ListIndexIT` explains a query it builds with `QueryMapper`, not the repositories' derived queries.
+- **A2-15.** `PerDayTest`'s service-level expectation computes its label with the production formula.
+- **A2-17.** `asked.distinct()` and `asked.toSet()` admit `[M, C, M]` or any number of home asks. Remediation: every ask
+  before the fallback is the home platform's, and the fallback is the last ask, made once.
+- **A2-18.** `rollingOrNull`'s `StackOverflowError` branch has no test.
+- **A2-22.** `everyPage` has no test for rows without an `id`.
+- **A2-25.** HELP.md's claim that an old log's archive goes at the next start is not observed by a test.
+
+## LOW, documentation
+
+- **A2-4.** `fix(web): a server pack whose modpack was deleted while it was generated is deleted too` added no behaviour
+  row.
+- **A2-5.** The `save` doc ends in a fragment.
+- **A2-6.** The app notes' list of ways out of the queue omits `isBuilt`.
+- **A2-20.** `everyPage`'s doc and the frontend notes say "the rows reach the total", but the code counts pages.
+- **A2-23.** B67 sits under the 2026-12-13 heading, and its `OperationCustomizer` alternative also needs springdoc at
+  compile time.
+- **A2-24.** The A1-17 correction's "every other `setTimeout` only toggles a loading view" omits the download pages'
+  countdowns and the form's pre-selection delay.
+- **A2-26.** HELP's "one lookup per request" does not apply to a whitelisted address, which `UploadBans` never looks
+  up.
+- **A2-27.** B64 cites two test names that no longer exist, a pre-existing error.
+
+## Decision or acceptance
+
+- **A2-8.** A cut-off `stream: OK` is clean, by Griefed's B64-2. Accepted.
+- **A2-28.** The cleanup's archive-gone rule deletes a modpack through `ModPackService.deleteModpack`, which leaves its
+  server packs, still downloadable, with no modpack naming them.
+  - That is the state A2-3 and A1-34 delete when it arises during a generation. The difference is defensible: these
+    packs were visible and downloadable, while a mid-generation orphan never was.
+  - Decide (Griefed): whether the cleanup should delete such packs too.
+- **Accepted, with reasons:**
+  - a failed `deleteServerPack` is reported as the build's failure;
+  - a failed generation whose modpack is gone ends without its finishing step, which is correct;
+  - the cleanup's snapshot-then-delete race is pre-existing and narrow;
+  - the refactor carve-out of `fa62d8378` holds, as its message argues.
+
+# 2026-12-19 — resolution of A2-1 to A2-28 (pass 2)
+
+Applied on `claude-audit-a2`, from local `develop` at `docs: record the resolution of the pass-1 audit, its validation,
+and the backlog it leaves`, following the advisor's ordered remediation. Each fix and test was red first, or, for a test
+gap, given teeth by a mutation, and its commit quotes both.
+
+**Validation.** The full offline gate (`./gradlew --offline --rerun-tasks --continue build -x
+:serverpackcreator-web-frontend:build`) at `docs: correct what the pass-2 audit found the documents saying wrongly, and
+file its decision` was green: 132 tasks, no failures. As in pass 1, its test JVMs refreshed the manifests from upstream.
+- **Tests:** `-api` 631, `-app` 738, `-clientside` 753, `-grinder` 587, the plugins 3, 95, 17 and 117, and `buildSrc`
+  31.
+- **Skips:** `-app` 4, only the clamd ITs; `-grinder` 27; `servertest` 1. Both guard ITs moved off the embedded database
+  ran, and so did every MongoDB IT.
+- **Compiler warnings:** main sources match pass 1's, the base's 30 in scope plus `plugin-servertest`'s two. The gate
+  counted one warning in `-app`'s test sources, from this pass's own harness test. `test(web): the interrupted-measurement
+  test discards its result explicitly, so test sources compile without warnings` removed it, and a forced recompile of
+  those sources shows none.
+- **Frontend:** Vitest (22 files, 127 tests), `npm run type-check` and `npm run lint` passed with the installed tooling
+  at `fix(frontend): the page walk ends at a page that adds no row, whether or not a total is named`, the last frontend
+  change.
+
+| Id | Severity | Classification | Outcome | Commit | Tests |
+|---|---|---|---|---|---|
+| A2-1 | MEDIUM | test gap | test added | `test(web): a built check that fails gives its place in the queue back` | `TaskExecutionServiceImplTest.aFailingBuiltCheckGivesItsPlaceBack` |
+| A2-2 | LOW | real defect | fixed | `fix(web): a build answered as existing names the pack its check found, without a third read` | `ModPackControllerTest.aBuildGeneratedMeanwhileIsAnsweredAsExisting`, two reads |
+| A2-3 | LOW | real defect, pre-existing | fixed | `fix(web): a generation cancelled before it links its server pack deletes the pack` | `aGenerationCancelledBeforeItLinksItsPackDeletesThePack`, `aGenerationCancelledAfterItLinksItsPackKeepsThePack` |
+| A2-4 | LOW | documentation issue | fixed, same commit | as A2-3 | none |
+| A2-5 | LOW | documentation issue | fixed, same commit | as A2-3 | none |
+| A2-6 | LOW | documentation issue | fixed | as A2-1 | none |
+| A2-7 | LOW | real defect | fixed | `fix(web): a clamd verdict that ends like an error line is still refused under fail-open` | `ScanOutcomeTest.aVerdictEndingLikeAnErrorLineIsStillAVerdict`, the `UploadScreeningTest` fail-open case |
+| A2-8 | LOW | accepted behaviour | accepted, B64-2 | none | none |
+| A2-9 | LOW | real defect, latent | fixed | `test(web): the capacity measurement ends cleanly when interrupted, past its deadline, or with nothing to summarise` | `theStatsSamplerEndsWhenItsReadIsInterrupted` |
+| A2-10 | LOW | test gap | fixed, same commit | as A2-9 | `aMeasurementInterruptedWhileItWaitsInterruptsItsScans` |
+| A2-11 | LOW | test gap | fixed, same commit | as A2-9 | `aLevelWithoutAFinishedScanSaysSo` |
+| A2-12 | LOW | real defect, cosmetic | fixed | `refactor(web): drop the unused imports DownloadStatsService still carried` | none, behaviour preserved |
+| A2-13 | MEDIUM | test gap | fixed | `test(web): the cross-site and ban-normalisation guards run without a database, so they never skip` | both ITs, run without a database |
+| A2-14 | LOW | test gap | accepted | none | none |
+| A2-15 | LOW | test gap | fixed | `test(web): the services' per-day test states its answer instead of computing it the production way` | `PerDayTest` |
+| A2-16 | LOW | real defect, test | fixed | `test(api): the logging probe's node is decided once, so an IDE run passes too` | `ShippedLogRollingTest` |
+| A2-17 | LOW | test gap | fixed | `test(clientside): the ask-order tests require the fallback last and every earlier ask from the home platform` | both clientside classes |
+| A2-18 | LOW | test gap | test added | `test(app): a stack overflow in the rolling step leaves the 10.0.0 migration's PluginsLogger change standing` | `upgradingToTenZeroZeroKeepsThePluginsLoggerWhenTheRollingStepOverflows` |
+| A2-19 | LOW | real defect, hardening | fixed | `fix(frontend): the page walk ends at a page that adds no row, whether or not a total is named` | `pages.test.ts` |
+| A2-20 | LOW | documentation issue | fixed, same commit | as A2-19 | none |
+| A2-21 | LOW | real defect | fixed | `fix(frontend): an ended upload is called stored only when its status carries the answer` | `SubmitModPackForm.test.ts` |
+| A2-22 | LOW | test gap | test added, same commit | as A2-19 | `pages.test.ts`, rows without an id |
+| A2-23 | LOW | documentation issue | fixed | `docs: correct what the pass-2 audit found the documents saying wrongly, and file its decision` | none |
+| A2-24 | LOW | documentation issue | fixed, same commit | as A2-23 | none |
+| A2-25 | LOW | test gap | test added | `test(api): a log last written long ago is archived and deleted at the next start, as HELP.md says` | `ShippedLogRollingTest.aLogLastWrittenLongAgoIsArchivedAndDeletedAtTheNextStart` |
+| A2-26 | LOW | documentation issue | fixed, same commit | as A2-23 | none |
+| A2-27 | LOW | documentation issue, pre-existing | fixed, same commit | as A2-23 | none |
+| A2-28 | LOW | decision | filed as B68, Griefed's | as A2-23 | none |
+
+## Accepted, with the reason
+
+- **A2-8:** a cut-off `stream: OK` is clean, by Griefed's B64-2.
+- **A2-14:** `ListIndexIT` explains a query it maps with `QueryMapper`, not the repository's own call. The services'
+  paged reads are `findAll(Pageable)` and derived single-equality finders on exactly the indexed prefix.
+  `ListOrderIndexTest` holds each index to the same `ORDER` constant those calls sort by. A profiler-driven IT would
+  catch an added criterion, and is the next step if a finder ever gains one.
+- **The cut-off `stream: Foo ERROR`:** it stays an error line, under B64-1, because only a signature containing a space
+  could produce it.
+- **The convention points of `REFACTOR-AUDIT.md`'s pass-2 section** stand while unpushed. Folding them is Griefed's call
+  before a push.
+
+# 2026-12-19 — analysis of `e9682034b..develop` (18 commits: the pass-2 remediation), pass 3
+
+Two read-only reviewers, against pass 2's bar. One found nothing actionable in the backend and test commits. The other
+found two items in the frontend and the records, and three minor notes meet the bar too.
+
+- **A3-1, LOW real defect — the page walk can end early on a correct server.**
+  - `everyPage` ends at the first page that adds no row (A2-19). A correct server produces that page too when 100 rows
+    or more arrive at the head between two requests, and the walk then returns part of the list.
+  - Before A2-19, a named total kept such a walk going.
+  - Remediation: end only at two pages in a row that add no row. A server that ignores the page costs one request more.
+  - Tests: a burst of a page of new rows between two requests still yields every row.
+- **A3-2, LOW false statement — the A1-17 correction says no other timer asks a ban-checked route.** The download
+  pages' countdowns end in a `HEAD` and a `GET` of the pack, which the ban checks. That happens once per download a
+  user starts, not as a poll. Remediation: say so.
+- **A3-3, LOW test that cannot fail.** `ShippedLogRollingTest` asserts `probeNode` is not the default node, which
+  `probeNode`'s own `takeUnless` guarantees. Remediation: drop it.
+- **A3-4, LOW inaccurate log.** A cancelled generation's orphan branch logs "the pack was deleted" even when the
+  generation failed and stored none. Remediation: say only what happened.
+- **A3-5, LOW imprecise documentation.** The rule "an `ERROR` line that also says ` FOUND` is a verdict" is stated
+  without its exception: the size limit's answer is decided first, as `NotScannable`, which is refused too.
+  Remediation: name the exception.
+- **Accepted, with reasons:**
+  - The guard ITs started without the embedded database reach a local mongod on 27017 if one runs, as
+    `DeclaredIndexStartupTest` always has.
+  - The old-log test relies on log4j waiting for its asynchronous `Delete` at stop, which it does.
+  - `aLevelWithoutAFinishedScanSaysSo` tests the guard in `CapacityLevel.of`, where `run` reaches it.
+  - Two notes lines were over 120 columns; they are rewrapped with the fixes.
+
+# 2026-12-19 — resolution of A3-1 to A3-5 (pass 3)
+
+Applied on `claude-audit-a3`, from local `develop` at `docs: record the resolution of the pass-2 audit and its
+validation`. A3-1 was red first, and its commits quote the red and the mutations. A3-3 removes an assertion that held by
+construction. A3-2, A3-4 and A3-5 change wording only and carry no test.
+
+**Validation.** The full offline gate (`./gradlew --offline --rerun-tasks --continue build -x
+:serverpackcreator-web-frontend:build`) was green at `fix(frontend): the page walk ends at pages that repeat the page
+before, not at pages of rows already read`: 132 tasks, no failures. Every test-result file was written by that run.
+- **Tests:** `-api` 631, `-app` 738, `-clientside` 753, `-grinder` 587, the plugins 3, 95, 17 and 117, and `buildSrc`
+  31.
+- **Skips:** `-app` 4, only the clamd ITs; `-grinder` 27; `servertest` 1.
+- **Compiler warnings:** main sources 32, the base's 30 in scope plus `plugin-servertest`'s two. Test sources: none.
+- **Manifests:** the test JVMs asked the upstream manifest hosts, as `ManifestUpdater` does.
+  - The homes the tests build in JUnit's temporary directories were refreshed from them.
+  - No manifest in the shared test home, `serverpackcreator-api/tests/manifests`, was written during the run, which
+    its files' times show.
+  - One burst of 36 attempts in `:serverpackcreator-api:test` could not connect. It was logged as warnings and failed no
+    test.
+- **Frontend:** Vitest (22 files, 129 tests), `npm run type-check` and `npm run lint` passed with the installed tooling
+  after the last frontend change, `docs(frontend): the page walk's doc says a row deleted during the walk can be missed
+  until the next load`.
+- **After the gate,** the commits change comments and documents only.
+
+| Id | Severity | Classification | Outcome | Commit | Tests |
+|---|---|---|---|---|---|
+| A3-1 | LOW | real defect | fixed in two steps, the first not enough | `fix(frontend): one page of rows already seen does not end the walk, two in a row do`, then `fix(frontend): the page walk ends at pages that repeat the page before, not at pages of rows already read` | `walks on past one page that repeats the page before, as a burst of exactly one page of new rows makes`; `walks on past pages of rows already read, as a burst of several pages of new rows pushes them along` |
+| A3-2 | LOW | false statement | fixed | `docs: name the size limit's exception to the error-line rule, and correct the timer record again` | none |
+| A3-3 | LOW | test that cannot fail | fixed | `test(api): drop the logging probe's node assertion that could not fail` | `ShippedLogRollingTest`, all seven pass |
+| A3-4 | LOW | real defect, an inaccurate log | fixed | `fix(web): a generation that ends without linking its pack logs a deletion only when it made one` | none, since no test captures the queue's log |
+| A3-5 | LOW | imprecise documentation | fixed, same commit | as A3-2 | none |
+
+**A3-1's remedy, as the pass-3 analysis proposed it, was not enough.**
+- Ending at two pages in a row that add no row only moved the limit. A burst of new rows makes as many such pages as it
+  has pages, once the walk has read that many. 200 new rows arriving after pages 0 and 1 of 250 still lost rows 200 to
+  249.
+- The second step ends at two pages in a row that each hold exactly the rows of the page before. A server that ignores
+  the page repeats every page. A correct one repeats a page only when the rows ahead of it grow by exactly one page
+  between two requests.
+- The case left is two such one-page bursts back to back, which ends a correct server's walk early. The doc, the
+  frontend notes and the tests say so.
+
+**Corrections to pass 3.** Commit messages are not amended here, so this record corrects two:
+- `fix(frontend): one page of rows already seen does not end the walk, two in a row do` says two pages in a row that add
+  no row are a server that ignores the page. A burst of two pages of new rows makes them as well, as above.
+- `docs(web): reflow the whole verdict-rule paragraph of ScanOutcome.of's doc to the line limit` says no line of
+  `ScanOutcome.kt` exceeds the limit. Nine do, and two of them are code. The claim holds for the reflowed paragraph
+  only.
+  - Six come from 2026-12-14's clamd commits: `fix(web): a clamd verdict cut off before its end is refused, even under
+    fail-open`, `fix(web): a size-limit answer cut off by a reset still refuses the upload as not scannable` and
+    `improv(web): an unexpected clamd reply is logged escaped and capped, with its length`.
+  - Three come from pass 1's `fix(web): fail-open no longer stores an upload whose clamd reply may be a verdict`.
+
+**Line length is accepted as the codebase's practice, and enforcing it is Griefed's decision.**
+- `.editorconfig` sets `max_line_length = 120` for every file but PowerShell's, which it sets to 115.
+- No Gradle task checks it, and neither does Qodana's scan in CI. With today's profile and linter, that scan reached
+  zero findings at `ci(qodana): the scan starts reading what it reports on, and reaches zero`. The tree then held 753
+  lines over 120 in main Kotlin.
+- `origin/develop` holds 807 lines over it in main Kotlin, 558 in test Kotlin and 30 in the frontend's sources.
+- The loop's own commits added 185 in pass 1, 43 in pass 2 and 9 in pass 3, across all text sources.
+- These count characters and leave out Markdown table rows. `REFACTOR-AUDIT.md`, pass 3, has the commands.
+- Three commits of pass 3 rewrapped one paragraph of `ScanOutcome.kt`. That was churn on a style point the bar does
+  not cover.
+
+The options are to leave it, as the codebase does; to make one `style:` commit over the loop's own lines; or to enforce
+the limit with a check, after fixing or baselining the lines already over it.
+
+# 2026-12-19 — analysis of `86a52cf92..a294db6cd` (the pass-3 remediation), pass 4, and its resolution
+
+One read-only reviewer covered pass 3's commits and the drafts of these records, against the same bar. It found nothing
+actionable in the code or the tests. It traced the new walk against bursts of 100, 150, 200 and 300 rows: every row is
+read, and the only early end is the documented one.
+- **A4-1, LOW false statement, in the drafts.** The pass-3 resolution said each fix was red first or given teeth by a
+  mutation. Only A3-1's was. Corrected before the records were committed.
+- **A4-2, LOW false statement, in the drafts.** `.editorconfig` sets 120 for every file but PowerShell's, which it sets
+  to 115. Corrected before commit. Whether Qodana checks line length was open in the review. It does not, as the pass-3
+  resolution now shows.
+- **The walk misses a row deleted from the pages already read during it.**
+  - Paging by offset moves one row of the next page onto those pages.
+  - The doc said "every row", and the notes "as they always did". The gap is there since `breaking(web): every list
+    route answers one page of at most 100 rows, with its total and links`.
+  - `docs(frontend): the page walk's doc says a row deleted during the walk can be missed until the next load` states
+    it now.
+  - Paging by key would close it, but it would change the list routes' parameters. It is filed as B69, Griefed's
+    decision.
+- **Accepted, with reasons:**
+  - No test pins the case left, two one-page bursts back to back. A test asserting that early end would hold a known
+    limit as if it were wanted. The doc, the notes and this record state it.
+  - `ShippedLogRollingTest`'s node check also passes when the child takes the node from the environment variable it
+    inherits. It still fails when the child ignores the node, which is what it guards.
+
+# 2026-12-19 — analysis of `5800acb1d..2680909f7` (the 10.0.0 clean-slate pass, 22 commits)
+
+Four read-only reviewers; every finding below was checked against the code at `2680909f7` and is marked **confirmed**
+(read or run), **unverified**, or **disproved**. Commits are cited by subject.
+
+## HIGH
+
+- **C-1, confirmed (read; the `-api` reviewer reproduced it with fish 4.9.3): in `start.fish`, a stop request that
+  arrives before the server starts is not acted on.** `stopServer` forwards only while `SERVER_PID` is set, so earlier
+  (Java download, an installer, the variables) it only records `STOP_REQUESTED`, and `runJavaCommand` then starts the
+  server anyway, which runs until the stop window kills it unsaved. `start.sh` does not share this: its `stopServer`
+  always ends with `exit 143`, so the script stops without starting the server. It has only the window between the
+  background launch and `SERVER_PID=$!`, where a stop exits without forwarding and leaves the server it just started
+  behind. (This entry first said both templates lose an early stop; reading bash's handler disproved that half.) The
+  stop case of `theFishTemplateForwardsATerminationSignalAndKeepsTheServersExitStatus` also lacks the watchdog its
+  exit cases have.
+- **C-2, confirmed (read): the grinder grinds a project whose every Minecraft line was skipped again on every sweep.**
+  Freshness is `VerdictStore.newestVerification`, and a report with an empty `perTarget` records nothing. Introduced as
+  visible, not caused, by `fix(clientside): a report names every Minecraft line it could not grind, and why`.
+
+## MEDIUM
+
+- **C-3, confirmed (read): a Modrinth search that failed is remembered as one that found nothing, for the life of the
+  process.** `ModrinthPlatform.searchCandidates` turns any exception into `emptyList()`, and `BootVerifier` records a
+  fruitless search whenever no probed hit matched, including when a hit's download returned null.
+- **C-4, confirmed (read): the search memo is keyed by Minecraft line, the search by exact version**, so a fruitless
+  search at 1.20.1 suppresses the one at 1.20.4.
+- **C-5, confirmed (read): the SPA's page walk can end silently on a partial list.** `pages.ts` splits the `Link` header
+  on every comma, and `Paging.link` copies the request's other query parameters into the links as the client encoded
+  them, so a literal comma in one (sent by a proxy or another client) leaves no `next` the split can find; the
+  `rows < total` guard runs only when the header is absent. Fix both sides: encode what the link copies, and parse the
+  header properly. `PagingTest`'s `links()` helper splits the same way.
+- **C-6, confirmed (read): `Paging.read`'s keyset criteria have no unit test.** Only the embedded-mongod `ListPagingIT`
+  pins `lt`/`gt` and the equal-prefix logic, and those tests skip where `mongod` cannot start. `ListPagingIT` also walks
+  neither `events/all` nor `events/serverpack/{id}` nor `events/status/{status}`, and only `ModPack` has the
+  delete-during-walk case.
+- **C-7, confirmed (read): `anArchiveTakesNoVersionsFromAManifestInTheSharedExtractionDirectory` asserts only
+  `assertNotEquals`**, which any parse failure also satisfies; it has no positive control, plants its manifest in the
+  shared modpacks directory, and `ManifestCandidatesTest`'s 7-entry pin holds only because a relaxed mock's
+  `modpacksDirectory` differs from the real parent. `parentIsInstanceFolder`'s edges (a symlinked modpacks directory, a
+  destination equal to it, no parent) are untested.
+- **C-8, confirmed (read): the Modrinth request encoding is untested.** `aSearchForAModIdAsksForModsOfThatLoader…`
+  URL-decodes before asserting, with an id that needs no encoding, so removing `encoded()` stays green.
+- **C-9, confirmed (read): `ClientsideReportRenderer`'s one-line flattening of a skipped line's reason is untested**, and
+  the grinder's `Done` log line prints the same platform-quoted reason unflattened. Flatten at the source.
+
+## LOW
+
+- **C-10:** `Paging.request`'s `after ?: request.getParameter(AFTER)` falls back to the parameter it already read.
+- **C-11:** HELP.md's `600 s × 0.6 MiB/s × cores per scan` contradicts its own "a scan keeps one core busy"; the
+  measured limits are about 360 MiB with a core to itself and 180 MiB when two scans share one. `SCAN-CAPACITY.md` §5
+  says "two rounds" where the slow fixtures had one, and calls a maximum of two samples p95.
+- **C-12:** HELP.md's nginx comment "10 MB holds about 160,000 addresses" — nginx's documentation says one megabyte
+  keeps about 16 thousand 64-byte or 8 thousand 128-byte states, so 80,000 to 160,000 depending on the platform.
+- **C-13:** `svc-spc/run` reads `SPC_JVM_OPTIONS` with `read -r -a`, which stops at the first newline; nothing documents
+  the value as one line. `svc-spc-run-test.sh` and `init-spc-config-test.sh` say "run by hand or from CI", and no
+  workflow runs them.
+- **C-14:** a blank stored `font.family` adds a blank entry to the family list (only `null` falls back), and no test
+  asserts that saving puts the family into `UIManager`'s `defaultFont`.
+- **C-15:** `B42` in `BACKLOG.md` still states the old page-number contract and D4 in the present tense;
+  `serverpackcreator-clientside/CLAUDE.md` still says `ClientsideVerifier.report` asks `pickGrindTargets`.
+- **C-16:** the dev compose publishes port 5005 always; a second stack conflicts on it.
+- **C-17:** `swaggerAnnotations` and springdoc are coupled only by a comment; no Renovate group keeps them together.
+- **C-18:** the ten key deletions left blank-line runs in `Translations_zn_GB.properties`.
+
+## Verified clean — do not re-litigate
+
+- `SPC_JVM_OPTIONS` reaches `java` as separate, unglobbed arguments; the planted-file glob trap in its test really fails
+  the unquoted mutation; port 5005 is bound to `127.0.0.1` in the dev compose only.
+- The cursor codec refuses an empty cursor, bad Base64, an unknown type tag, a non-numeric long and a missing or extra
+  key with a 400; every list order has a matching `@CompoundIndex`; `api-docs.yaml` matches the controllers (47 paths,
+  19 paging routes, each with `after`, `size`, the 400 and both headers).
+- The Modrinth search runs only for `Unmapped` plans, after the linked projects, at most `MAX_SEARCH_PROBES` downloads,
+  and stages only a jar whose own descriptor names the id.
+- The fish template's server-exits-before-the-handler race did not reproduce in 250 runs (150 idle, 100 loaded), and
+  the 42, 7 and 143 statuses held.
+- The B66 baseline's numbers match their result files (sizes, timings, rates, memory and `/tmp` peaks).
+
+## Decisions for Griefed (asked 2026-12-19)
+
+- The ten removed `Translations` members (see `REFACTOR-AUDIT.md`, same date).
+- C-2: a project with only skipped lines either records a marker verdict (touches `VERDICT_RANK`, `/as-properties` and
+  the reports) or a separate last-attempted time that only the freshness check reads.
+- C-13: document `SPC_JVM_OPTIONS` as one line or read the whole value; wire the two Docker tests into CI or drop the
+  claim.
+
+# 2026-12-20 — resolution of the clean-slate analysis (C-1 to C-18)
+
+Every finding is fixed; subjects, since the fold rewrites hashes. Each behaviour fix was pinned red first, and its message
+quotes the mutation.
+
+| Finding | Fixed by |
+|---|---|
+| C-1 | `fix(api): the fish start script ends on a stop that comes before the server starts`, with `fix(api): the bash start script forwards a stop that lands while the server is being launched` and the fish stop case's watchdog; `docs: the analysis's stop-race finding names start.fish alone; bash leaves only the launch window` corrects the finding's wording |
+| C-2 | `fix(grinder): a project whose every Minecraft line was skipped is remembered, not ground again every sweep` (the marker verdict, Griefed's call) |
+| C-3 | `fix(clientside): a search that could not be made is not remembered as one that found nothing`, and `…whose hit could not be read is not remembered as fruitless` for the same shape on the read side |
+| C-4 | `fix(clientside): a search that found nothing is remembered for the version it searched, not the whole line` |
+| C-5 | `fix(frontend): the page walk finds the next link when a link holds a comma` |
+| C-6 | `test(web): pin the query Paging.read sends without a database`, and `test(web): walk every event list and delete during a walk of every list` |
+| C-7 | `test(api): the shared-directory manifest guard asserts what it reads and is shown able to fail`, after `fix(api): a modpack at a filesystem root offers no parent manifests…` |
+| C-8 | `fix(clientside): the Modrinth search sends its facets as JSON data and asks nothing for a blank id` |
+| C-9 | `fix(clientside): a skipped line's reason is one printable line, whatever the platform published` |
+| C-10 | `fix(web): a parameter a list's Link header copies cannot split the header or end the link` |
+| C-11, C-12, C-15 | `docs: correct what the clean-slate audit found the documents saying wrongly` |
+| C-13 | `ci: the docker job runs the s6 scripts' tests, which said CI ran them and nothing did` (Griefed's call), and the one-line value documented in `svc-spc/run` by the docs commit above |
+| C-14 | `fix(gui): a blank stored font family reads as the default, and saving is shown to reach the GUI` |
+| C-16 | `fix(dev): SPC_DEBUG_PORT moves the debugger's port on the host, so a second stack does not collide on 5005` |
+| C-17 | `chore(ci): Renovate updates springdoc and the swagger annotations together` |
+| C-18 | `style(api): the Chinese translations lose the blank lines the Java-path keys left behind` |

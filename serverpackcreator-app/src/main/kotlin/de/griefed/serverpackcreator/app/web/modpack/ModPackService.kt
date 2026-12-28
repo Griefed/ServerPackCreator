@@ -19,20 +19,25 @@
  */
 package de.griefed.serverpackcreator.app.web.modpack
 
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.config.ConfigurationHandler
 import de.griefed.serverpackcreator.api.config.ModpackSource
 import de.griefed.serverpackcreator.api.config.PackConfig
-import de.griefed.serverpackcreator.api.utilities.common.deleteQuietly
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPackRepository
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.storage.StorageException
 import de.griefed.serverpackcreator.app.web.storage.StorageSystem
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
+import org.springframework.data.mongodb.core.FindAndModifyOptions
+import org.springframework.data.mongodb.core.MongoOperations
+import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
 import org.springframework.data.mongodb.gridfs.GridFsOperations
 import org.springframework.data.mongodb.gridfs.GridFsTemplate
 import org.springframework.stereotype.Service
@@ -52,6 +57,7 @@ class ModPackService @Autowired constructor(
     private val configurationHandler: ConfigurationHandler,
     private val modPackDownloadRepository: ModPackDownloadRepository,
     private val serverPackRepository: ServerPackRepository,
+    private val mongoOperations: MongoOperations,
     gridFsTemplate: GridFsTemplate,
     gridFsOperations: GridFsOperations,
     apiProperties: ApiProperties,
@@ -64,28 +70,24 @@ class ModPackService @Autowired constructor(
     )
 
     /**
-     * Increment the download counter for a given modpack entry in the database identified by the
-     * database id.
-     *
-     * @author Griefed
+     * Count one download of [modPack] and record it, answering the counted modpack; empty when it is no longer stored.
+     * The count is one atomic increment that never inserts, so concurrent downloads are all counted and a modpack
+     * deleted meanwhile, by a reset say, stays deleted.
      */
     fun updateDownloadStats(modPack: ModPack): Optional<ModPack> {
-        val request = modpackRepository.findById(modPack.id!!)
-        if (request.isPresent) {
-            val pack = request.get()
-            pack.downloads = pack.downloads!! + 1
-            modPackDownloadRepository.save(ModPackDownload(modPack))
-            return Optional.of(modpackRepository.save(pack))
-        } else {
-            return Optional.empty()
-        }
+        val counted = mongoOperations.findAndModify(
+            Query.query(Criteria.where("id").`is`(modPack.id)), Update().inc("downloads", 1),
+            FindAndModifyOptions.options().returnNew(true), ModPack::class.java
+        ) ?: return Optional.empty()
+        modPackDownloadRepository.save(ModPackDownload(counted))
+        return Optional.of(counted)
     }
 
     /**
      * The already-stored modpack whose contents hash to [sha256], if there is one.
      *
      * This is how a re-upload is recognised, so it runs on every upload. Extracted from
-     * [saveUploadedFile] to be testable on its own — that method also wants GridFS, a storage system
+     * [saveLandedUpload] to be testable on its own — that method also wants GridFS, a storage system
      * and the API's ConfigurationHandler, none of which duplicate-detection depends on.
      */
     fun existingUploadOf(sha256: String?): Optional<ModPack> =
@@ -99,36 +101,31 @@ class ModPackService @Autowired constructor(
         }
 
     /**
-     * Store the multipart-file to disk. If a match in SHA256 hashes is found, a [StorageException] is thrown to prevent
-     * duplicates and save storage.
-     *
-     * @author Griefed
+     * Land [file] in [directory] under a landing copy's name, as [saveLandedUpload] takes it; empty when it cannot be
+     * written.
+     */
+    fun landUpload(file: MultipartFile, directory: Path): Optional<File> = storage.land(file, directory)
+
+    /**
+     * Validate, de-duplicate and commit an upload already on disk under a landing copy's name, as [StorageSystem.land]
+     * writes one. The caller owns [landed] and deletes it.
      */
     @Throws(StorageException::class)
-    fun saveUploadedFile(file: MultipartFile): ModPack {
-        val landed = storage.land(file).orElseThrow {
+    fun saveLandedUpload(landed: File): ModPack {
+        rejectIfInvalid(landed)
+        rejectIfDuplicate(storage.sha256Of(landed))
+
+        val savedFile = storage.store(landed).orElseThrow {
             StorageException("The modpack you uploaded could not be stored. Please try again.")
         }
-        try {
-            rejectIfInvalid(landed)
-            rejectIfDuplicate(storage.sha256Of(landed))
-
-            val savedFile = storage.store(landed).orElseThrow {
-                StorageException("The modpack you uploaded could not be stored. Please try again.")
-            }
-            val modpack = ModPack()
-            modpack.status = ModPackStatus.QUEUED
-            modpack.source = ModpackSource.ZIP
-            modpack.fileID = savedFile.id
-            modpack.sha256 = savedFile.sha256
-            modpack.name = savedFile.originalName
-            modpack.size = savedFile.size
-            return modpackRepository.save(modpack)
-        } finally {
-            // Always, including on the accepted path: the landing copy is a second full copy of the
-            // archive, and leaving it made every upload wait on the 00:30 sweep to halve its own cost.
-            landed.deleteQuietly()
-        }
+        val modpack = ModPack()
+        modpack.status = ModPackStatus.QUEUED
+        modpack.source = ModpackSource.ZIP
+        modpack.fileID = savedFile.id
+        modpack.sha256 = savedFile.sha256
+        modpack.name = savedFile.originalName
+        modpack.size = savedFile.size
+        return modpackRepository.save(modpack)
     }
 
     /** Refuse an archive that is not a usable modpack, naming what was wrong with it. */
@@ -156,12 +153,28 @@ class ModPackService @Autowired constructor(
     }
 
     /**
-     * Save the provided modpack to the database. If the provided modpack already exists, it is updated.
-     *
-     * @author Griefed
+     * Write what a generation step found out about [modpack]: its status, the project it turned out to be once a check
+     * found one, and [serverPack] once one was generated. Field by field rather than the whole document, so what was
+     * written since [modpack] was read is kept: a download counted, another build's server pack, the project another
+     * build's check found. A modpack deleted meanwhile stays deleted, and the answer is whether it was still there.
      */
-    fun saveModpack(modpack: ModPack): ModPack {
-        return modpackRepository.save(modpack)
+    fun recordProgress(modpack: ModPack, serverPack: ServerPack? = null): Boolean {
+        val update = Update().set("status", modpack.status)
+        if (modpack.projectID.isNotEmpty() && modpack.versionID.isNotEmpty()) {
+            update.set("projectID", modpack.projectID).set("versionID", modpack.versionID).set("source", modpack.source)
+        }
+        serverPack?.let { generated -> update.addToSet("serverPacks", generated) }
+        return mongoOperations.updateFirst(Query.query(Criteria.where("id").`is`(modpack.id)), update, ModPack::class.java)
+            .matchedCount > 0
+    }
+
+    /** Take [serverPack] off the server packs of the modpack [modpackId] names, field by field as [recordProgress] writes. */
+    fun removeServerPack(modpackId: String, serverPack: ServerPack) {
+        mongoOperations.updateFirst(
+            Query.query(Criteria.where("id").`is`(modpackId)),
+            Update().pull("serverPacks", serverPack),
+            ModPack::class.java
+        )
     }
 
     /**
@@ -177,16 +190,6 @@ class ModPackService @Autowired constructor(
     /** One modpack by id, empty when there is none. */
     fun getModpack(id: String): Optional<ModPack> {
         return modpackRepository.findById(id)
-    }
-
-    /** Every modpack, newest first by default. */
-    fun getModpacks(sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")): List<ModPack> {
-        return modpackRepository.findAll(sort)
-    }
-
-    /** One page of modpacks, as a `Page` so the caller learns the total. */
-    fun getModpacks(sizedPage: PageRequest, sort: Sort = Sort.by(Sort.Direction.DESC, "dateCreated")): Page<ModPack> {
-        return modpackRepository.findAll(sizedPage.withSort(sort))
     }
 
     /** The modpack a server pack was generated from, by the server pack's id. */
@@ -253,5 +256,14 @@ class ModPackService @Autowired constructor(
     @Throws(IOException::class, IllegalArgumentException::class)
     fun getModPackArchive(modPack: ModPack): Optional<File> {
         return storage.load(modPack.fileID!!)
+    }
+
+    /** One window of the modpacks, as [scroll] names it. */
+    fun getModpackPage(scroll: Scroll): Rows<ModPack> = Paging.read(mongoOperations, ModPack::class.java, null, scroll)
+
+    /** The order modpacks are listed in. */
+    companion object {
+        /** Newest first, ties broken by id so that neighbouring pages neither overlap nor skip a row. */
+        val ORDER: Sort = Sort.by(Sort.Direction.DESC, "dateCreated").and(Sort.by(Sort.Direction.DESC, "id"))
     }
 }

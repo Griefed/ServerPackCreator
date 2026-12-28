@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.plugin.servertest.session
 
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import org.apache.logging.log4j.LogManager
@@ -89,7 +90,7 @@ class ServerLauncher(
     }
 ) {
 
-    private val log: Logger = LogManager.getLogger("AddonsLogger")
+    private val log: Logger = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
 
     /**
      * Take everything [pack] needs and build its session, or refuse and take nothing.

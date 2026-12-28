@@ -86,8 +86,21 @@ internal class CrossPlatformDependencyTest {
 
     private val candidate = projectOf("Modrinth", "some-addon", listOf(fileFor("some-addon-1.0.0.jar")))
 
-    /** Every `(platform, ref)` the staging asked about, in order. */
+    /**
+     * Every `(platform, ref)` the staging asked about, in order. Where the booted Minecraft version has published patch
+     * neighbours, a platform whose project has no usable build is asked twice, exactly and then across the line
+     * (`BootVerifier.resolveDependencyAcrossTheLine`). Which release is newest moves with Mojang's calendar, so the tests
+     * assert the order of the platforms, not how often the home platform is asked.
+     */
     private val asked = mutableListOf<String>()
+
+    /** Asserts that every ask before [fallback] was [home]'s, and that [fallback] is the last ask, made once. */
+    private fun assertHomeThenFallbackOnce(home: String, fallback: String, message: String) {
+        Assertions.assertEquals(fallback, asked.lastOrNull(), "$message: $asked")
+        Assertions.assertEquals(1, asked.count { it == fallback }, "$message, and the fallback is asked once: $asked")
+        val beforeTheFallback = asked.dropLast(1)
+        Assertions.assertTrue(beforeTheFallback.isNotEmpty() && beforeTheFallback.all { it == home }, "$message: $asked")
+    }
 
     /** The home platform: it carries the project, and it publishes no build this boot can use. */
     private val home = object : ModPlatform {
@@ -154,9 +167,8 @@ internal class CrossPlatformDependencyTest {
             listOf("some-addon-1.0.0.jar", "somelib-fabric-1.0.0.jar"), staged,
             "which site hosts the jar says nothing about whether the pack can boot with it"
         )
-        Assertions.assertEquals(
-            listOf("Modrinth/somelib", "CurseForge/somelib"), asked,
-            "and the candidate's own platform is asked first: the other one is the fallback"
+        assertHomeThenFallbackOnce(
+            "Modrinth/somelib", "CurseForge/somelib", "the candidate's own platform is asked first: the other one is the fallback"
         )
     }
 
@@ -181,7 +193,10 @@ internal class CrossPlatformDependencyTest {
         val staged = stage(workDir, emptyList())
 
         Assertions.assertEquals(listOf("some-addon-1.0.0.jar"), staged)
-        Assertions.assertEquals(listOf("Modrinth/somelib"), asked, "nothing else exists to ask")
+        Assertions.assertTrue(
+            asked.size in 1..2 && asked.all { it == "Modrinth/somelib" },
+            "nothing else exists to ask, and the home platform is asked exactly, then across the line at most: $asked"
+        )
     }
 
     /**
@@ -228,6 +243,6 @@ internal class CrossPlatformDependencyTest {
         val staged = stage(workDir, listOf(other(publishes = false)))
 
         Assertions.assertEquals(listOf("some-addon-1.0.0.jar"), staged)
-        Assertions.assertEquals(listOf("Modrinth/somelib", "CurseForge/somelib"), asked)
+        assertHomeThenFallbackOnce("Modrinth/somelib", "CurseForge/somelib", "the home platform is asked before the other one")
     }
 }

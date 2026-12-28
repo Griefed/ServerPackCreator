@@ -21,6 +21,7 @@ package de.griefed.serverpackcreator.clientside
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import de.griefed.serverpackcreator.clientside.platform.DeclaredSupport
+import de.griefed.serverpackcreator.clientside.platform.SkippedLine
 import de.griefed.serverpackcreator.clientside.verdict.BootDecision
 import de.griefed.serverpackcreator.clientside.verdict.BootResult
 import de.griefed.serverpackcreator.clientside.verdict.ClientsideReport
@@ -433,5 +434,48 @@ internal class ClientsideReportRendererTest {
         val hostile = crashedOnNeoForge.copy(suggestedEntry = "x`|y-")
         val rendered = ClientsideReportRenderer.renderMarkdown(report.copy(perTarget = listOf(hostile)))
         Assertions.assertTrue("``x`\\|y-``" in rendered, rendered)
+    }
+
+    /** A skipped line is listed with its reason, so an empty table is never left unexplained. */
+    @Test
+    fun everySkippedLineIsListedWithItsReason() {
+        val rendered = ClientsideReportRenderer.renderMarkdown(
+            report.copy(
+                perTarget = emptyList(),
+                suggestedEntries = emptyList(),
+                skippedLines = listOf(
+                    SkippedLine("1.21", "no Forge build can be installed for Minecraft 1.21.1"),
+                    SkippedLine("1.20", "published only for Paper, which no grind boots")
+                )
+            )
+        ).lines()
+
+        val heading = rendered.indexOf("### Minecraft versions not ground")
+        Assertions.assertTrue(heading >= 0, rendered.joinToString("\n"))
+        Assertions.assertEquals(
+            listOf(
+                "- Minecraft 1.21: no Forge build can be installed for Minecraft 1.21.1",
+                "- Minecraft 1.20: published only for Paper, which no grind boots"
+            ),
+            rendered.subList(heading + 1, heading + 3)
+        )
+    }
+
+    /** A project naming no Minecraft version at all says so instead of rendering an empty table alone. */
+    @Test
+    fun aReportWithNoRowsAndNoSkippedLineSaysNothingNamedAMinecraftVersion() {
+        val rendered = ClientsideReportRenderer.renderMarkdown(report.copy(perTarget = emptyList()))
+
+        Assertions.assertTrue(
+            "_No published file names a Minecraft version, so nothing could be ground._" in rendered.lines(), rendered
+        )
+        Assertions.assertFalse("### Minecraft versions not ground" in rendered, rendered)
+    }
+
+    /** A report whose every line was ground carries no skipped-lines section. */
+    @Test
+    fun aReportWithoutSkippedLinesHasNoSection() {
+        Assertions.assertFalse("### Minecraft versions not ground" in markdown, markdown)
+        Assertions.assertFalse("nothing could be ground" in markdown, markdown)
     }
 }

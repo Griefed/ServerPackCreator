@@ -47,9 +47,10 @@ ConfigurationHandler.checkConfiguration -> isZip -> checkManifests
   -> getAndSetIcon -> WebUtilities.downloadFile -> openTimedStream -> …
 ```
 
-`getAndSetIcon` fetches a CurseForge thumbnail. A call documented as a *check* reaches a third-party
-host. It is timeout-bounded, so it is not a hang, but it is a responsibility leak and the single best
-argument this metric produces. Filed as a backlog entry rather than fixed here.
+`getAndSetIcon` fetched a CurseForge thumbnail. A call documented as a *check* reached a third-party
+host. It was timeout-bounded, so it was not a hang, but it was a responsibility leak and the single best
+argument this metric produced. Filed as B46, and gone for 10.0.0: reading a manifest records the icon's
+URL, and only the explicit `downloadModpackIcon` fetches it.
 
 **Nothing points outward.** No chain from `-api` reaches `-app`, `-clientside`, `-grinder` or the
 frontend. The inward-dependency rule holds in the bytecode, not merely in prose.

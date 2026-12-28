@@ -107,7 +107,7 @@ internal class DockerJavaContainerEngineIT {
     fun closeRemovesAContainerLeftRunningByAnAbandonedRun() {
         val drainEngine = DockerJavaContainerEngine()
         val booting = Thread {
-            runCatching {
+            val _ = runCatching {
                 drainEngine.run(busyboxSpec("echo booting; sleep 300"), Regex("this-never-appears"), Duration.ofMinutes(5))
             }
         }.apply { isDaemon = true; start() }
@@ -189,7 +189,7 @@ internal class DockerJavaContainerEngineIT {
         val sawSignal = java.util.concurrent.atomic.AtomicBoolean(false)
         val trapInstalled = CountDownLatch(1)
         val booting = Thread {
-            runCatching {
+            val _ = runCatching {
                 signalEngine.run(
                     // `sleep & wait` rather than a loop of foreground sleeps: a trap runs only once the current
                     // foreground command returns, so looping `sleep 1` spends up to a second of the grace window
@@ -261,7 +261,7 @@ internal class DockerJavaContainerEngineIT {
     fun reapsALabelledOrphanLeftByAPreviousProcess() {
         val orphanEngine = DockerJavaContainerEngine()
         Thread {
-            runCatching {
+            val _ = runCatching {
                 orphanEngine.run(busyboxSpec("echo orphan-alive; sleep 300"), Regex("this-never-appears"), Duration.ofMinutes(5))
             }
         }.apply { isDaemon = true; start() }

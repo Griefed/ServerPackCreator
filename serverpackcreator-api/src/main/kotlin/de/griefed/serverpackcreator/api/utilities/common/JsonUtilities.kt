@@ -23,6 +23,7 @@ import com.fasterxml.jackson.core.json.JsonReadFeature
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import de.griefed.serverpackcreator.api.settings.NetworkConfig
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -183,10 +184,13 @@ class JsonUtilities(
     fun getJson(file: File): JsonNode = getJson(file.readText(Charsets.UTF_8))
 
     /**
-     * The [JsonNode] parsed from the data at [url].
-     * @throws IOException when the file could not be parsed/read into a [JsonNode].
+     * The [JsonNode] parsed from the data at [url], read with [NetworkConfig]'s default timeouts, since nothing here
+     * knows the configured ones; without them a host that never answers would hold the caller forever.
+     * @throws IOException when the data could not be read in time or parsed into a [JsonNode].
      * @author Griefed
      */
     @Throws(IOException::class)
-    fun getJson(url: URL): JsonNode = objectMapper.readTree(url)
+    fun getJson(url: URL): JsonNode =
+        url.timedConnection(NetworkConfig.DEFAULT_CONNECT_TIMEOUT, NetworkConfig.DEFAULT_READ_TIMEOUT)
+            .getInputStream().use { stream -> objectMapper.readTree(stream) }
 }

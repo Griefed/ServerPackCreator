@@ -21,11 +21,13 @@ package de.griefed.serverpackcreator.app.web.serverpack
 
 import de.griefed.serverpackcreator.app.web.DownloadCount
 import de.griefed.serverpackcreator.app.web.DownloadDisposition
+import de.griefed.serverpackcreator.app.web.PagedList
+import de.griefed.serverpackcreator.app.web.Paging
 import de.griefed.serverpackcreator.app.web.modpack.ModPackService
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
-import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
@@ -41,7 +43,7 @@ import org.springframework.web.bind.annotation.*
  */
 @Suppress("unused")
 @RestController
-@CrossOrigin(origins = ["*"])
+@CrossOrigin(origins = ["*"], exposedHeaders = [Paging.TOTAL_COUNT_HEADER, Paging.LINK_HEADER])
 @RequestMapping("/api/v2/serverpacks")
 class ServerPackController @Autowired constructor(
     private val serverPackService: ServerPackService,
@@ -125,34 +127,26 @@ class ServerPackController @Autowired constructor(
         return downloadServerPack(serverPackId, range, method)
     }
 
-    /**
-     * Retrieve a list of all available server packs.
-     *
-     * @author Griefed
-     */
+    /** One page of the server packs, newest first; [Paging] explains the parameters, the 400s and the headers. */
+    @PagedList
     @GetMapping("/all", produces = ["application/json"])
     @ResponseBody
-    fun getAllServerPacks(): ResponseEntity<List<ServerPack>> {
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            serverPackService.getServerPacks()
-        )
-    }
+    fun getAllServerPacks(
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ServerPack>> =
+        Paging.answer(serverPackService.getServerPackPage(Paging.request(request, after, size, ServerPackService.ORDER)), request)
 
-    /** One page of server packs, newest first. */
+    /** The pages of [getAllServerPacks], under the name the paginated route always had. */
+    @PagedList
     @GetMapping("/allpaginated", produces = ["application/json"])
     @ResponseBody
     fun getAllServerPacksPaginated(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "100") size: Int
-    ): ResponseEntity<List<ServerPack>> {
-        val serverPacks = mutableListOf<ServerPack>()
-        val sizedPage = PageRequest.of(page, size)
-        val pageServerPacks = serverPackService.getServerPacks(sizedPage)
-        serverPacks.addAll(pageServerPacks.content)
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE).body(
-            serverPacks
-        )
-    }
+        @RequestParam(required = false) after: String?,
+        @RequestParam(defaultValue = Paging.DEFAULT_SIZE_TEXT) size: Int,
+        request: HttpServletRequest
+    ): ResponseEntity<List<ServerPack>> = getAllServerPacks(after, size, request)
 
     /** One server pack by id. */
     @GetMapping("/{id:[0-9a-zA-Z]+}", produces = ["application/json"])
@@ -168,15 +162,16 @@ class ServerPackController @Autowired constructor(
     }
 
     /**
-     * GET request for voting whether a server pack works or not.
+     * POST request for voting whether a server pack works or not. A POST because it changes the count, so a link
+     * preview, a prefetch or an `<img>` on another page cannot cast one. It does not stop a forged vote: the controller
+     * allows every origin and the route asks for no token, so a form on any page can still post one.
      *
-     * [id] — The id of the server pack to vote for. [vote] — The vote, consisting of the id of the server pack and
-     * whether the vote should be incremented or decremented. Example `42,up` or `23,down`. Returns responseEntity
-     * OK/BadRequest/NotFound.
+     * [id] — The id of the server pack to vote for. [vote] — `up` or `down`, as in `/vote/42&up`. Returns
+     * responseEntity OK/BadRequest/NotFound.
      *
      * @author Griefed
      */
-    @GetMapping("/vote/{id:[0-9a-zA-Z]+}&{vote}")
+    @PostMapping("/vote/{id:[0-9a-zA-Z]+}&{vote}")
     @ResponseBody
     fun voteForServerPack(@PathVariable("id") id: String, @PathVariable("vote") vote: String): ResponseEntity<Any> {
         return serverPackService.voteForServerPack(id, vote)

@@ -47,7 +47,9 @@ import java.time.Instant
 internal class VerdictsJsonEndpointTest {
 
     private fun get(port: Int, path: String) = HttpClient.newHttpClient()
-        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path")).build(), BodyHandlers.ofString())
+        .send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
+            .timeout(Duration.ofSeconds(30))
+            .build(), BodyHandlers.ofString())
 
     private val mapper = jacksonObjectMapper()
 

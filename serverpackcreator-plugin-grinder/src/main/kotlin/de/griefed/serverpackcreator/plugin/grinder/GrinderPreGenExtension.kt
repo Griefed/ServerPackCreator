@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.plugin.grinder
 import com.electronwill.nightconfig.core.CommentedConfig
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.api.config.PackConfig
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import de.griefed.serverpackcreator.api.plugins.serverpackhandler.PreGenExtension
 import de.griefed.serverpackcreator.api.utilities.common.Utilities
 import de.griefed.serverpackcreator.api.versionmeta.VersionMeta
@@ -51,7 +52,7 @@ import java.util.Optional
 @Extension
 class GrinderPreGenExtension : PreGenExtension {
 
-    private val pluginsLog = LogManager.getLogger("AddonsLogger")
+    private val pluginsLog = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
 
     /** This extension's name as SPC lists it — one of the two this plugin provides, so it names the
      *  job rather than the plugin. */

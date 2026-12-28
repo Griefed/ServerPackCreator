@@ -72,7 +72,7 @@ data class CurseForgePartition(
             if (parts.size != FIELDS) {
                 return CurseForgePartitions.FIRST
             }
-            val (rawVersion, rawCategory, rawLoader, rawDirection) = parts
+            val [rawVersion, rawCategory, rawLoader, rawDirection] = parts
             val ascending = when (rawDirection) {
                 ASCENDING -> true
                 DESCENDING -> false

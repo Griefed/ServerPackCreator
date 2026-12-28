@@ -30,7 +30,6 @@ import java.io.File
  * @author Griefed
  */
 class ModpackChooser(current: File?, dimension: Dimension) : BaseFileChooser() {
-    constructor(dimension: Dimension) : this(null, dimension)
 
     init {
         currentDirectory = current

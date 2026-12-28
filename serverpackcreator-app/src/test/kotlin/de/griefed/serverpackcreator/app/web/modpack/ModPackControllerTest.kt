@@ -1,20 +1,33 @@
 package de.griefed.serverpackcreator.app.web.modpack
 
+import de.griefed.serverpackcreator.app.web.Scroll
+import de.griefed.serverpackcreator.app.web.assertListRoute
 import de.griefed.serverpackcreator.app.web.assignEntityId
+import de.griefed.serverpackcreator.app.web.generation.GenerationLimitRefusal
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceGate
+import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceRefusal
+import de.griefed.serverpackcreator.app.web.pageOf
+import de.griefed.serverpackcreator.app.web.scan.UploadIntake
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.RunConfiguration
 import de.griefed.serverpackcreator.app.web.serverpack.runconfiguration.RunConfigurationService
+import de.griefed.serverpackcreator.app.web.task.QueueAdmission
+import de.griefed.serverpackcreator.app.web.task.TaskDetail
 import de.griefed.serverpackcreator.app.web.task.TaskExecutionServiceImpl
 import io.mockk.every
-import io.mockk.justRun
 import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import java.time.Duration
 import java.util.*
 
 /**
@@ -26,8 +39,12 @@ internal class ModPackControllerTest {
     private val modpackService: ModPackService = mockk()
     private val runConfigurationService: RunConfigurationService = mockk()
     private val taskExecutionService: TaskExecutionServiceImpl = mockk()
+    private val maintenanceGate = MaintenanceGate()
+    private val uploadIntake: UploadIntake = mockk()
     private val mockMvc: MockMvc = MockMvcBuilders
-        .standaloneSetup(ModPackController(modpackService, runConfigurationService, taskExecutionService))
+        .standaloneSetup(ModPackController(
+            modpackService, runConfigurationService, taskExecutionService, maintenanceGate, uploadIntake
+        ))
         .build()
 
     /**
@@ -94,34 +111,31 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("ERROR"))
     }
 
-    /**
-     * Pins the happy upload-path: the file is stored, a task is queued, and the response carries
-     * modpack- and runconfig-IDs with QUEUED-status.
-     */
+    /** A generation request is refused during maintenance, and nothing is queued or created. */
     @Test
-    fun uploadWithValidFileQueuesGeneration() {
-        val zipFile = MockMultipartFile("file", "pack.zip", "application/zip", "zipzipzip".toByteArray())
-        val modpack = modPack("modpack1", "pack.zip")
-        every {
-            runConfigurationService.createRunConfig("1.20.1", "Forge", "47.2.0", "", "", "")
-        } returns runConfig("runconfig1")
-        every { modpackService.saveUploadedFile(any()) } returns modpack
-        justRun { taskExecutionService.submitTaskInQueue(any()) }
-        mockMvc.perform(
-            MockMvcRequestBuilders.multipart("/api/v2/modpacks/upload")
-                .file(zipFile)
-                .param("minecraftVersion", "1.20.1")
-                .param("modloader", "Forge")
-                .param("modloaderVersion", "47.2.0")
-                .param("startArgs", "")
-                .param("clientMods", "")
-                .param("whiteListMods", "")
-        )
-            .andExpect(MockMvcResultMatchers.status().isOk)
-            .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(true))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("QUEUED"))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.modPackId").value("modpack1"))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.runConfigId").value("runconfig1"))
+    fun aGenerationRequestReachingTheControllerDuringMaintenanceIsRefusedAndQueuesNothing() {
+        every { modpackService.getModpack("modpack1") } returns Optional.of(modPack("modpack1"))
+        every { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) } returns runConfig("rc")
+        every { taskExecutionService.admit(any(), any()) } returns QueueAdmission.QUEUED
+
+        maintenanceGate.closeFor(Duration.ofSeconds(1)) {
+            mockMvc.perform(
+                MockMvcRequestBuilders.post("/api/v2/modpacks/generate")
+                    .param("modPackID", "modpack1")
+                    .param("minecraftVersion", "1.20.1")
+                    .param("modloader", "Forge")
+                    .param("modloaderVersion", "47.2.0")
+                    .param("startArgs", "")
+                    .param("clientMods", "")
+                    .param("whiteListMods", "")
+            )
+                .andExpect(MockMvcResultMatchers.status().isServiceUnavailable)
+                .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(MaintenanceRefusal.MESSAGE))
+            true
+        }
+
+        verify(exactly = 0) { runConfigurationService.createRunConfig(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { taskExecutionService.admit(any(), any()) }
     }
 
     /**
@@ -206,17 +220,84 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.serverPackId").value("serverpack1"))
     }
 
-    /**
-     * Pins the happy generation-path: a new run-configuration queues a generation-task.
-     */
-    @Test
-    fun generationForNewRunConfigurationIsQueued() {
-        val modpack = modPack("modpack1")
-        every { modpackService.getModpack("modpack1") } returns Optional.of(modpack)
+    /** A generation request for [modPackID] with the run configuration "runconfig2", the queue answering [admission]. */
+    private fun requestGeneration(admission: QueueAdmission, modPackID: String = "modpack1"): ResultActions {
+        every { modpackService.getModpack(modPackID) } returns Optional.of(modPack(modPackID))
         every {
             runConfigurationService.createRunConfig("1.20.1", "Forge", "47.2.0", "", "", "")
         } returns runConfig("runconfig2")
-        justRun { taskExecutionService.submitTaskInQueue(any()) }
+        every { taskExecutionService.admit(any(), any()) } returns admission
+        return mockMvc.perform(
+            MockMvcRequestBuilders.post("/api/v2/modpacks/generate")
+                .param("modPackID", modPackID)
+                .param("minecraftVersion", "1.20.1")
+                .param("modloader", "Forge")
+                .param("modloaderVersion", "47.2.0")
+                .param("startArgs", "")
+                .param("clientMods", "")
+                .param("whiteListMods", "")
+        )
+    }
+
+    /**
+     * Pins the happy generation-path: a new run-configuration queues a generation-task for that modpack and that
+     * run configuration.
+     */
+    @Test
+    fun generationForNewRunConfigurationIsQueued() {
+        val asked = slot<TaskDetail>()
+
+        requestGeneration(QueueAdmission.QUEUED)
+            .andExpect(MockMvcResultMatchers.status().isOk)
+            .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(true))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("QUEUED"))
+
+        verify(exactly = 1) { taskExecutionService.admit(capture(asked), any()) }
+        Assertions.assertEquals("modpack1", asked.captured.modpack.id)
+        Assertions.assertEquals("runconfig2", asked.captured.runConfiguration?.id)
+    }
+
+    /** The same build already queued or running is answered 409, naming the modpack and run configuration it is. */
+    @Test
+    fun aBuildAlreadyQueuedOrRunningIsAConflict() {
+        requestGeneration(QueueAdmission.ALREADY_QUEUED)
+            .andExpect(MockMvcResultMatchers.status().isConflict)
+            .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(false))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("QUEUED"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.modPackId").value("modpack1"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.runConfigId").value("runconfig2"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(ModPackController.ALREADY_QUEUED_MESSAGE))
+    }
+
+    /** A full queue is answered exactly as the generation limit's filter answers it before the controller is reached. */
+    @Test
+    fun aFullQueueIsRefusedAsTheFilterRefusesIt() {
+        requestGeneration(QueueAdmission.FULL)
+            .andExpect(MockMvcResultMatchers.status().isServiceUnavailable)
+            .andExpect(MockMvcResultMatchers.header().string("Retry-After", "60"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(false))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.rejection").value("QUEUE_FULL"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.retryAfterSeconds").value(60))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(GenerationLimitRefusal.QUEUE_FULL_MESSAGE))
+    }
+
+    /**
+     * A build generated after the request read its modpack is answered as it would have been had the pack been there:
+     * "already exists", with the pack the queue's check found on a fresh read.
+     */
+    @Test
+    fun aBuildGeneratedMeanwhileIsAnsweredAsExisting() {
+        val stale = modPack("modpack1")
+        val fresh = modPack("modpack1").apply {
+            serverPacks.add(ServerPack(0, runConfig("runconfig2"), null, "pack", null, "modpack1").apply { assignEntityId(this, "builtMeanwhile") })
+        }
+        every { modpackService.getModpack("modpack1") } returnsMany listOf(Optional.of(stale), Optional.of(fresh))
+        every { runConfigurationService.createRunConfig("1.20.1", "Forge", "47.2.0", "", "", "") } returns runConfig("runconfig2")
+        val asked = slot<(TaskDetail) -> Boolean>()
+        every { taskExecutionService.admit(any(), capture(asked)) } answers {
+            if (asked.captured(firstArg())) QueueAdmission.ALREADY_BUILT else QueueAdmission.QUEUED
+        }
+
         mockMvc.perform(
             MockMvcRequestBuilders.post("/api/v2/modpacks/generate")
                 .param("modPackID", "modpack1")
@@ -227,9 +308,19 @@ internal class ModPackControllerTest {
                 .param("clientMods", "")
                 .param("whiteListMods", "")
         )
-            .andExpect(MockMvcResultMatchers.status().isOk)
-            .andExpect(MockMvcResultMatchers.jsonPath("$.success").value(true))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("QUEUED"))
+            .andExpect(MockMvcResultMatchers.status().isBadRequest)
+            .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("GENERATED"))
+            .andExpect(MockMvcResultMatchers.jsonPath("$.serverPackId").value("builtMeanwhile"))
+        // Once for the request and once for the check: the answer names the pack the check found, read no third time.
+        verify(exactly = 2) { modpackService.getModpack("modpack1") }
+    }
+
+    /** A request the queue turns away because maintenance paused it is refused as maintenance, not reported as queued. */
+    @Test
+    fun aRequestThePausedQueueTurnsAwayIsRefusedForMaintenance() {
+        requestGeneration(QueueAdmission.PAUSED)
+            .andExpect(MockMvcResultMatchers.status().isServiceUnavailable)
+            .andExpect(MockMvcResultMatchers.jsonPath("$.message").value(MaintenanceRefusal.MESSAGE))
     }
 
     /**
@@ -238,7 +329,7 @@ internal class ModPackControllerTest {
      */
     @Test
     fun modpacksAreServedByListAndId() {
-        every { modpackService.getModpacks() } returns listOf(modPack("modpack1"))
+        every { modpackService.getModpackPage(any()) } answers { pageOf(firstArg(), 1) { modPack("modpack1") } }
         every { modpackService.getModpack("modpack1") } returns Optional.of(modPack("modpack1"))
         every { modpackService.getModpack("missing") } returns Optional.empty()
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/modpacks/all"))
@@ -249,6 +340,17 @@ internal class ModPackControllerTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.id").value("modpack1"))
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v2/modpacks/missing"))
             .andExpect(MockMvcResultMatchers.status().isNotFound)
+    }
+
+    /** Both modpack list routes answer one page at a time, in newest-first order, and never read the collection whole. */
+    @Test
+    fun everyModpackListRouteIsPaged() {
+        val asked = mutableListOf<Scroll>()
+        every { modpackService.getModpackPage(capture(asked)) } answers { pageOf(firstArg(), 250) { modPack("modpack$it") } }
+
+        for (path in listOf("/api/v2/modpacks/all", "/api/v2/modpacks/allpaginated")) {
+            mockMvc.assertListRoute(path, asked, ModPackService.ORDER)
+        }
     }
 
     /**

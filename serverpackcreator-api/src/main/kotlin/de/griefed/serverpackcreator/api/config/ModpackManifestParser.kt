@@ -26,7 +26,9 @@ import de.griefed.serverpackcreator.api.utilities.common.Utilities
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import java.io.File
 import java.io.IOException
+import java.net.MalformedURLException
 import java.net.URI
+import java.net.URISyntaxException
 import java.util.*
 
 /**
@@ -59,42 +61,71 @@ class ModpackManifestParser(
      * the GUI's editor does, to avoid re-parsing a multi-megabyte `minecraftinstance.json` on every
      * keystroke-pause — can ask instead of duplicating the list and drifting from it.
      *
-     * [destination] — The directory the modpack lives in.
+     * [destination] — The directory the modpack lives in. [parentIsInstanceFolder] — Whether that directory sits
+     * inside a launcher instance, whose `instance.json`, `mmc-pack.json` and `instance.cfg` its parent holds. A
+     * directory an archive was extracted into is not: its parent is shared by every extraction.
      */
-    fun manifestCandidates(destination: String): List<File> {
-        val parent = File(destination).parentFile
-        return listOf(
+    fun manifestCandidates(destination: String, parentIsInstanceFolder: Boolean): List<File> {
+        val own = listOf(
             File(destination, "minecraftinstance.json"),
             File(destination, "manifest.json"),
             File(destination, "modrinth.index.json"),
-            File(destination, "instance.json"),
-            File(parent, "instance.json"),
-            File(parent, "mmc-pack.json"),
-            File(parent, "instance.cfg")
+            File(destination, "instance.json")
         )
+        if (!parentIsInstanceFolder) {
+            return own
+        }
+        val parent = File(destination).absoluteFile.parentFile ?: return own
+        return own + listOf(File(parent, "instance.json"), File(parent, "mmc-pack.json"), File(parent, "instance.cfg"))
     }
+
+    /** [manifestCandidates], with [parentIsInstanceFolder] deciding whether [destination]'s parent is an instance. */
+    fun manifestCandidates(destination: String): List<File> =
+        manifestCandidates(destination, parentIsInstanceFolder(destination))
+
+    /**
+     * [checkManifests], with [parentIsInstanceFolder] deciding whether [destination]'s parent is an instance.
+     *
+     * @author Griefed
+     */
+    fun checkManifests(destination: String, packConfig: PackConfig, configCheck: ConfigCheck = ConfigCheck()): String? =
+        checkManifests(destination, packConfig, configCheck, parentIsInstanceFolder(destination))
+
+    /**
+     * Whether [destination]'s parent can be a launcher instance: any directory but SPC's modpacks directory, into which
+     * every archive is extracted, so that a manifest there belongs to no modpack in particular.
+     */
+    fun parentIsInstanceFolder(destination: String): Boolean =
+        File(destination).absoluteFile.parentFile?.canonicalFile != apiProperties.modpacksDirectory.canonicalFile
 
     /**
      * Check whether various manifests from various launchers exist and use them to update our
-     * ConfigurationModel and pack name.
+     * ConfigurationModel and pack name. Only the files [manifestCandidates] names for [parentIsInstanceFolder] are
+     * read.
      *
      * [configCheck] — Collection of encountered errors, if any, for convenient result-checks. Returns the name of
      * the modpack currently being checked. `null` if the name could not be acquired.
      *
      * @author Griefed
      */
-    fun checkManifests(destination: String, packConfig: PackConfig, configCheck: ConfigCheck = ConfigCheck()): String? {
+    fun checkManifests(
+        destination: String,
+        packConfig: PackConfig,
+        configCheck: ConfigCheck,
+        parentIsInstanceFolder: Boolean
+    ): String? {
         var packName: String? = null
-        val candidates = manifestCandidates(destination)
-        val curseMinecraftInstance = candidates[0]
-        val curseManifest = candidates[1]
-        val modrinthIndex = candidates[2]
-        val atLauncherInstance = candidates[3]
-        val gdLauncherInstance = candidates[4]
-        val mmcPrismPack = candidates[5]
-        val mmcPrismInstance = candidates[6]
+        val candidates = manifestCandidates(destination, parentIsInstanceFolder)
+        val parent = File(destination).absoluteFile.parentFile
+        val curseMinecraftInstance = presentCandidate(candidates, File(destination), "minecraftinstance.json")
+        val curseManifest = presentCandidate(candidates, File(destination), "manifest.json")
+        val modrinthIndex = presentCandidate(candidates, File(destination), "modrinth.index.json")
+        val atLauncherInstance = presentCandidate(candidates, File(destination), "instance.json")
+        val gdLauncherInstance = presentCandidate(candidates, parent, "instance.json")
+        val mmcPrismPack = presentCandidate(candidates, parent, "mmc-pack.json")
+        val mmcPrismInstance = presentCandidate(candidates, parent, "instance.cfg")
         when {
-            curseMinecraftInstance.exists() -> {
+            curseMinecraftInstance != null -> {
                 // Check minecraftinstance.json usually created by Overwolf's CurseForge launcher.
                 // Check misc/curseforge/minecraftinstance.json in the repo
                 try {
@@ -110,7 +141,7 @@ class ModpackManifestParser(
                 }
             }
 
-            curseManifest.exists() && isServerPackManifest(curseManifest) -> {
+            curseManifest != null && isServerPackManifest(curseManifest) -> {
                 // A server pack ServerPackCreator generated, uploaded or selected as a modpack.
                 try {
                     updateConfigModelFromServerPackManifest(packConfig, curseManifest)
@@ -120,7 +151,7 @@ class ModpackManifestParser(
                 }
             }
 
-            curseManifest.exists() && isCurseManifest(curseManifest) -> {
+            curseManifest != null && isCurseManifest(curseManifest) -> {
                 // Check manifest.json usually created by Overwolf's CurseForge launcher.
                 // Check misc/curseforge/manifest.json in the repo
                 try {
@@ -132,7 +163,7 @@ class ModpackManifestParser(
                 }
             }
 
-            modrinthIndex.exists() -> {
+            modrinthIndex != null -> {
                 // Check modrinth.index.json, carried by a .mrpack and kept by launchers that install one.
                 try {
                     updateConfigModelFromModrinthManifest(packConfig, modrinthIndex)
@@ -143,11 +174,11 @@ class ModpackManifestParser(
                 }
             }
 
-            atLauncherInstance.exists() -> {
+            atLauncherInstance != null -> {
                 // Check instance.json usually created by ATLauncher
                 // Check misc/atlauncher/instance.json in the repo
                 try {
-                    updateConfigModelFromATLauncherInstance(packConfig, File(destination, "instance.json"))
+                    updateConfigModelFromATLauncherInstance(packConfig, atLauncherInstance)
                     packName = updatePackName(packConfig, "launcher", "name")
                 } catch (ex: IOException) {
                     log.error("Error parsing config.json from ZIP-file.", ex)
@@ -156,7 +187,7 @@ class ModpackManifestParser(
             }
 
 
-            gdLauncherInstance.exists() -> {
+            gdLauncherInstance != null -> {
                 // Check the instance.json usually created by new versions of GDLauncher, in the parent folder.
                 try {
                     updateConfigModelFromGDInstanceJson(packConfig, gdLauncherInstance)
@@ -167,7 +198,7 @@ class ModpackManifestParser(
                 }
             }
 
-            mmcPrismPack.exists() -> {
+            mmcPrismPack != null -> {
                 // Check mmc-pack.json usually created by MultiMC or Prism Launcher
                 try {
                     updateConfigModelFromMMCPack(packConfig, mmcPrismPack)
@@ -176,7 +207,7 @@ class ModpackManifestParser(
                     configCheck.modpackErrors.add(Translations.configuration_log_error_zip_mmcpack.toString())
                 }
                 try {
-                    if (mmcPrismInstance.exists()) {
+                    if (mmcPrismInstance != null) {
                         packName = updateDestinationFromInstanceCfg(mmcPrismInstance)
                         packConfig.name = packName
                     }
@@ -187,6 +218,13 @@ class ModpackManifestParser(
         }
         return packName
     }
+
+    /**
+     * The candidate in [candidates] named [name] in [directory], or `null` when the list does not offer it, when
+     * [directory] is none — a destination without a parent has no parent candidates — or when the file is absent.
+     */
+    private fun presentCandidate(candidates: List<File>, directory: File?, name: String): File? =
+        directory?.let { dir -> candidates.firstOrNull { it == File(dir, name) && it.exists() } }
 
     /**
      * **`manifest.json`**
@@ -306,16 +344,7 @@ class ModpackManifestParser(
         //even Fabric, Quilt, and NeoForge have the modloader version under this JSON tag
         packConfig.modloaderVersion = base.get("forgeVersion").asText()
         packConfig.minecraftVersion = base.get("minecraftVersion").asText()
-        val urlPath = arrayOf("installedModpack", "thumbnailUrl")
-        val namePath = arrayOf("name")
-        try {
-            getAndSetIcon(json, packConfig, urlPath, namePath)
-        } catch (_: NullPointerException) {
-            // The manifest declares no icon URL/name, so there is no icon to download; leave the
-            // server-icon path unset and continue parsing the rest of the manifest.
-        } catch (ex: Exception) {
-            log.error("Error acquiring icon.", ex)
-        }
+        packConfig.modpackIconUrl = nestedTextOrNull(json, "installedModpack", "thumbnailUrl")
         packConfig.name = packConfig.modpackJson!!.get("name").asText()
         packConfig.projectID = packConfig.modpackJson!!.get("projectID").asText()
         packConfig.versionID = packConfig.modpackJson!!.get("fileID").asText()
@@ -381,16 +410,7 @@ class ModpackManifestParser(
         val loaderVersion = launcher.get("loaderVersion")
         packConfig.modloader = loaderVersion.get("type").asText()
         packConfig.modloaderVersion = loaderVersion.get("version").asText()
-        val urlPath = arrayOf("launcher", "curseForgeProject", "logo", "thumbnailUrl")
-        val namePath = arrayOf("launcher", "name")
-        try {
-            getAndSetIcon(json, packConfig, urlPath, namePath)
-        } catch (_: NullPointerException) {
-            // The manifest declares no icon URL/name, so there is no icon to download; leave the
-            // server-icon path unset and continue parsing the rest of the manifest.
-        } catch (ex: Exception) {
-            log.error("Error acquiring icon.", ex)
-        }
+        packConfig.modpackIconUrl = nestedTextOrNull(json, "launcher", "curseForgeProject", "logo", "thumbnailUrl")
         packConfig.name = packConfig.modpackJson!!.get("launcher").get("name").asText()
         try {
             packConfig.projectID = packConfig.modpackJson!!.get("launcher").get("curseForgeProject").get("id").asText()
@@ -401,14 +421,48 @@ class ModpackManifestParser(
         }
     }
 
-    @Throws(NullPointerException::class)
-    private fun getAndSetIcon(json: JsonNode, packConfig: PackConfig, urlPath: Array<String>, namePath: Array<String>) {
-        val iconUrl = URI(utilities.jsonUtilities.getNestedText(json, *urlPath)).toURL()
-        val iconName = utilities.jsonUtilities.getNestedText(json, *namePath) + ".png"
-        val iconFile = File(apiProperties.iconsDirectory.absolutePath, iconName)
-        if (utilities.webUtilities.downloadFile(iconFile, iconUrl)) {
-            packConfig.serverIconPath = iconFile.absolutePath
+    /**
+     * Downloads the icon [PackConfig.modpackIconUrl] names into the icons directory, named after the modpack, and
+     * points [PackConfig.serverIconPath] at it. `false`, changing nothing, when the manifest named no icon or no usable
+     * name (absent, blank, or ending in a separator), named an icon that is not served over http or https, or the
+     * download failed. Both the URL and the name come from the
+     * manifest, so the icon's file keeps only the name's last part and lands in the icons directory whatever it holds.
+     */
+    fun downloadModpackIcon(packConfig: PackConfig): Boolean {
+        val iconUrl = packConfig.modpackIconUrl ?: return false
+        val iconFileName = File("${packConfig.name ?: return false}.png").name
+        if (iconFileName.removeSuffix(".png").isBlank()) return false
+        val icon = File(apiProperties.iconsDirectory.absolutePath, iconFileName)
+        val downloaded = try {
+            val uri = URI(iconUrl)
+            if (uri.scheme?.lowercase() in setOf("http", "https")) {
+                utilities.webUtilities.downloadFile(icon, uri.toURL())
+            } else {
+                log.warn("Not downloading the modpack icon $iconUrl: only http and https are fetched.")
+                false
+            }
+        } catch (ex: URISyntaxException) {
+            log.error("The modpack icon's URL $iconUrl is malformed.", ex)
+            false
+        } catch (ex: MalformedURLException) {
+            log.error("The modpack icon's URL $iconUrl is malformed.", ex)
+            false
+        } catch (ex: IllegalArgumentException) {
+            log.error("The modpack icon's URL $iconUrl is not absolute.", ex)
+            false
         }
+        if (downloaded) {
+            packConfig.serverIconPath = icon.absolutePath
+        }
+        return downloaded
+    }
+
+    /** The text at [path] in [json], or `null` when the manifest has no element there. */
+    private fun nestedTextOrNull(json: JsonNode, vararg path: String): String? = try {
+        utilities.jsonUtilities.getNestedText(json, *path)
+    } catch (_: NullPointerException) {
+        // getNestedText reports an absent element this way; a manifest that names no icon is not an error.
+        null
     }
 
     /**

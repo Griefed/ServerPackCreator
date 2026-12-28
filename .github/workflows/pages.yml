@@ -55,7 +55,7 @@ env:
   # from Docker Hub by hand, while this action hard-codes
   # `registry.jetbrains.team/p/writerside/builder/writerside-builder`. A Docker Hub tag is not automatically
   # a valid value here, so check both with `docker manifest inspect` before bumping.
-  DOCKER_VERSION: 2026.02.8644
+  DOCKER_VERSION: 2026.12.0586
 
 jobs:
   build:
@@ -97,11 +97,11 @@ jobs:
           location: serverpackcreator-help
           artifact: ${{ env.ARTIFACT }}
 
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
-          java-version: '21'
+          java-version: '25'
           check-latest: true
           cache: 'gradle'
 

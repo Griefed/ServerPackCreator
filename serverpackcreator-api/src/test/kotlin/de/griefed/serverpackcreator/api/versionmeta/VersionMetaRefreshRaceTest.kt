@@ -121,7 +121,7 @@ internal class VersionMetaRefreshRaceTest {
         }
         val refresher = Thread {
             start.await()
-            repeat(rounds) { runCatching { meta.minecraft.update() } }
+            repeat(rounds) { val _ = runCatching { meta.minecraft.update() } }
         }
 
         reader.start(); refresher.start(); start.countDown(); reader.join(); refresher.join()

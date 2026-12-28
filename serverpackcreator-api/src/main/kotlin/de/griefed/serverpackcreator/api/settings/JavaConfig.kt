@@ -138,8 +138,13 @@ class JavaConfig(private val store: PropertyStore) {
         }
 
     /**
-     * Java installation used for installing the modloader server during server pack creation.
+     * The one global Java path, acquired from the system when unset or invalid. Nothing in ServerPackCreator reads it:
+     * generation takes Java per Minecraft version from [javaPaths].
      */
+    @Deprecated(
+        "Nothing reads the global Java path; " +
+            "ServerPackCreator picks Java per Minecraft version with javaPath(javaVersion)."
+    )
     var javaPath = "java"
         get() {
             val prop = store.properties.getProperty(JAVA_FOR_SERVER_INSTALL_KEY, null)
@@ -298,12 +303,12 @@ class JavaConfig(private val store: PropertyStore) {
         }
     }
 
-    /**
-     * Whether a viable path to a Java executable or binary has been configured for
-     * ServerPackCreator.
-     *
-     * @author Griefed
-     */
+    /** Whether the deprecated global [javaPath] names a working Java. */
+    @Deprecated(
+        "Checks the global Java path, which nothing reads; " +
+            "ServerPackCreator picks Java per Minecraft version with javaPath(javaVersion)."
+    )
+    @Suppress("DEPRECATION")
     fun javaAvailable() = checkJavaPath(javaPath)
 
     /**

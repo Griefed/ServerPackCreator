@@ -2,7 +2,7 @@
 # version floor is real and is a hard exit, not a warning: @quasar/app-vite's node-version-check
 # compares against 22.22.0 and calls process.exit(1), so a base image that moves backwards breaks
 # this build with an error naming Node rather than Quasar.
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS builder
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS builder
 
 WORKDIR /tmp/serverpackcreator.de
 
@@ -26,7 +26,7 @@ RUN npm run build
 # image writes to is proven on it, not assumed. Nothing here ships an nginx site-conf (`/api/latest`
 # is a symlink, deliberately, because /config is a VOLUME seeded once), so the site-conf path move
 # between LSIO generations does not reach this image.
-FROM ghcr.io/linuxserver/nginx:1.30.7@sha256:3bd455381c04aaf93efb72be9028ca3a82886251e4ba35c793ee1b06dc2a7cd0
+FROM ghcr.io/linuxserver/nginx:1.30.9@sha256:989a40c65e631267d3c196e6dc4e8bf72bde7e7a25c43e1e0b2b178a47e32a5b
 
 LABEL maintainer="Griefed <griefed@griefed.de>"
 

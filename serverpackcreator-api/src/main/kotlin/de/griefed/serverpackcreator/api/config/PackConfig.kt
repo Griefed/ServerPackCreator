@@ -27,7 +27,6 @@ import com.electronwill.nightconfig.core.io.WritingMode
 import com.electronwill.nightconfig.toml.TomlFormat
 import com.fasterxml.jackson.databind.JsonNode
 import de.griefed.serverpackcreator.api.ApiProperties
-import de.griefed.serverpackcreator.api.ApiWrapper
 import de.griefed.serverpackcreator.api.utilities.common.StringUtilities
 import org.apache.logging.log4j.kotlin.cachedLoggerOf
 import java.io.File
@@ -351,6 +350,12 @@ open class PackConfig() {
     /** The modpack's own manifest, when generation was driven from one (CurseForge/Modrinth export). */
     var modpackJson: JsonNode? = null
 
+    /**
+     * The icon the modpack's launcher manifest names, read with the manifest. Nothing fetches it but
+     * [ConfigurationHandler.downloadModpackIcon], on request.
+     */
+    var modpackIconUrl: String? = null
+
     /** Version of the config format this instance was read from, used to migrate older `.conf` files. */
     var configVersion: String? = null
 
@@ -552,17 +557,6 @@ open class PackConfig() {
         }
         config.set<Any>(inclusionsKey, newInclusionsList)
     }
-
-    /**
-     * Save this configuration to disk, resolving the [ApiProperties] through the global
-     * [ApiWrapper]-singleton. Prefer the explicit [save] overload which receives the
-     * [ApiProperties] directly, avoiding the hidden service-locator dependency.
-     */
-    @Deprecated(
-        "Resolves ApiProperties through the ApiWrapper-singleton.",
-        ReplaceWith("save(destination, apiProperties)")
-    )
-    fun save(destination: File): PackConfig = save(destination, ApiWrapper.api().apiProperties)
 
     /**
      * Save this configuration to disk, using the given [apiProperties] for the configuration

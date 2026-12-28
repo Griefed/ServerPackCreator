@@ -22,7 +22,10 @@ internal class InteractiveCommandLineTest {
             Triple("src/test/resources/modpacks/quilt_tests","src/test/resources/server-packs/quilt","Quilt")
         )
         for (modpack in modpacks) {
-            interactiveCommandLine.cliCommands.feelingLucky(modpack.first,null)
+            Assertions.assertTrue(
+                interactiveCommandLine.cliCommands.feelingLucky(modpack.first, null),
+                "feelingLucky refused or failed ${modpack.third}; the configuration check's errors are in this test's log"
+            )
             var serverPackDir = File(apiWrapper.apiProperties.serverPacksDirectory,modpack.third)
             var serverPackFiles = serverPackDir.listFiles()
             Assertions.assertTrue(serverPackDir.isDirectory)
@@ -36,7 +39,10 @@ internal class InteractiveCommandLineTest {
             Assertions.assertTrue(File(serverPackDir, "start.bat").isFile)
             Assertions.assertTrue(File(serverPackDir, "variables.txt").isFile)
 
-            interactiveCommandLine.cliCommands.feelingLucky(modpack.first,modpack.second)
+            Assertions.assertTrue(
+                interactiveCommandLine.cliCommands.feelingLucky(modpack.first, modpack.second),
+                "feelingLucky refused or failed ${modpack.third} into ${modpack.second}; the errors are in this test's log"
+            )
             serverPackDir = File(modpack.second)
             serverPackFiles = serverPackDir.listFiles()
             Assertions.assertTrue(serverPackDir.isDirectory)

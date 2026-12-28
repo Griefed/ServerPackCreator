@@ -88,7 +88,7 @@ internal class UpdateConfigTimeoutTest {
             try {
                 test(URI("http://127.0.0.1:${stalled.localPort}/serverpackcreator.properties"))
             } finally {
-                accepted.forEach { runCatching { it.close() } }
+                accepted.forEach { val _ = runCatching { it.close() } }
             }
         }
     }

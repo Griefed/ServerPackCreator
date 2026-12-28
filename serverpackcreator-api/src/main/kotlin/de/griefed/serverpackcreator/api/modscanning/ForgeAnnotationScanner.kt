@@ -77,7 +77,7 @@ class ForgeAnnotationScanner(private val objectMapper: ObjectMapper, private val
      */
     override fun read(modJar: File): ScannedMod {
         val modConfig: JsonNode = getJarJson(modJar, caches, objectMapper)
-        val (modId, sidenesses, dependencies) = getSidenessesAndDependencies(modConfig)
+        val [modId, sidenesses, dependencies] = getSidenessesAndDependencies(modConfig)
 
         if (modId == null) {
             // No annotation in the cache carried a modId, so nothing read here can be attributed.

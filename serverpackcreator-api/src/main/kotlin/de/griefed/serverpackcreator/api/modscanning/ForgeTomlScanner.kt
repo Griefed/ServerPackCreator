@@ -90,7 +90,7 @@ open class ForgeTomlScanner(private val tomlParser: TomlParser) : DescriptorScan
     override fun read(modJar: File): ScannedMod {
         val modConfig: CommentedConfig = getConfig(modJar)
         val modId = getModId((modConfig.valueMap()[mods] as ArrayList<*>)[0] as CommentedConfig)
-        val (sidenesses, dependencies) = getSidenessesAndDependencies(modConfig, modId)
+        val [sidenesses, dependencies] = getSidenessesAndDependencies(modConfig, modId)
         return ScannedMod(
             modJar, modId, sidenessOf(sidenesses), dependencies,
             minecraftConstraint = readMinecraftConstraint(modConfig, modId),

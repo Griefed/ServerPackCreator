@@ -74,7 +74,7 @@ internal class PackTableModelTest {
         }
 
         Assertions.assertTrue(
-            (model.getValueAt(0, PackTableModel.STATUS_COLUMN) as String).contains(reason),
+            model.getValueAt(0, PackTableModel.STATUS_COLUMN).contains(reason),
             "A blocked row must name the script the user chose and the pack lacks."
         )
         Assertions.assertFalse(model.startableAt(0))

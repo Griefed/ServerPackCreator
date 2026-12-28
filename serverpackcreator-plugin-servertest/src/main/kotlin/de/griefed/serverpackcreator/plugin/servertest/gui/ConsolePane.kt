@@ -19,6 +19,7 @@
  */
 package de.griefed.serverpackcreator.plugin.servertest.gui
 
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import de.griefed.serverpackcreator.plugin.servertest.pack.PackVariables
 import de.griefed.serverpackcreator.plugin.servertest.session.ServerSession
 import de.griefed.serverpackcreator.plugin.servertest.session.SessionState
@@ -263,6 +264,7 @@ internal fun copyToClipboard(
     try {
         clipboard().setContents(StringSelection(text), null)
     } catch (ex: Exception) {
-        LogManager.getLogger("AddonsLogger").warn("Could not copy $text to the clipboard.", ex)
+        LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
+            .warn("Could not copy $text to the clipboard.", ex)
     }
 }

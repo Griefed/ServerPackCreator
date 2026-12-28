@@ -147,13 +147,14 @@ Should you at any point want to revisit said guide, simply hit *About -> Step-By
 
 ### Required:
 
-* Using the JAR-file release requires Java 21.
+* Using the JAR-file release requires Java 25.
 * Working internet connection recommended.
 
-The installers ship their own Java installations.
+The installers, the AppImages and the Docker image ship their own Java. The x86_64 AppImage also carries its own C
+library, so it runs on musl (Alpine) and non-FHS (NixOS) systems too; the aarch64 AppImage needs glibc 2.17 or newer.
 
 **ATTENTION:** I **can** not and **will** not guarantee that ServerPackCreator will work flawlessly with any other Java
-version other than version 21. Things may break at **random**, at **any** place, if a **different** Java version is used.
+version other than version 25. Things may break at **random**, at **any** place, if a **different** Java version is used.
 You are welcome to try and use any other version, but do **not** report issues back to me if you do encounter problems
 when running ServerPackCreator with a more recent Java version.
 
@@ -539,7 +540,7 @@ done
 # Containerised, no GUI involved. Note this uses a plain JRE image and the JAR — NOT the
 # griefed/serverpackcreator image, which is hard-wired to start the webservice and does not
 # forward arguments to the application.
-docker run --rm -v "$PWD:/work" -w /work eclipse-temurin:21-jre \
+docker run --rm -v "$PWD:/work" -w /work eclipse-temurin:25-jre \
   java -jar /work/ServerPackCreator.jar \
     --home /work/spc-home \
     -feelinglucky "/work/modpacks/SCP" \
@@ -629,6 +630,17 @@ You may edit the following properties inside the `serverpackcreator.properties` 
 | `de.griefed.serverpackcreator.spring.schedules.database.cleanup`       | Time when the database-cleanup operations run.                                                                                       |
 | `de.griefed.serverpackcreator.spring.schedules.files.cleanup`          | Time when the filesystem-cleanup operations run.                                                                                     |
 | `de.griefed.serverpackcreator.spring.schedules.versions.refresh`       | Time when the version-refresh operation runs.                                                                                        |
+| `de.griefed.serverpackcreator.spring.reset.enabled`                    | `true` deletes every modpack, server pack and record on the reset schedule. Off by default; see HELP.md, *Resetting the Webservice*. |
+| `de.griefed.serverpackcreator.spring.schedules.reset`                  | Time when the reset runs, while it is enabled.                                                                                       |
+| `de.griefed.serverpackcreator.spring.security.clamav.enabled`          | Whether ClamAV scans every upload, off by default. See HELP.md, *Scanning Uploads*, for the other `security.clamav.*` properties. |
+| `de.griefed.serverpackcreator.spring.security.ban-uploader-ip`         | Whether an address that uploaded a threat is refused every API request for 24 hours, on by default.                                               |
+| `de.griefed.serverpackcreator.spring.security.ip-whitelist`            | Comma-separated addresses and CIDR ranges that are never banned, such as your reverse proxy's. Empty by default; see HELP.md, *Whitelisting and Blacklisting Addresses*. |
+| `de.griefed.serverpackcreator.spring.security.ip-blacklist`            | Comma-separated addresses and CIDR ranges refused every API request, empty by default.                                                  |
+| `de.griefed.serverpackcreator.spring.upload-ip-restriction.enabled`    | Whether uploads are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Uploads*.              |
+| `de.griefed.serverpackcreator.spring.upload-ip-restriction.hourly-limit` | How many uploads one address may make in any hour, `5` by default.                                                                 |
+| `de.griefed.serverpackcreator.spring.generation-ip-restriction.enabled` | Whether generation requests are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Generations*. |
+| `de.griefed.serverpackcreator.spring.generation-ip-restriction.hourly-limit` | How many generations one address may request in any hour, `10` by default.                                                     |
+| `de.griefed.serverpackcreator.spring.generation-queue.capacity`        | How many generations may be queued or running at once, `50` by default.                                                              |
 | `spring.servlet.multipart.max-file-size`                               | In combination with the property below, this sets the maximum upload size of modpacks.                                               |
 | `spring.servlet.multipart.max-request-size`                            | See above.                                                                                                                           |
 | `de.griefed.serverpackcreator.configuration.directories.mustinclude`   | Directories which must be included in a server pack, if they are present in a modpack.                                               |
@@ -747,7 +759,19 @@ You may edit the following container-properties if you wish to change some parts
 | `SPC_SCHEDULE_DATABASE_CLEANUP`               | Time when the database-cleanup operations run.                                                                                       |
 | `SPC_SCHEDULE_FILES_CLEANUP`                  | Time when the filesystem-cleanup operations run.                                                                                     |
 | `SPC_SCHEDULE_VERSIONS_REFRESH`               | Time when the version-refresh operation runs.                                                                                        |
+| `SPC_RESET_ENABLED`                           | `true` deletes every modpack, server pack and record on `SPC_SCHEDULE_RESET`. Off by default; see HELP.md, *Resetting the Webservice*. |
+| `SPC_SCHEDULE_RESET`                          | Time when the reset runs, while it is enabled.                                                                                       |
+| `SPC_SECURITY_CLAMAV_ENABLED`                 | Whether ClamAV scans every upload, off by default. See HELP.md, *Scanning Uploads*, for the other `SPC_SECURITY_CLAMAV_*` variables. |
+| `SPC_SECURITY_BAN_UPLOADER_IP`                | Whether an address that uploaded a threat is refused every API request for 24 hours, on by default.                                               |
+| `SPC_SECURITY_IP_WHITELIST`                   | Comma-separated addresses and CIDR ranges that are never banned, such as your reverse proxy's. Empty by default; see HELP.md, *Whitelisting and Blacklisting Addresses*. |
+| `SPC_SECURITY_IP_BLACKLIST`                   | Comma-separated addresses and CIDR ranges refused every API request, empty by default.                                                  |
+| `SPC_UPLOAD_IP_RESTRICTION_ENABLED`           | Whether uploads are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Uploads*.              |
+| `SPC_UPLOAD_IP_RESTRICTION_HOURLY_LIMIT`      | How many uploads one address may make in any hour, `5` by default.                                                                   |
+| `SPC_GENERATION_IP_RESTRICTION_ENABLED`       | Whether generation requests are limited per address, on by default; only `false` switches it off. See HELP.md, *Limiting Generations*. |
+| `SPC_GENERATION_IP_RESTRICTION_HOURLY_LIMIT`  | How many generations one address may request in any hour, `10` by default.                                                           |
+| `SPC_GENERATION_QUEUE_CAPACITY`               | How many generations may be queued or running at once, `50` by default.                                                              |
 | `SPC_MAX_UPLOAD_SIZE`                         | This sets the maximum upload size of modpacks.                                                                                       |
+| `SPC_JVM_OPTIONS`                             | Extra options for the application's JVM, on one line, split on whitespace and empty by default. `-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005` lets a debugger attach on port 5005, which you then publish, to `127.0.0.1` only. |
 | `SPC_CONFIGURATION_DIRECTORIES_MUSTINCLUDE`   | Directories which must be included in a server pack, if they are present in a modpack.                                               |
 | `SPC_CONFIGURATION_DIRECTORIES_SHOULDEXCLUDE` | Directories which should be excluded from a server pack.                                                                             |
 | `SPC_CONFIGURATION_FALLBACK_UPDATEURL`        | URL to a `.properties`-file which contains definitions for clientside-only mods.                                                     |

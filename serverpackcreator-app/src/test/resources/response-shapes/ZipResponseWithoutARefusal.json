@@ -1,0 +1,8 @@
+{
+  "message": "Queued",
+  "success": true,
+  "modPackId": "mp1",
+  "runConfigId": "rc1",
+  "serverPackId": null,
+  "status": "QUEUED"
+}

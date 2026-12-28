@@ -25,6 +25,7 @@ import com.electronwill.nightconfig.core.CommentedConfig
 import com.electronwill.nightconfig.core.io.WritingMode
 import com.electronwill.nightconfig.toml.TomlFormat
 import de.griefed.serverpackcreator.api.ApiProperties
+import de.griefed.serverpackcreator.api.plugins.ServerPackCreatorPlugin
 import de.griefed.serverpackcreator.api.utilities.common.Utilities
 import de.griefed.serverpackcreator.api.versionmeta.VersionMeta
 import org.apache.logging.log4j.LogManager
@@ -59,7 +60,7 @@ abstract class ExtensionTab protected constructor(
     /** The config-file corresponding to the ID of the plugin, wrapped in an Optional. */
     protected val configFile: Optional<File>
 ) : JPanel() {
-    protected val log: Logger = LogManager.getLogger("AddonsLogger")
+    protected val log: Logger = LogManager.getLogger(ServerPackCreatorPlugin.PLUGINS_LOGGER_NAME)
 
     /**
      * Save the current configuration of this plugin to the overlying plugins config-file. Requires your

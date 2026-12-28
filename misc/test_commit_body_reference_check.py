@@ -1,7 +1,9 @@
 """Self-test for commit-body-reference-check.py. Run with `python3 -B -m unittest discover -s misc -p 'test_*.py'`.
 
-Every expectation about which tokens the parser extracts was confirmed against conventional-commits-parser
-6.4.0 with conventional-changelog-conventionalcommits@9's parser options, the pair release-generate.yml runs.
+Every expectation was confirmed against the real JavaScript: conventional-commits-parser 7.1.6 extracting
+the references and conventional-changelog-conventionalcommits 10.4.3 — @conventional-changelog/template 1.4.2
+in its wake — deciding which of them the release notes link. `mislinked` models the writer, so a protected
+segment, a mention and an already-linked reference all disappear exactly as they do in the notes.
 """
 
 import importlib.util
@@ -28,8 +30,17 @@ class MislinkedReferences(unittest.TestCase):
     def test_a_backticked_hex_hash_is_not_flagged(self):
         self.assertEqual([], module.mislinked(message("the `#54a896` heading")))
 
-    def test_backticks_protect_only_when_the_closing_tick_touches_the_token(self):
-        self.assertEqual(["#fff"], module.mislinked(message("the `color #fff here` rule")))
+    def test_an_issue_reference_needs_a_digit(self):
+        self.assertEqual([], module.mislinked(message("moved ConfigUtilities#writeConfigToFile here")))
+        self.assertEqual([], module.mislinked(message("the `color #fff here` rule")))
+
+    def test_a_closing_backtick_always_stops_a_reference(self):
+        # A backtick is not a reference terminator, so the token never ends there — it is not extracted at all.
+        self.assertEqual([], module.mislinked(message("see #ab12` next")))
+        self.assertEqual([], module.mislinked(message("see #ab12`` next")))
+
+    def test_a_full_stop_ends_a_reference(self):
+        self.assertEqual(["#ab12"], module.mislinked(message("see #ab12. next")))
 
     def test_an_owner_repo_reference_is_flagged(self):
         self.assertEqual(["gitlab-org/gitlab#327317"],
@@ -42,9 +53,8 @@ class MislinkedReferences(unittest.TestCase):
         self.assertEqual(["forgejo#6657", "717/#718"],
                          module.mislinked(message("upstream forgejo#6657 is fixed", "before #717/#718 landed")))
 
-    def test_a_class_member_reference_is_flagged(self):
-        self.assertEqual(["ConfigUtilities#writeConfigToFile"],
-                         module.mislinked(message("moved ConfigUtilities#writeConfigToFile here")))
+    def test_a_class_member_reference_is_not_flagged(self):
+        self.assertEqual([], module.mislinked(message("moved ConfigUtilities#writeConfigToFile here")))
 
     def test_a_numeric_issue_reference_is_allowed(self):
         self.assertEqual([], module.mislinked(message("Closes #738 #737", "see #123")))
@@ -60,8 +70,8 @@ class MislinkedReferences(unittest.TestCase):
     def test_a_url_hides_every_reference_on_its_line_as_in_the_parser(self):
         self.assertEqual([], module.mislinked(message("see https://example.com/a and #54a896 too")))
 
-    def test_text_before_a_closing_keyword_is_not_parsed(self):
-        self.assertEqual([], module.mislinked(message("#54a896 fixed it")))
+    def test_text_before_a_closing_keyword_is_parsed_after_all(self):
+        self.assertEqual(["#54a896"], module.mislinked(message("#54a896 fixed it")))
 
     def test_a_breaking_change_line_itself_is_not_parsed_but_the_next_line_is(self):
         self.assertEqual(["#def2"], module.mislinked(message("BREAKING CHANGE: see #abc1 now", "#def2 next")))
@@ -69,16 +79,39 @@ class MislinkedReferences(unittest.TestCase):
     def test_a_reference_in_the_header_is_flagged(self):
         self.assertEqual(["#abc1"], module.mislinked("fix: colour #abc1 here\n"))
 
-    def test_the_subject_is_linked_even_inside_backticks(self):
-        self.assertEqual(["#abc1"], module.mislinked("fix: colour `#abc1` here\n"))
+    def test_the_subject_protects_a_backticked_token(self):
+        self.assertEqual([], module.mislinked("fix: the `#54a896` colour\n"))
+
+    def test_the_subject_protects_a_url(self):
+        self.assertEqual([], module.mislinked("fix: see https://x.y/a#b12 now\n"))
+
+    def test_the_subject_protects_a_markdown_link(self):
+        self.assertEqual([], module.mislinked("fix: [link](https://x/#ab12) ok\n"))
+
+    def test_an_alphabetic_subject_reference_is_a_token(self):
+        self.assertEqual(["#write"], module.mislinked("fix: move ConfigUtilities#writeConfigToFile\n"))
+
+    def test_an_owner_repo_subject_reference_is_a_token(self):
+        self.assertEqual(["gitlab-org/gitlab#5"], module.mislinked("fix: close gitlab-org/gitlab#5 now\n"))
+
+    def test_an_upper_case_reference_is_not_linked_in_the_subject_although_the_parser_extracts_it(self):
+        self.assertEqual(["#ABC1"], module.mislinked("fix: Upper #ABC1 here\n"))
+        self.assertEqual(["#ABC1"], module.mislinked(message("Upper #ABC1 here")))
+
+    def test_a_subject_reference_hides_the_body_reference_it_already_links(self):
+        self.assertEqual(["#ab12"], module.mislinked("fix: see #ab12 there\n\nalso #ab12 here\n"))
+        self.assertEqual([], module.mislinked("fix: see #438 here\n\nGH#438 too\n"))
+
+    def test_this_repository_named_in_any_case_is_hidden_by_the_subject(self):
+        self.assertEqual([], module.mislinked("fix: see #12 there\n\nGriefed/ServerPackCreator#12 too\n"))
 
     def test_a_numeric_subject_reference_is_allowed(self):
         self.assertEqual([], module.mislinked("deps: update node.js (#743)\n"))
 
     def test_every_offender_is_reported_in_order(self):
-        # Lines 4, 19 and 21 of db025e531's body, verbatim; the parser extracted these seven.
+        # Lines 4, 19 and 21 of db025e531's body, verbatim; the writer links these six, once each.
         self.assertEqual(
-            ["#54a896", "#ec982f", "#f4655f", "#9c27b0", "#3b97d1", "#54a896", "#f7f7f7"],
+            ["#54a896", "#ec982f", "#f4655f", "#9c27b0", "#3b97d1", "#f7f7f7"],
             module.mislinked(message(
                 "#54a896 on the #ec982f, #f4655f, #9c27b0 and #3b97d1 bands is poor contrast -- a readability",
                 "    -- restoring :style=\"headingTint(3)\": expected 'color: #54a896;' not to contain 'color'",

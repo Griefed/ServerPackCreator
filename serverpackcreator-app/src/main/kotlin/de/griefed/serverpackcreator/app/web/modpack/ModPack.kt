@@ -22,6 +22,7 @@ package de.griefed.serverpackcreator.app.web.modpack
 import de.griefed.serverpackcreator.api.config.ModpackSource
 import de.griefed.serverpackcreator.app.web.serverpack.ServerPack
 import org.springframework.data.annotation.PersistenceCreator
+import org.springframework.data.mongodb.core.index.CompoundIndex
 import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.DBRef
 import org.springframework.data.mongodb.core.mapping.Document
@@ -33,9 +34,11 @@ import java.util.*
  * An uploaded modpack: where it came from, what it weighs, and how far its processing has got.
  * 
  * The no-argument constructor is what Spring Data instantiates; the `@PersistenceCreator` one below it is how a
- * stored document is read back.
+ * stored document is read back. The `newestFirst` index serves `ModPackService.ORDER`, which `ListOrderIndexTest` keeps
+ * it in step with.
  */
 @Document
+@CompoundIndex(name = "newestFirst", def = "{'dateCreated': -1, '_id': -1}")
 class ModPack() {
 
     /** The document id, assigned by MongoDB. `private set` so only Spring Data's persistence constructor fills it. */

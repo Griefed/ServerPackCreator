@@ -124,7 +124,6 @@ class ConfigCheckTimer(delay: Int, guiProps: GuiProps, tabbedConfigsTab: TabbedC
             } else {
                 tabbedConfigsTab.title.hideErrorIcon()
             }
-            errorsEncountered = false
         }
     }
 

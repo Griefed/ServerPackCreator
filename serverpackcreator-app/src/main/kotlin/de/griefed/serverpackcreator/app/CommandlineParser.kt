@@ -92,7 +92,7 @@ open class CommandlineParser(args: Array<String>, appInfo: JarInformation) {
         * If none was specified, set LANG to null so the Optional returns false for isPresent(),
         * thus allowing us to use the locale set in the ApplicationProperties later on.
         */
-        language = valueAfter(argsList, Mode.LANG)?.let { languageTag -> Locale(languageTag) }
+        language = valueAfter(argsList, Mode.LANG)?.let { languageTag -> Locale.of(languageTag) }
 
         /*
         * Check whether the user wants to set the home-directory
@@ -142,7 +142,8 @@ open class CommandlineParser(args: Array<String>, appInfo: JarInformation) {
             */
             if (argsList.any { entry -> isFlag(entry, Mode.SCAN) }) {
                 val directoryArg = valueAfter(argsList, Mode.SCAN)
-                if (directoryArg != null && File(directoryArg).isDirectory) {
+                // Java 25 reads an empty path as the working directory.
+                if (!directoryArg.isNullOrEmpty() && File(directoryArg).isDirectory) {
                     scanDirectory = Optional.of(File(directoryArg))
                 }
                 scanLoader = optionValue(argsList, "--loader", "-l")

@@ -22,6 +22,11 @@ package de.griefed.serverpackcreator.app.web.serverpack.runconfiguration
 import de.griefed.serverpackcreator.api.ApiProperties
 import de.griefed.serverpackcreator.app.web.serverpack.customizing.*
 import org.springframework.beans.factory.annotation.Autowired
+import de.griefed.serverpackcreator.app.web.Paging
+import de.griefed.serverpackcreator.app.web.Rows
+import de.griefed.serverpackcreator.app.web.Scroll
+import org.springframework.data.domain.Sort
+import org.springframework.data.mongodb.core.MongoOperations
 import org.springframework.stereotype.Service
 import java.util.*
 
@@ -32,7 +37,8 @@ import java.util.*
 @Service
 class RunConfigurationService @Autowired constructor(
     private val runConfigurationRepository: RunConfigurationRepository,
-    private val apiProperties: ApiProperties
+    private val apiProperties: ApiProperties,
+    private val mongoOperations: MongoOperations
 ) {
     private val spaces : Regex = "\\s+".toRegex()
     private val commaSpace: String = ", "
@@ -140,8 +146,13 @@ class RunConfigurationService @Autowired constructor(
         )
     }
 
-    /** Every stored configuration. */
-    fun loadAll(): List<RunConfiguration> {
-        return runConfigurationRepository.findAll()
+    /** One window of the stored configurations, as [scroll] names it. */
+    fun loadPage(scroll: Scroll): Rows<RunConfiguration> =
+        Paging.read(mongoOperations, RunConfiguration::class.java, null, scroll)
+
+    /** The order configurations are listed in. */
+    companion object {
+        /** By id, newest first since ids grow with time, and unique, so that neighbouring pages never overlap. */
+        val ORDER: Sort = Sort.by(Sort.Direction.DESC, "id")
     }
 }

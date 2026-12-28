@@ -24,8 +24,11 @@ vi.mock('@/boot/axios', () => ({
  * literal would pass forever regardless of what the app actually routes.
  */
 describe('MainLayout', () => {
-  /** Mount with `router-view` stubbed — the layout's outlet is meaningless without a router. */
-  const mountLayout = () => mount(MainLayout, { global: { stubs: { 'router-view': true } } })
+  /**
+   * Mount with `router-view` stubbed — the layout's outlet is meaningless without a router — and the reset countdown,
+   * which reads the settings store and has tests of its own.
+   */
+  const mountLayout = () => mount(MainLayout, { global: { stubs: { 'router-view': true, ResetCountdown: true } } })
 
   /** The child paths of the layout route — the pages a drawer link can point at. */
   const layoutChildPaths = (): string[] => {
@@ -90,5 +93,10 @@ describe('MainLayout', () => {
   it('starts with the drawer open', () => {
     const wrapper = mountLayout()
     expect(wrapper.vm.drawer).toBe(true)
+  })
+
+  it('carries the reset countdown in the toolbar, where every page shows it', () => {
+    const wrapper = mountLayout()
+    expect(wrapper.find('.q-toolbar').findComponent({ name: 'ResetCountdown' }).exists()).toBe(true)
   })
 })

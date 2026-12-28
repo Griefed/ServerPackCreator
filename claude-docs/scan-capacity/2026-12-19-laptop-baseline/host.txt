@@ -1,0 +1,9 @@
+host: an Apple-silicon laptop, macOS; the measurement ran inside Docker Desktop's VM below
+docker: Docker Desktop VM, 1 CPU, 8291328000 bytes, aarch64, kernel 7.0.14-linuxkit - a VM, not native Linux; run under caffeinate
+container nproc: 1; cpu quota: 0 0; mem limit: 0
+image: clamav/clamav-debian:1.5.5_base@sha256:ef1f3c00021476174e1218ee50b19b5b5c958296525d5e63fc053c9381fff0da
+clamd.conf: the dev compose's inline config plus 'DisableCache yes'
+ulimit -n: 1048576
+signatures: ClamAV 1.5.5/28216/Sat Dec 19 06:27:06 2026 (after a restart that loaded the updated daily)
+disk: /dev/disk3s5   926Gi   586Gi   314Gi    66%    4.2M  3.3G    0%   /System/Volumes/Data
+other containers: spc-dev-clamav-1 pihole 

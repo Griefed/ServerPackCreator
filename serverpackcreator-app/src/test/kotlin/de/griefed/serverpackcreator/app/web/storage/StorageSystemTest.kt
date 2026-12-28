@@ -33,6 +33,7 @@ import org.springframework.data.mongodb.gridfs.GridFsResource
 import org.springframework.data.mongodb.gridfs.GridFsTemplate
 import org.springframework.mock.web.MockMultipartFile
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Path
 import java.util.Optional
@@ -205,5 +206,69 @@ class StorageSystemTest {
         val landed = Assertions.assertDoesNotThrow<Optional<File>> { storageSystem(root).land(upload) }
 
         Assertions.assertTrue(landed.isEmpty, "an unwritable root must report empty, not partial success")
+    }
+
+    /**
+     * A landing that fails after writing part of the file deletes what it wrote: the quarantine an upload lands in is
+     * emptied only at startup, so a partial file would otherwise stay until a restart.
+     */
+    @Test
+    fun aLandingThatFailsPartWayLeavesNoPartialFile() {
+        val root = storageRoot()
+        val upload = object : MockMultipartFile("file", "pack.zip", "application/zip", ByteArray(16)) {
+            override fun transferTo(dest: File) {
+                dest.writeText("half an archive")
+                throw IOException("No space left on device")
+            }
+        }
+
+        val landed = storageSystem(root).land(upload, root)
+
+        Assertions.assertTrue(landed.isEmpty)
+        Assertions.assertEquals(emptyList<Path>(), root.listDirectoryEntries(), "A partial landing was left behind")
+    }
+
+    /** Uploads of one name landed at the same moment never share a file, so one never replaces or deletes another. */
+    @Test
+    fun uploadsOfOneNameLandedAtOnceNeverShareAFile() {
+        val root = storageRoot()
+        val storage = storageSystem(root)
+        val upload = MockMultipartFile("file", "pack.zip", "application/zip", ByteArray(16))
+
+        val names = (1..200).map { storage.land(upload, root).get().name }
+
+        Assertions.assertEquals(200, names.toSet().size, "Uploads of one name landed in the same millisecond shared a file")
+        Assertions.assertEquals(200, root.listDirectoryEntries().size)
+    }
+
+    /**
+     * A name longer than a file name may be is cut down, keeping its extension, so the upload lands instead of failing,
+     * and the display name read back from the landing copy is the shortened one.
+     */
+    @Test
+    fun anOverLongNameIsShortenedToFitAndKeepsItsExtension() {
+        val root = storageRoot()
+        val storage = storageSystem(root)
+        val upload = MockMultipartFile("file", "ä".repeat(200) + ".zip", "application/zip", ByteArray(16))
+
+        val landed = storage.land(upload, root)
+
+        Assertions.assertTrue(landed.isPresent, "An over-long name failed the landing")
+        val displayName = storage.store(landed.get()).get().originalName
+        Assertions.assertTrue(displayName.endsWith(".zip"), displayName)
+        Assertions.assertTrue(displayName.startsWith("ää"), displayName)
+        Assertions.assertTrue(displayName.toByteArray(Charsets.UTF_8).size <= 150, "${displayName.length} characters")
+    }
+
+    /** A control character in the client's name, which no file name may hold everywhere, is left out of it. */
+    @Test
+    fun aControlCharacterInTheNameIsLeftOut() {
+        val root = storageRoot()
+        val storage = storageSystem(root)
+        val upload = MockMultipartFile("file", "pa\u0000ck\u0007.zip", "application/zip", ByteArray(16))
+
+        val landed = storage.land(upload, root)
+
+        Assertions.assertEquals("pack.zip", storage.store(landed.get()).get().originalName)
     }
 }

@@ -45,8 +45,8 @@ import kotlin.io.path.listDirectoryEntries
  * Guards what an upload costs *before* it has been accepted.
  *
  * An upload that fails validation, or that is a duplicate of one already stored, must not leave a
- * durable trace: no GridFS document, no archive under the storage root, and no landing copy waiting
- * for a nightly cron to reclaim it. Storing first and checking afterwards makes a rejected upload
+ * durable trace: no GridFS document and no archive under the storage root. It waits for its scan in the
+ * quarantine, outside that root, and the intake deletes it there. Storing first and checking afterwards makes a rejected upload
  * cost the same three writes as an accepted one, and the GridFS half of that is never reclaimed at
  * all, because a rejected upload never gets a ModPack row for the cleanup to work back from.
  */
@@ -73,11 +73,17 @@ class ModPackUploadStorageTest {
                 ObjectId("651f3c0e9a1b2c3d4e5f6071")
         return ModPackService(
             modpackRepository, configurationHandler, modPackDownloadRepository,
-            serverPackRepository, gridFsTemplate, gridFsOperations, apiProperties
+            serverPackRepository, mockk(), gridFsTemplate, gridFsOperations, apiProperties
         )
     }
 
     private fun upload() = MockMultipartFile("file", "pack.zip", "application/zip", ByteArray(64) { 9 })
+
+    /** Lands the upload in a quarantine beside the storage root, as the intake does, and commits it from there. */
+    private fun commit(service: ModPackService): ModPack {
+        val quarantine = tempDir.resolve("quarantine").also { it.createDirectories() }
+        return service.saveLandedUpload(service.landUpload(upload(), quarantine).get())
+    }
 
     /** Everything left under the storage root after the call. */
     private fun leftovers(): List<String> = storageRoot.listDirectoryEntries().map { it.fileName.toString() }
@@ -88,7 +94,7 @@ class ModPackUploadStorageTest {
         every { configurationHandler.checkZipArchive(any(), any()) } returns
                 ConfigCheck().apply { modpackErrors.add("not a valid modpack archive") }
 
-        Assertions.assertThrows(StorageException::class.java) { service.saveUploadedFile(upload()) }
+        Assertions.assertThrows(StorageException::class.java) { commit(service) }
 
         verify(exactly = 0) { gridFsTemplate.store(any<InputStream>(), any<String>(), any<Any>()) }
     }
@@ -99,7 +105,7 @@ class ModPackUploadStorageTest {
         every { configurationHandler.checkZipArchive(any(), any()) } returns
                 ConfigCheck().apply { modpackErrors.add("not a valid modpack archive") }
 
-        Assertions.assertThrows(StorageException::class.java) { service.saveUploadedFile(upload()) }
+        Assertions.assertThrows(StorageException::class.java) { commit(service) }
 
         Assertions.assertEquals(
             emptyList<String>(), leftovers(),
@@ -114,7 +120,7 @@ class ModPackUploadStorageTest {
         val existing = ModPack().apply { assignEntityId(this, "alreadyHere") }
         every { modpackRepository.findFirstBySha256(any()) } returns Optional.of(existing)
 
-        Assertions.assertThrows(StorageException::class.java) { service.saveUploadedFile(upload()) }
+        Assertions.assertThrows(StorageException::class.java) { commit(service) }
 
         verify(exactly = 0) { gridFsTemplate.store(any<InputStream>(), any<String>(), any<Any>()) }
         Assertions.assertEquals(emptyList<String>(), leftovers())
@@ -127,7 +133,7 @@ class ModPackUploadStorageTest {
         every { modpackRepository.findFirstBySha256(any()) } returns Optional.empty()
         every { modpackRepository.save(any()) } returnsArgument 0
 
-        val stored = service.saveUploadedFile(upload())
+        val stored = commit(service)
 
         Assertions.assertEquals("651f3c0e9a1b2c3d4e5f6071", stored.fileID)
         Assertions.assertEquals("pack.zip", stored.name)

@@ -55,6 +55,9 @@ dependencies {
     api(libs.springBootStarterWeb)
     api(libs.springBootStarterLog4j2)
     api(libs.springBootStarterDataMongodb)
+    // Boot's Jackson 3 mapper finds it on the classpath and learns Kotlin's nullability from it, which is where
+    // springdoc takes the API description's `required` lists from. ResponseShapesTest pins that no response moved.
+    runtimeOnly(libs.jackson3ModuleKotlin)
     testImplementation(libs.springBootStarterTest) {
         exclude(group = "org.junit.vintage", module = "junit-vintage-engine")
         exclude(group = "org.mockito", module = "mockito-core")
@@ -68,17 +71,24 @@ dependencies {
     // database unusable here in the first place.
     testImplementation(libs.flapdoodleEmbedMongoSpring4x)
     testImplementation(libs.springmockk)
-    // springmockk pulls an older mockk transitively (1.14.6 against the catalog's 1.14.11). Declaring
-    // the catalog's version explicitly out-ranks it, so this module tests against the same mockk as
-    // -api instead of quietly running a different one. Without it the two drift on every mockk bump.
+    // springmockk pulls an older mockk transitively. Declaring the catalog's version explicitly out-ranks
+    // it, so this module tests against the same mockk as -api instead of quietly running a different one.
+    // Without it the two drift on every mockk bump.
     testImplementation(libs.mockk)
     developmentOnly(libs.springBootDevtools)
     // Regenerates serverpackcreator-help/Writerside/api-docs.yaml from the live controllers:
-    //   ./gradlew :serverpackcreator-app:bootRun --args="-web --home <dir>"
+    //   SPC_PREFERENCES_NODE=ServerPackCreator-api-docs ./gradlew :serverpackcreator-app:bootRun --args="-web --home <dir> --springdoc.paths-to-exclude=/error"
     //   curl localhost:8080/v3/api-docs.yaml > serverpackcreator-help/Writerside/api-docs.yaml
+    // `--home` stores <dir> as the home in the Preferences node, and without SPC_PREFERENCES_NODE that is the node every
+    // ServerPackCreator installation on this machine reads its home from, which the run would point at <dir>.
+    // `/error` is the container's error forward (ErrorRedirect), not part of the API, and springdoc lists it unless
+    // excluded. Then put back the file's hand-written `info` block, which says why it exists.
     // developmentOnly on purpose — swagger-ui has no business in the shipped jar. Note springdoc 2.x
     // targets Spring Boot 3 and cannot resolve against Boot 4.
     developmentOnly(libs.springdocOpenapiStarterWebmvcUi)
+    // The annotations `PagedList` declares the list routes' headers and 400s with. compileOnly keeps them out of the
+    // shipped jar: the JVM skips an annotation whose class is absent at runtime, and springdoc brings them when it runs.
+    compileOnly(libs.swaggerAnnotations)
 }
 
 springBoot {
@@ -123,6 +133,16 @@ tasks.processResources {
 
 tasks.bootJar {
     dependsOn(":serverpackcreator-api:processTestResources")
+    // FlatLaf and JLine load native libraries, which Java 24+ warns about (JEP 472) unless native access is
+    // enabled. The attribute enables it for every `java -jar` launch; launchers that start a main class
+    // pass `--enable-native-access=ALL-UNNAMED` instead (install4j, jpackage, bootRun).
+    manifest {
+        attributes("Enable-Native-Access" to "ALL-UNNAMED")
+    }
+}
+
+tasks.bootRun {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
 tasks.build {
@@ -148,4 +168,6 @@ tasks.test {
     inputs.file(rootProject.file("docker/docker-compose.yml"))
     inputs.file(rootProject.file("docker/docker-compose-dev.yml"))
     inputs.file(rootProject.file("README.md"))
+    // ShippedSpringPropertiesTest reads the Docker defaults the same way.
+    inputs.file(rootProject.file("docker/root/defaults/serverpackcreator.properties"))
 }

@@ -1,3 +1,8 @@
+pluginManagement {
+    // The convention plugins and their helper classes; `build.gradle.kts` makes its `check` run this build's tests.
+    includeBuild("build-logic")
+}
+
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }

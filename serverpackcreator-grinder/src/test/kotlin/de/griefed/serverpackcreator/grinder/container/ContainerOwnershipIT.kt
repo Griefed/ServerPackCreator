@@ -108,7 +108,7 @@ internal class ContainerOwnershipIT {
      */
     private fun startSleeper(engine: DockerJavaContainerEngine): Thread {
         val booting = Thread {
-            runCatching {
+            val _ = runCatching {
                 engine.run(sleeperSpec(), Regex("this-never-appears"), Duration.ofMinutes(2)) { }
             }
         }.apply { isDaemon = true; start() }
