@@ -1,3 +1,10 @@
+## [10.0.0-alpha.3](https://git.griefed.de/Griefed/ServerPackCreator/compare/10.0.0-alpha.2...10.0.0-alpha.3) (2026-12-28)
+
+### 🛠 Fixes
+
+* **lint:** Resolve Qodana error and warnings ([8f6c817](https://git.griefed.de/Griefed/ServerPackCreator/commit/8f6c817f4bff56a7357222490389257562faa063))
+* **lint:** Resolve Qodana literal and destructuring hints ([68a7a5c](https://git.griefed.de/Griefed/ServerPackCreator/commit/68a7a5c28dde7805cdab1cd7bbcf5a3dcb6dcdd6))
+
 ## [10.0.0-alpha.2](https://git.griefed.de/Griefed/ServerPackCreator/compare/10.0.0-alpha.1...10.0.0-alpha.2) (2026-12-26)
 
 ### 📔 Docs
