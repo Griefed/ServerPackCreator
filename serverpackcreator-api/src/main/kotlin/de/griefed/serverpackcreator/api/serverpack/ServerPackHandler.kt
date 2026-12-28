@@ -74,7 +74,7 @@ class ServerPackHandler(
      * Meta for modloader and version specific checks and information gathering, such as modloader installer
      * downloads.
      */
-    private val versionMeta: VersionMeta,
+    versionMeta: VersionMeta,
     /** Common utilities used across ServerPackCreator. */
     private val utilities: Utilities,
     /** Any addons which a user may want to execute during the generation of a server pack. */
@@ -83,7 +83,7 @@ class ServerPackHandler(
      * In case a user enabled automatic sideness detection, this will exclude clientside-only mods from a server
      * pack.
      */
-    private val modScanner: ModScanner
+    modScanner: ModScanner
 ) {
 
     /** Logger for generation progress, which is the only running commentary a CLI user gets. */
@@ -267,11 +267,11 @@ class ServerPackHandler(
         * the archive's variables.txt, whose SPC_JAVA_SPC is the literal "java" rather than the path
         * the user configured.
         */
-        val preserved: Set<String> = (
-                provisioner.serverRunFileNames +
-                        apiProperties.defaultServerIcon.name +
-                        apiProperties.defaultServerProperties.name
-                ).filterTo(HashSet()) { updater.preserves(serverPack, it) }
+        val preserved: Set<String> = buildSet {
+            addAll(provisioner.serverRunFileNames)
+            add(apiProperties.defaultServerIcon.name)
+            add(apiProperties.defaultServerProperties.name)
+        }.filterTo(HashSet()) { updater.preserves(serverPack, it) }
 
         /** Whether the provisioned file of the given name must be left exactly as this run found it. */
         val preserve = { relative: String -> preserved.contains(relative) }

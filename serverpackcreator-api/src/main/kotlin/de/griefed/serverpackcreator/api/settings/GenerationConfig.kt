@@ -742,8 +742,8 @@ class GenerationConfig(private val store: PropertyStore) {
         )
     )
 
-    @Suppress("MemberVisibilityCanBePrivate")
     /** Shipped default for directories never copied, even when an inclusion would otherwise match them. */
+    @Suppress("MemberVisibilityCanBePrivate")
     val fallbackDirectoriesExclusion = TreeSet(
         listOf(
             "animation",

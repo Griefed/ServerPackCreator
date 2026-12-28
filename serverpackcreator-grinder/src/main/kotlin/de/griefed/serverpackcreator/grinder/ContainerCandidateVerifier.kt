@@ -129,7 +129,7 @@ class ContainerCandidateVerifier(
             // is drop the *previous* grind's attempts, which a re-check sampling a different loader or Minecraft
             // line would otherwise strand forever, and then check the store against its ceiling.
             crashLogs?.let { store ->
-                val (platform, slug) = reapTarget(candidate, resolved)
+                val [platform, slug] = reapTarget(candidate, resolved)
                 // Per target, not per loader: one loader now owns several of a project's rows (one per
                 // Minecraft line), and pruning by loader alone would delete the other lines' consoles.
                 report.perTarget
@@ -144,7 +144,7 @@ class ContainerCandidateVerifier(
         } finally {
             // In a `finally` because a *thrown* verification is exactly when staging is most likely to be left
             // behind, and the reaper keeps the boot logs the failure will have to be diagnosed from.
-            val (platform, slug) = reapTarget(candidate, resolved)
+            val [platform, slug] = reapTarget(candidate, resolved)
             reaper.reap(platform, slug)
         }
     }

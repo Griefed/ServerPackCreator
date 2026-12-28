@@ -32,6 +32,7 @@ import java.io.IOException
 import java.util.*
 import javax.xml.parsers.ParserConfigurationException
 
+/** Generates server packs without the shell, either from one named configuration or from every one in the config directory. */
 @Suppress("DuplicatedCode")
 @CommandLine.Command(
     name = "run", mixinStandardHelpOptions = true,
@@ -42,7 +43,6 @@ import javax.xml.parsers.ParserConfigurationException
     ],
     subcommands = [ClearScreen::class, CommandLine.HelpCommand::class]
 )
-/** Generates server packs without the shell, either from one named configuration or from every one in the config directory. */
 class RunHeadlessCommand(
     private val apiWrapper: ApiWrapper = ApiWrapper.api(),
     private val prompt: ConsolePrompt = ConsolePrompt()
@@ -54,6 +54,7 @@ class RunHeadlessCommand(
         runHeadless()
     }
 
+    /** Generate from one named configuration file, optionally into a chosen destination. */
     @CommandLine.Command(
         mixinStandardHelpOptions = true, subcommands = [CommandLine.HelpCommand::class],
         description = [
@@ -61,7 +62,6 @@ class RunHeadlessCommand(
             "You will be asked to enter the path to the desired config after starting this command."
         ]
     )
-    /** Generate from one named configuration file, optionally into a chosen destination. */
     @Suppress("unused")
     fun withSpecificConfig(
         @CommandLine.Option(
@@ -90,6 +90,10 @@ class RunHeadlessCommand(
         runHeadless(config, Optional.ofNullable(destination?.let { File(it) }))
     }
 
+    /**
+     * Generate from every configuration file in the configured directory, one after another, and report
+     * whether every one of them produced a server pack.
+     */
     @CommandLine.Command(
         mixinStandardHelpOptions = true, subcommands = [CommandLine.HelpCommand::class],
         description = [
@@ -97,10 +101,6 @@ class RunHeadlessCommand(
             "The config-directory is inside ServerPackCreators home-directory."
         ]
     )
-    /**
-     * Generate from every configuration file in the configured directory, one after another, and report
-     * whether every one of them produced a server pack.
-     */
     fun withAllInConfigDir(): Boolean {
         val configsDirectory = apiWrapper.apiProperties.configsDirectory
         // listFiles() is null for anything that is not a readable directory, and the loop used to

@@ -104,13 +104,12 @@ class LicenseAgreementRenderer(private val fileName: String = "LICENSE-AGREEMENT
                 text = append(text,"Manifest Project URL: ${manifest.url}\n\n")
             }
             if (!manifest.license.isNullOrBlank()) {
-                if (Files.maybeLicenseUrl(manifest.licenseUrl)) {
-                    text = append(text,"Manifest license URL: ${manifest.licenseUrl}\n\n")
-                } else if (manifest.hasPackagedLicense) {
-                    text = append(text,"Packaged License File: ${manifest.license}\n\n")
-                } else {
-                    text = append(text,"Manifest License: ${manifest.license} (Not packaged)\n\n")
+                val licenceLine = when {
+                    Files.maybeLicenseUrl(manifest.licenseUrl) -> "Manifest license URL: ${manifest.licenseUrl}"
+                    manifest.hasPackagedLicense -> "Packaged License File: ${manifest.license}"
+                    else -> "Manifest License: ${manifest.license} (Not packaged)"
                 }
+                text = append(text,"$licenceLine\n\n")
             }
         }
         if (data.poms.isNotEmpty()) {

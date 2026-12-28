@@ -25,6 +25,7 @@ import de.griefed.serverpackcreator.app.cli.ConsolePrompt
 import picocli.CommandLine
 import picocli.shell.jline3.PicocliCommands.ClearScreen
 
+/** Changes the configured locale, which every message SPC prints is read from. */
 @CommandLine.Command(
     name = "lang", mixinStandardHelpOptions = true,
     description = [
@@ -34,7 +35,6 @@ import picocli.shell.jline3.PicocliCommands.ClearScreen
                   ],
     subcommands = [ClearScreen::class, CommandLine.HelpCommand::class]
 )
-/** Changes the configured locale, which every message SPC prints is read from. */
 class LanguageCommand(
     private val apiWrapper: ApiWrapper = ApiWrapper.api(),
     private val prompt: ConsolePrompt = ConsolePrompt()

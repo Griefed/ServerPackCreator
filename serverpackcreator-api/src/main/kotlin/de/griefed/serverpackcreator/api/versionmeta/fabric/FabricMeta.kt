@@ -61,8 +61,8 @@ class FabricMeta(
         launchersDirectory.create(createFileOrDir = true, asDirectory = true)
     }
 
-    @Suppress("MemberVisibilityCanBePrivate")
     /** Per-loader-version details, cached after first lookup so repeated queries cost nothing. */
+    @Suppress("MemberVisibilityCanBePrivate")
     val loaderDetails = HashMap<String, FabricDetails>(100)
 
     @Throws(ParserConfigurationException::class, IOException::class, SAXException::class)

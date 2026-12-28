@@ -375,9 +375,12 @@ class ServerPackProvisioner(
      * template-maps the creation iterates, so the two cannot end up listing different things.
      */
     val serverRunFileNames: List<String>
-        get() = apiProperties.startScriptTemplates.keys.map { startScriptName(it) } +
-                apiProperties.javaScriptTemplates.keys.map { javaScriptName(it) } +
-                listOf(VARIABLES_NAME, HOW_TO_RUN_NAME)
+        get() = buildList {
+            apiProperties.startScriptTemplates.keys.mapTo(this) { startScriptName(it) }
+            apiProperties.javaScriptTemplates.keys.mapTo(this) { javaScriptName(it) }
+            add(VARIABLES_NAME)
+            add(HOW_TO_RUN_NAME)
+        }
 
     /** The start-script for the template registered under [key], e.g. `sh` becomes `start.sh`. */
     private fun startScriptName(key: String) = "start.$key"

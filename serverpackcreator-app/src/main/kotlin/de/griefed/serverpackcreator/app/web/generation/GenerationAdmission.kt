@@ -19,7 +19,6 @@
  */
 package de.griefed.serverpackcreator.app.web.generation
 
-import de.griefed.serverpackcreator.app.web.upload.HourlyLimiter
 import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 import org.springframework.data.mongodb.core.mapping.FieldType
@@ -35,7 +34,7 @@ class GenerationAdmission(
     /** The key the request counted against, from `ClientKey`. */
     @Indexed
     val clientKey: String,
-    /** When the request was admitted. Expires after [HourlyLimiter.WINDOW], which `GenerationAdmissionIndexTest` holds it to. */
+    /** When the request was admitted. Expires after `HourlyLimiter.WINDOW`, which `GenerationAdmissionIndexTest` holds it to. */
     @Indexed(expireAfter = "1h")
     val at: Instant
 ) {

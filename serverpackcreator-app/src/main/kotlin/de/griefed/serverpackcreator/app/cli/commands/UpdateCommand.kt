@@ -24,6 +24,7 @@ import de.griefed.serverpackcreator.app.updater.UpdateChecker
 import picocli.CommandLine
 import picocli.shell.jline3.PicocliCommands.ClearScreen
 
+/** Checks the release feed for a newer ServerPackCreator and reports what it finds. */
 @CommandLine.Command(
     name = "update", mixinStandardHelpOptions = true,
     description = [
@@ -32,7 +33,6 @@ import picocli.shell.jline3.PicocliCommands.ClearScreen
     ],
     subcommands = [ClearScreen::class, CommandLine.HelpCommand::class]
 )
-/** Checks the release feed for a newer ServerPackCreator and reports what it finds. */
 class UpdateCommand(private val updateChecker: UpdateChecker = UpdateChecker(ApiWrapper.api().apiProperties)) : Command {
 
     /** Perform the check and print the result. */

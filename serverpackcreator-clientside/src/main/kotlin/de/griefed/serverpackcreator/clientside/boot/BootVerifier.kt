@@ -1139,7 +1139,7 @@ class BootVerifier(
                 // and not a statement about the mod.
                 cause = PreventionCause.UPSTREAM_UNAVAILABLE
             )
-        val (mainFile, minecraftVersion) = candidate
+        val [mainFile, minecraftVersion] = candidate
         return prepareChosen(project, loader, mainFile, minecraftVersion, loaderVersionOverride, bootable)
     }
 

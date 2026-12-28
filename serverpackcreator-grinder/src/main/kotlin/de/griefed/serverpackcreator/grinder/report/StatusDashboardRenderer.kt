@@ -84,7 +84,7 @@ object StatusDashboardRenderer {
      * the markup. Edit the JavaScript with the guards in mind — nothing compiles a string, so
      * `StatusDashboardScriptTest` runs it under node, and [READ_FIELDS] must name any field newly read.
      */
-    private val PAGE = """
+    private const val PAGE = """
         <!doctype html>
         <html lang="en">
         <head>

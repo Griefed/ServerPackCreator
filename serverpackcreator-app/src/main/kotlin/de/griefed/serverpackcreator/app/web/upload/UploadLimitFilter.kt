@@ -22,7 +22,6 @@ package de.griefed.serverpackcreator.app.web.upload
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.griefed.serverpackcreator.app.web.DatabaseAvailability
 import de.griefed.serverpackcreator.app.web.EarlyRefusal
-import de.griefed.serverpackcreator.app.web.maintenance.MaintenanceFilter
 import jakarta.servlet.Filter
 import jakarta.servlet.FilterChain
 import jakarta.servlet.ServletRequest

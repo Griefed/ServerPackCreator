@@ -198,7 +198,7 @@ internal object LogRollingMigration {
         if (layout == null) {
             return lines.joinToString("") { it.trim() }
         }
-        val (indent, lineEnd) = layout
+        val [indent, lineEnd] = layout
         return INDEX_COMMENT + lines.joinToString("") { line -> lineEnd + indent + line }
     }
 

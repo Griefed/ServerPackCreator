@@ -30,6 +30,4 @@ object JavaVersion {
             IllegalStateException("gradle/libs.versions.toml declares no `$CATALOG_ENTRY` version")
         }.requiredVersion
 
-    /** The same value as an `Int`, for the APIs that want a language level rather than a string. */
-    fun majorOf(project: Project): Int = of(project).toInt()
 }

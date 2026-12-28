@@ -486,3 +486,4 @@ appimagetool
 # checked in on purpose; these two are per-developer and must not be.
 .claude/settings.local.json
 CLAUDE.local.md
+.claude/audit/
