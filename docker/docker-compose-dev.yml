@@ -168,7 +168,7 @@ services:
   # first start, a few minutes to download its signatures. See HELP.md, "Scanning Uploads".
   clamav:
     profiles: [ clamav ]
-    image: clamav/clamav-debian:1.5.5_base@sha256:393e35d9bfa0bad89732073c2cff6d9ea73a31bb80d85207672b26fbf29c02de
+    image: clamav/clamav-debian:1.5.5_base@sha256:53d701019bb7f2da04fa01ec31b9752cb3a04b13d14ee43a342b4bc2da81d781
     restart: unless-stopped
     configs:
       - source: clamd-conf
