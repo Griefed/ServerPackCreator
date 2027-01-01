@@ -26,7 +26,7 @@ RUN npm run build
 # image writes to is proven on it, not assumed. Nothing here ships an nginx site-conf (`/api/latest`
 # is a symlink, deliberately, because /config is a VOLUME seeded once), so the site-conf path move
 # between LSIO generations does not reach this image.
-FROM ghcr.io/linuxserver/nginx:1.30.9@sha256:989a40c65e631267d3c196e6dc4e8bf72bde7e7a25c43e1e0b2b178a47e32a5b
+FROM ghcr.io/linuxserver/nginx:1.30.9@sha256:ba1e198920862b9bb6687b2edd642ceb3ccd48cbe626b489d32d032282d5b28c
 
 LABEL maintainer="Griefed <griefed@griefed.de>"
 
