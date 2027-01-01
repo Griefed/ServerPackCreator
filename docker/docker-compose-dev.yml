@@ -41,7 +41,7 @@ services:
     # 9.0 has featureCompatibilityVersion "9.0", and an 8.0 binary refuses to open it. An 8.0 image
     # needs a fresh volume (`docker compose -f docker/docker-compose-dev.yml down -v` first, which
     # deletes the dev database).
-    image: ${SPC_DEV_MONGO_IMAGE:-mongodb/mongodb-community-server:9.0.9-ubuntu2204@sha256:ff30f20b36de167cec403bf9363f26e29dd0d7e912e63672bd45223ff83fb851}
+    image: ${SPC_DEV_MONGO_IMAGE:-mongodb/mongodb-community-server:9.0.9-ubuntu2204@sha256:ceb36468e99738d71929edfe35fcd61a045a3c17b1363061eac139304ae99cd4}
     # Published so the IDE-run application can reach the database. Nothing in the fast loop runs
     # inside this network.
     ports:
